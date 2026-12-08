@@ -28,6 +28,18 @@ The water uses real planar reflections with a procedural riverbed approximation 
 
 Wind rotates through all directions with shared local gusts across the canopy, grass and airborne petals. Petals settle on the bank for 24 seconds before fading and recycling, or float downstream on the river. Time of day now spans golden hour, midday, sunset, blue hour and night. Night adds moonlight, stars and fireflies; bloom intensity controls emission on attached flowers only.
 
+## Graphics pass
+
+- **Sky:** a zenith-to-horizon gradient, a warm band beside the sun, a Mie glow and a sun disc. Domain-warped clouds drift with the wind and are lit from the sun's side; each time of day has its own palette for the sky and clouds.
+- **Atmosphere:** fog takes the horizon's colour, so distant ridges and peaks fade into the sky.
+- **Grade:** local contrast, a soft S-curve, vibrance, cool shadows and warm highlights, a vignette and fine grain. It runs on Balanced and High.
+- **Blossoms:** deeper pinks, with shading baked in per flower: flowers inside or under the crown are darker, and each cluster is lighter on its outer side.
+- **Meadow:** curved, tapered grass blades that darken toward the root, reeds along the river, and wildflower patches (rapeseed yellow, daisies, lilac, pink) that sway with the wind.
+- **Depth:** forested ridges with instanced conifers, and bluer water.
+- **Japanese landmarks:** paper-lantern strings along both banks (lit from dusk), a torii and a five-storey pagoda (`src/japan.js`).
+
+Add `?quality=eco|balanced|high` to the URL to pin a quality tier (adaptive switching is then off). This is useful for screenshots and comparisons.
+
 ## Music and reviews
 
 The Listen panel plays an original, procedurally generated ambient melody using Web Audio after the visitor presses play. It has pause and volume controls and can also loop an audio file chosen from the visitor's device; files are never uploaded. The review card saves one editable star rating and note in browser local storage, with a remove option. These are device-local reviews, not submissions to a server or a shared public review feed.

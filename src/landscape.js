@@ -3,7 +3,7 @@ import { sampleWind, advancePetal } from './weather.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { Water } from 'three/addons/objects/Water.js';
 import { blossomGeometry, blossomMaterial, barkMaterial, detailWater } from './details.js';
-import { secondTree } from './places.js';
+import { secondTree, hutPlaces } from './places.js';
 import { assetGeometry, groundDetail } from './materials.js';
 
 let seed = 41729;
@@ -14,6 +14,10 @@ const color = new THREE.Color();
 export const riverX = z => 5 + 6*Math.sin(z*.031+.4)+2.2*Math.sin(z*.081);
 export const riverWidth = z => 3.6 + 1.5*(Math.sin(z*.024+1)+1);
 const noise = (x,z) => Math.sin(x*.21+Math.sin(z*.13))*Math.cos(z*.19)+.45*Math.sin(x*.63+z*.37)+.18*Math.cos(x*1.4-z*.87);
+export function ridgeHeight(x,z,layer) {
+  const valley=1-Math.exp(-Math.pow((x-riverX(z))/22,2));
+  return 1+valley*(7+layer*4+noise(x*.37,z*.35)*4)*(1-Math.pow((z+83+layer*22)/23,2));
+}
 export function ground(x,z) {
   const bank=Math.abs(x-riverX(z))-riverWidth(z);
   return .22 + Math.min(1,Math.max(0,bank)*.35) * (1.25 + noise(x,z)*.52 + Math.max(0,-z-22)*.033);
@@ -30,7 +34,7 @@ export function makeLandscape(scene,renderer,mobile){
  const terrainMat=groundDetail(new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}),1.6,.11);anim.terrainMaterial=terrainMat;
  // Separate riverbanks share the exact water boundary, including through bends.
  for(const side of [-1,1]){const verts=[],cols=[],indices=[], nx=90,nz=220;
-  for(let j=0;j<=nz;j++){const z=65-j;for(let i=0;i<=nx;i++){const d=i/nx;const x=riverX(z)+side*(riverWidth(z)+d*d*125);const y=ground(x,z);verts.push(x,y,z);const variation=noise(x,z);color.setHSL(.235+variation*.025,.37+rand()*.16,.18+rand()*.045+variation*.02);if(i<3)color.lerp(new THREE.Color('#9b9075'),.68-i*.17);cols.push(color.r,color.g,color.b);if(i<nx&&j<nz){const a=j*(nx+1)+i;indices.push(a,a+nx+1,a+1,a+1,a+nx+1,a+nx+2);}}}
+  for(let j=0;j<=nz;j++){const z=65-j;for(let i=0;i<=nx;i++){const d=i/nx;const x=riverX(z)+side*(riverWidth(z)+d*d*125);const y=ground(x,z);verts.push(x,y,z);const variation=noise(x,z);color.setHSL(.24+variation*.025,.44+rand()*.16,.2+rand()*.045+variation*.022);if(i<3)color.lerp(new THREE.Color('#9b9075'),.68-i*.17);cols.push(color.r,color.g,color.b);if(i<nx&&j<nz){const a=j*(nx+1)+i;indices.push(a,a+nx+1,a+1,a+1,a+nx+1,a+nx+2);}}}
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.setIndex(indices);g.computeVertexNormals();const m=mesh(g,terrainMat,scene);m.material.side=THREE.DoubleSide;m.receiveShadow=true;m.userData.walkSurface=true;
  }
  // An eroded, ridged mountain massif: layered irregular peaks, with slope-dependent snow.
@@ -39,7 +43,17 @@ export function makeLandscape(scene,renderer,mobile){
  for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i);let h=0;for(const [px,pz,ph,pw] of peaks){const dx=(x-px)/pw,dz=(z-pz)/(pw*.8),d=Math.sqrt(dx*dx+dz*dz);h=Math.max(h,ph*.73*Math.max(0,1-d*(.62+.065*Math.sin(Math.atan2(dz,dx)*7+px))));}const ridge=Math.sin(x*.22+z*.17)*2.7+Math.sin(x*.53-z*.29)*1.7+noise(x*1.5,z*1.5)*2.4;h=Math.max(-1,h+ridge*Math.min(h*.08,1));pos.setY(i,h);}
  mg.computeVertexNormals();for(let i=0;i<pos.count;i++){const x=pos.getX(i),z=pos.getZ(i),h=pos.getY(i),slope=mg.attributes.normal.getY(i);const strata=Math.sin(h*.36+x*.19+noise(x*.7,z*.7)*2.3)*.10;const snow=THREE.MathUtils.smoothstep(h+noise(x*.8,z*.8)*5+(slope-.75)*34,21,30);color.set('#344d62').lerp(new THREE.Color('#f2f6fa'),snow);color.multiplyScalar(.81+rand()*.12+strata*(1-snow*.65));mc.push(color.r,color.g,color.b);}mg.setAttribute('color',new THREE.Float32BufferAttribute(mc,3));const mountainMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.94,side:THREE.DoubleSide});anim.mountainMaterial=mountainMat;mesh(mg,mountainMat,scene);
  // Lower wooded ridges sit in front of the snowy peaks to separate the depth planes.
- for(let layer=0;layer<3;layer++){const g=new THREE.PlaneGeometry(300,42,120,22);g.rotateX(-Math.PI/2);g.translate(0,0,-83-layer*22);const a=g.attributes.position;for(let i=0;i<a.count;i++){const x=a.getX(i),z=a.getZ(i);const valley=1-Math.exp(-Math.pow((x-riverX(z))/22,2));a.setY(i,1+valley*(7+layer*4+noise(x*.37,z*.35)*4)*(1-Math.pow((z+83+layer*22)/23,2)));}g.computeVertexNormals();const ridgeMat=new THREE.MeshStandardMaterial({color:['#455f57','#637c73','#82918a'][layer],roughness:1});anim.ridgeMaterials.push(ridgeMat);mesh(g,ridgeMat,scene);}
+ const ridgeBase=['#3c6438','#4b6c55','#66827f'];
+ for(let layer=0;layer<3;layer++){const g=new THREE.PlaneGeometry(300,42,120,22);g.rotateX(-Math.PI/2);g.translate(0,0,-83-layer*22);const a=g.attributes.position,rc=[];for(let i=0;i<a.count;i++){const x=a.getX(i),z=a.getZ(i);a.setY(i,ridgeHeight(x,z,layer));}g.computeVertexNormals();
+  for(let i=0;i<a.count;i++){const x=a.getX(i),z=a.getZ(i),patch=noise(x*.9,z*.9)*.5+noise(x*2.3,z*2.1)*.25;color.set(ridgeBase[layer]).offsetHSL(patch*.025,patch*.06,patch*.05-(1-g.attributes.normal.getY(i))*.12);rc.push(color.r,color.g,color.b);}
+  g.setAttribute('color',new THREE.Float32BufferAttribute(rc,3));const ridgeMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:1});anim.ridgeMaterials.push(ridgeMat);mesh(g,ridgeMat,scene);}
+ // Conifers on the wooded ridges: one instanced draw of layered cones.
+ const tiers=[];for(let k=0;k<4;k++){const c=new THREE.ConeGeometry(1.25-k*.24,1.7,7).translate(0,1.3+k*.9,0).toNonIndexed();const n=c.attributes.position.count,ca=new Float32Array(n*3);color.set(k%2?'#2f5534':'#3a6540').toArray(ca,0);for(let i=0;i<n;i++){const t=c.attributes.position.getY(i)-(1.3+k*.9);color.set(k%2?'#2f5534':'#3a6540').multiplyScalar(.72+.38*(t+.85)/1.7).toArray(ca,i*3);}c.setAttribute('color',new THREE.Float32BufferAttribute(ca,3));c.deleteAttribute('uv');tiers.push(c);}
+ const trunkG=new THREE.CylinderGeometry(.09,.14,1.2,5).translate(0,.6,0).toNonIndexed();{const n=trunkG.attributes.position.count,ca=new Float32Array(n*3);for(let i=0;i<n;i++)color.set('#4a3a2c').toArray(ca,i*3);trunkG.setAttribute('color',new THREE.Float32BufferAttribute(ca,3));trunkG.deleteAttribute('uv');}
+ const coniferCount=mobile?150:300,conifers=new THREE.InstancedMesh(mergeGeometries([trunkG,...tiers]),new THREE.MeshStandardMaterial({vertexColors:true,roughness:.95}),coniferCount);
+ for(let i=0,tries=0;i<coniferCount&&tries<5000;tries++){const layer=Math.floor(rand()*3),z=-83-layer*22+range(-12,12),x=range(-135,135),y=ridgeHeight(x,z,layer);if(y<4.5)continue;
+  if(noise(x*.21,z*.3)<-.15)continue;const size=range(.55,1.1)*(1+layer*.3);dummy.position.set(x,y-.4,z);dummy.rotation.set(range(-.05,.05),range(0,6.28),range(-.05,.05));dummy.scale.set(size*range(.8,1.05),size*range(.95,1.4),size*range(.8,1.05));dummy.updateMatrix();conifers.setMatrixAt(i,dummy.matrix);conifers.setColorAt(i,color.setHSL(range(.26,.36),range(.15,.35),range(.42,.6)));i++;}
+ scene.add(conifers);
  const wg=new THREE.PlaneGeometry(2,220,34,280);const wp=wg.attributes.position;
  for(let i=0;i<wp.count;i++){const z=-wp.getY(i)-45;wp.setX(i,riverX(z)+wp.getX(i)*riverWidth(z));}wg.computeVertexNormals();
  const size=256,data=new Uint8Array(size*size*4);
@@ -56,7 +70,7 @@ export function makeLandscape(scene,renderer,mobile){
  anim.blossomGeometries={simple:blossomGeometry(false),detailed:blossomGeometry(true)};
  const blossomGeo=mobile?anim.blossomGeometries.simple:anim.blossomGeometries.detailed;const blossomMat=blossomMaterial(anim.blossomSun);blossomMat.emissiveMap=blossomMat.map;anim.blossomMaterial=blossomMat;
  const fallenMat=blossomMat.clone();fallenMat.emissiveIntensity=0;anim.fallenMaterial=fallenMat;
- const petalSources=[];
+ const petalSources=[],crownCenter=new THREE.Vector3(0,7.4,0),crownPoint=new THREE.Vector3(),clusterOffset=new THREE.Vector3(),white=new THREE.Color('#fff4f6');
  const leafGeo=new THREE.IcosahedronGeometry(1,0);
  const leafMat=new THREE.MeshStandardMaterial({color:'#718263',vertexColors:false,side:THREE.DoubleSide,roughness:.88});
  for(let treeIndex=0;treeIndex<2;treeIndex++){
@@ -80,7 +94,15 @@ export function makeLandscape(scene,renderer,mobile){
   const branches=mesh(mergeGeometries(geos),bark,group);branches.castShadow=true;branches.receiveShadow=true;geos.forEach(g=>g.dispose());
   const flowersPerTip=mobile?10:22,count=tips.length*flowersPerTip,blossoms=new THREE.InstancedMesh(blossomGeo,blossomMat,count);let idx=0;
   // Interleave tips so reducing instance count keeps the entire crown covered.
-  for(let n=0;n<flowersPerTip;n++)for(const tip of tips){const a=range(0,Math.PI*2),u=range(-1,1),r=Math.cbrt(rand())*range(.45,.88);dummy.position.copy(tip).add(new THREE.Vector3(Math.cos(a)*Math.sqrt(1-u*u)*r,u*r*.72,Math.sin(a)*Math.sqrt(1-u*u)*r));dummy.rotation.set(range(0,6),range(0,6),range(0,6));dummy.scale.setScalar(range(1.3,2.1));dummy.updateMatrix();blossoms.setMatrixAt(idx,dummy.matrix);color.setHSL(range(.93,.98),range(.20,.43),range(.77,.94));blossoms.setColorAt(idx++,color);}
+  for(let n=0;n<flowersPerTip;n++)for(const tip of tips){const a=range(0,Math.PI*2),u=range(-1,1),r=Math.cbrt(rand())*range(.45,.88);dummy.position.copy(tip).add(new THREE.Vector3(Math.cos(a)*Math.sqrt(1-u*u)*r,u*r*.72,Math.sin(a)*Math.sqrt(1-u*u)*r));dummy.rotation.set(range(0,6),range(0,6),range(0,6));dummy.scale.setScalar(range(1.3,2.1));dummy.updateMatrix();blossoms.setMatrixAt(idx,dummy.matrix);
+   // Crown occlusion: flowers deep inside or under the canopy are shaded, outer and upper ones catch light,
+   // and each cluster is brighter on its outward face, so the crown reads as rounded clumps.
+   crownPoint.copy(dummy.position).add(group.position).sub(crownCenter);
+   const outward=THREE.MathUtils.clamp(crownPoint.length()/7.2,0,1.1),upper=THREE.MathUtils.clamp(crownPoint.y/4,-1,1);
+   clusterOffset.copy(dummy.position).sub(tip).normalize();crownPoint.normalize();
+   const occlusion=THREE.MathUtils.clamp(.5+.42*outward+.13*upper+.12*clusterOffset.dot(crownPoint),.38,1.08);
+   color.setHSL(range(.935,.975),range(.48,.78)+(1-occlusion)*.12,range(.74,.88));color.multiplyScalar(occlusion);
+   if(rand()<.12)color.lerp(white,.45);blossoms.setColorAt(idx++,color);}
   for(const tip of tips)petalSources.push({position:tip.clone(),group});
   anim.flowerMeshes.push(blossoms);
   blossoms.castShadow=true;blossoms.receiveShadow=true;group.add(blossoms);
@@ -91,7 +113,10 @@ export function makeLandscape(scene,renderer,mobile){
  }
  }
  // Understory: a single draw call for tens of thousands of wind-bent grass blades.
- const blade=new THREE.BufferGeometry();blade.setAttribute('position',new THREE.Float32BufferAttribute([-.045,0,0,.045,0,0,-.035,.35,0,.035,.35,0,.06,.72,0],3));blade.setIndex([0,1,2,1,3,2,2,3,4]);blade.computeVertexNormals();
+ const bladeVerts=[],bladeIndex=[];
+ for(let i=0;i<4;i++){const t=i/4,w=.05*Math.pow(1-t,.7),y=.72*t,lean=.13*t*t;bladeVerts.push(-w+lean*.25,y,lean,w+lean*.25,y,lean);if(i<3)bladeIndex.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2);}
+ bladeVerts.push(.07,.72,.13);bladeIndex.push(6,7,8);
+ const blade=new THREE.BufferGeometry();blade.setAttribute('position',new THREE.Float32BufferAttribute(bladeVerts,3));blade.setIndex(bladeIndex);blade.computeVertexNormals();
  const grassMat=new THREE.MeshStandardMaterial({color:0xffffff,roughness:1,side:THREE.DoubleSide});anim.grassMaterial=grassMat;const windUniform={value:.55},timeUniform={value:0};anim.windUniform=windUniform;anim.timeUniform=timeUniform;
  grassMat.onBeforeCompile=s=>{s.uniforms.uTime=timeUniform;s.uniforms.uWind=windUniform;
  s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uTime;uniform float uWind;varying float bladeHeight;')
@@ -108,9 +133,33 @@ export function makeLandscape(scene,renderer,mobile){
  transformed.xz+=localBend.xz;
  `);
  s.fragmentShader=s.fragmentShader.replace('#include <common>','#include <common>\nvarying float bladeHeight;')
- .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(vec3(.62,.69,.53),vec3(1.08,1.06,.89),bladeHeight);');};
- const grassCount=mobile?18000:42000,grass=new THREE.InstancedMesh(blade,grassMat,grassCount);let gi=0;
- while(gi<grassCount){const near=rand()<.78;const x=near?range(-26,30):range(-55,55),z=near?range(-30,42):range(-65,42),d=Math.abs(x-riverX(z))-riverWidth(z);if(d<.4||rand()>.7)continue;dummy.position.set(x,ground(x,z)-.035,z);dummy.rotation.set(0,range(0,Math.PI*2),range(-.14,.14));dummy.scale.set(range(.7,1.5),range(.25,1.05)*(z<-35?.75:1),1);dummy.updateMatrix();grass.setMatrixAt(gi,dummy.matrix);color.setHSL(range(.18,.28),range(.35,.62),range(.25,.43));grass.setColorAt(gi++,color);}grass.receiveShadow=true;scene.add(grass);anim.grass=grass;
+ .replace('#include <color_fragment>','#include <color_fragment>\ndiffuseColor.rgb*=mix(vec3(.32,.42,.26),vec3(1.06,1.05,.8),pow(bladeHeight,.8));');};
+ const grassCount=mobile?18000:62000,grass=new THREE.InstancedMesh(blade,grassMat,grassCount);let gi=0;
+ while(gi<grassCount){const near=rand()<.78;const x=near?range(-26,30):range(-55,55),z=near?range(-30,42):range(-65,42),d=Math.abs(x-riverX(z))-riverWidth(z);if(d<.4||rand()>.7)continue;dummy.position.set(x,ground(x,z)-.035,z);dummy.rotation.set(0,range(0,Math.PI*2),range(-.14,.14));const reed=d<3.2&&rand()<.55;dummy.scale.set(range(.7,1.5)*(reed?.8:1),(reed?range(1.2,2.1):range(.4,1.25))*(z<-35?.75:1),1);dummy.updateMatrix();grass.setMatrixAt(gi,dummy.matrix);color.setHSL(reed?range(.15,.22):range(.2,.29),reed?range(.3,.5):range(.45,.72),reed?range(.3,.42):range(.27,.42));grass.setColorAt(gi++,color);}grass.receiveShadow=true;scene.add(grass);anim.grass=grass;
+ // Wildflower drifts: rapeseed-yellow clusters, white daisies, lilac and pink, swaying with the grass.
+ const tinted=(g,c)=>{if(g.index)g=g.toNonIndexed();const n=g.attributes.position.count,a=new Float32Array(n*3);color.set(c);for(let i=0;i<n;i++)color.toArray(a,i*3);g.setAttribute('color',new THREE.Float32BufferAttribute(a,3));return g;};
+ const stem=()=>tinted(new THREE.CylinderGeometry(.006,.009,.66,3).translate(0,.33,0),'#4d7a32');
+ function flowerHead(kind,c){
+  const parts=[stem()];
+  if(kind==='cluster')for(let k=0;k<6;k++){const a=k*2.4,r=k?.045:0;parts.push(tinted(new THREE.IcosahedronGeometry(.034,0).translate(Math.cos(a)*r,.66+(k%3)*.035,Math.sin(a)*r),c));}
+  else{const disc=new THREE.CircleGeometry(.075,kind==='daisy'?10:6);disc.rotateX(-Math.PI/2+.35);const dp=disc.attributes.position;for(let i=1;i<dp.count;i++){const a=Math.atan2(dp.getZ(i),dp.getX(i)),k=.65+.35*Math.abs(Math.cos(a*(kind==='daisy'?5:2.5)));dp.setXYZ(i,dp.getX(i)*k,dp.getY(i),dp.getZ(i)*k);}
+   parts.push(tinted(disc.translate(0,.67,0),c),tinted(new THREE.SphereGeometry(.022,6,4).translate(0,.69,.01),kind==='daisy'?'#f2c230':'#fff1c4'));}
+  for(const g of parts){g.deleteAttribute('uv');}
+  return mergeGeometries(parts);
+ }
+ const flowerMat=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.8,side:THREE.DoubleSide});flowerMat.onBeforeCompile=grassMat.onBeforeCompile;anim.flowerMaterial=flowerMat;
+ const kinds=[['cluster','#f3cf2c',.45],['daisy','#f7f4ea',.3],['star','#b8a0e6',.15],['star','#f4a6c6',.1]];
+ const flowerTotal=mobile?1300:3800,patches=[];
+ while(patches.length<70){const x=range(-40,42),z=range(-46,40),d=Math.abs(x-riverX(z))-riverWidth(z);
+  if(d<2.5||Math.hypot(x+18,z+18)<9||Math.hypot(x+2,z+3)<3||hutPlaces.some(h=>Math.hypot(x-h.x,z-h.z)<6))continue;
+  let r=rand(),k=0;while(r>kinds[k][2]&&k<kinds.length-1){r-=kinds[k][2];k++;}patches.push({x,z,k,radius:range(1.6,4.2)});}
+ anim.wildflowers=kinds.map(([kind,c],k)=>{
+  const spots=[];for(const p of patches)if(p.k===k)spots.push(p);
+  const count=Math.round(flowerTotal*kinds[k][2]),mesh=new THREE.InstancedMesh(flowerHead(kind,c),flowerMat,Math.max(1,count));
+  for(let i=0;i<count;i++){const p=spots[i%Math.max(1,spots.length)]||patches[i%patches.length];const a=range(0,6.28),r=Math.sqrt(rand())*p.radius;let x=p.x+Math.cos(a)*r,z=p.z+Math.sin(a)*r;
+   if(Math.abs(x-riverX(z))<riverWidth(z)+.6)x=p.x;
+   dummy.position.set(x,ground(x,z)-.03,z);dummy.rotation.set(range(-.12,.12),range(0,6.28),range(-.12,.12));dummy.scale.setScalar(range(1.35,1.9)*(1-r/p.radius*.3));dummy.updateMatrix();mesh.setMatrixAt(i,dummy.matrix);}
+  mesh.receiveShadow=true;scene.add(mesh);return mesh;});
  const rockG=assetGeometry('stone');
  const rockMat=groundDetail(new THREE.MeshStandardMaterial({color:0xffffff,roughness:.92}),3,.065);
  const mineralDetail=rockMat.onBeforeCompile;
@@ -137,7 +186,7 @@ export function makeLandscape(scene,renderer,mobile){
  // Fern-like understory leaves and small cream wildflowers.
  const leafG=new THREE.SphereGeometry(1,5,3);leafG.scale(.055,.3,.018);leafG.translate(0,.27,0);const plants=new THREE.InstancedMesh(leafG,grassMat,2400);
  for(let i=0;i<2400;i++){const patch=Math.floor(i/12),a=i%12/12*Math.PI*2;const z=-35+(patch*7.71%65),x=riverX(z)+(patch%2?1:-1)*(riverWidth(z)+1+(patch*3.73%15));dummy.position.set(x,ground(x,z),z);dummy.rotation.set(Math.cos(a)*.8,a,Math.sin(a)*.8);dummy.scale.setScalar(.8+(patch*.71%1.3));dummy.updateMatrix();plants.setMatrixAt(i,dummy.matrix);plants.setColorAt(i,color.setHSL(.24,.46,.31));}scene.add(plants);
- const fallen=new THREE.InstancedMesh(blossomGeo,fallenMat,mobile?650:1600);for(let i=0;i<fallen.count;i++){let x=-2+range(-10,11),z=-3+range(-8,10);if(Math.abs(x-riverX(z))<riverWidth(z)+.2)x=riverX(z)-riverWidth(z)-range(.3,4);dummy.position.set(x,Math.max(.245,ground(x,z)+.02),z);dummy.rotation.set(0,range(0,6),0);dummy.scale.setScalar(range(.4,.8));dummy.updateMatrix();fallen.setMatrixAt(i,dummy.matrix);fallen.setColorAt(i,color.setHSL(range(.93,.98),range(.20,.43),range(.77,.94)));}scene.add(fallen);
+ const fallen=new THREE.InstancedMesh(blossomGeo,fallenMat,mobile?650:1600);for(let i=0;i<fallen.count;i++){let x=-2+range(-10,11),z=-3+range(-8,10);if(Math.abs(x-riverX(z))<riverWidth(z)+.2)x=riverX(z)-riverWidth(z)-range(.3,4);dummy.position.set(x,Math.max(.245,ground(x,z)+.02),z);dummy.rotation.set(0,range(0,6),0);dummy.scale.setScalar(range(.4,.8));dummy.updateMatrix();fallen.setMatrixAt(i,dummy.matrix);fallen.setColorAt(i,color.setHSL(range(.93,.98),range(.34,.62),range(.78,.92)));}scene.add(fallen);
  const petalG=new THREE.PlaneGeometry(.12,.18,4,5);petalG.rotateX(-Math.PI/2);const pp=petalG.attributes.position;
  for(let i=0;i<pp.count;i++){const x=pp.getX(i),z=pp.getZ(i);const width=Math.sqrt(Math.max(.03,1-(z/.1)**2));pp.setXYZ(i,x*width,.026*(z/.09)**2+.013*Math.sin(x*40),z);}
  petalG.scale(.65,.65,.65);petalG.computeVertexNormals();const pu=petalG.attributes.uv;for(let i=0;i<pu.count;i++)pu.setX(i,pu.getX(i)*.49);
@@ -154,7 +203,7 @@ export function makeLandscape(scene,renderer,mobile){
  sourcePosition.copy(source.position).add(new THREE.Vector3(range(-.4,.4),range(-.3,.3),range(-.4,.4)));
  source.group.localToWorld(sourcePosition);
  Object.assign(p,{x:sourcePosition.x,y:sourcePosition.y,z:sourcePosition.z,age:0,rest:0,state:'air',vx:0,vy:0,vz:0,phase:range(0,6.28),speed:range(.5,1.35)});
- p.tint ||= new THREE.Color();p.tint.setHSL(range(.93,.98),range(.20,.43),range(.77,.94));
+ p.tint ||= new THREE.Color();p.tint.setHSL(range(.93,.98),range(.34,.62),range(.78,.92));
  petals.setColorAt(p.index,p.tint);
  if(initial){p.y-=range(0,sourcePosition.y);p.x+=range(-4,4);p.z+=range(-4,4);}
  }
