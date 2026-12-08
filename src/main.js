@@ -23,6 +23,7 @@ import { benchPlaces } from './places.js';
 import { makeScenery } from './scenery.js';
 import { makeFishing } from './fishing.js';
 import { makeJapan } from './japan.js';
+import { makeBirds } from './birds.js';
 
 const canvas=document.querySelector('#scene');
 const mobile=matchMedia('(max-width: 700px)').matches;
@@ -35,7 +36,8 @@ try {renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'hi
 renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,mobile?1.3:1.65));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;
 const scene=new THREE.Scene();scene.fog=new THREE.FogExp2('#c3c9bc',.006);
 const camera=new THREE.PerspectiveCamera(mobile?60:48,innerWidth/innerHeight,.15,600);
-const start=new THREE.Vector3(mobile?-10:-8,mobile?13:10.8,mobile?52:35),target=new THREE.Vector3(-4,6.5,-20);camera.position.copy(start);
+// Opening composition: from above the right bank, the river leads past the bridge to both cherries and the peaks.
+const start=new THREE.Vector3(mobile?20:16,mobile?13.5:11,mobile?52:36),target=new THREE.Vector3(-1,6,-18);camera.position.copy(start);
 const controls=new OrbitControls(camera,canvas);controls.target.copy(target);controls.enableDamping=true;controls.dampingFactor=.045;controls.minDistance=29;controls.maxDistance=85;controls.minPolarAngle=.3;controls.maxPolarAngle=Math.PI*.475;controls.enablePan=false;controls.rotateSpeed=.45;controls.zoomSpeed=.65;controls.update();
 const hemi=new THREE.HemisphereLight('#d4e9ec','#354d32',2);scene.add(hemi);
 const fill=new THREE.DirectionalLight('#f6dfd2',1.35);fill.position.set(14,20,32);scene.add(fill);
@@ -78,6 +80,9 @@ const bench=makeBench(scene,ground);
 const benches=[bench,makeBench(scene,ground,benchPlaces[1])];
 const scenery=makeScenery(scene,benches[1]);
 const japan=makeJapan(scene);
+const wildlife=makeBirds(scene,mobile,world.flowerPatches);
+// Dev-only handle for scripted captures (stripped from production builds).
+if(import.meta.env.DEV)window.__safePlace={camera,controls,wildlife,settings};
 const listener=makeListener(bench);
 const ecosystem=makeEcosystem(scene,bench,world.water,mobile);
 const nightSky=makeNight(scene);
@@ -288,7 +293,7 @@ for(const {group,phase,amp} of world.branches){
  spring.z+=((tz-group.rotation.z)*12-spring.z*4)*dt;
  group.rotation.x+=spring.x*dt;group.rotation.z+=spring.z*dt;
 }
-ecosystem.update(dt,elapsed,settings);
+ecosystem.update(dt,elapsed,settings);wildlife.update(dt,elapsed,settings);
  world.water.material.uniforms.distortionScale.value=.65+settings.wind*.85;
 world.water.material.uniforms.windRipple.value=settings.wind;
 world.updatePetals(dt,elapsed,settings.wind,settings.petals,settings.river);nightSky.update(elapsed);

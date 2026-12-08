@@ -38,6 +38,10 @@ Wind rotates through all directions with shared local gusts across the canopy, g
 - **Depth:** forested ridges with instanced conifers, and bluer water.
 - **Japanese landmarks:** paper-lantern strings along both banks (lit from dusk), a torii and a five-storey pagoda (`src/japan.js`).
 
+- **Houses:** the main house is now a Japanese two-storey house: a blue-grey tiled hip roof with swept slopes, upturned corners, ridge-end tiles and rafter tails; a tiled skirt roof between the floors; lime plaster in a dark timber frame; paper shoji windows that glow after dusk; an indigo noren curtain over the door; and an engawa veranda. The six cottages are thatched minka farmhouses with dark ridge caps, wood skirting, shoji, sliding doors and verandas (`src/roofs.js` builds the roofs and their textures).
+- **Wildlife** (`src/birds.js`): a flock of swallows that steers as a group, banks into turns, alternates flapping and gliding, swoops down to skim the river every 40 seconds and roosts in the cherry tree at night. Two kites circle high on drifting thermals with occasional wingbeats. Butterflies flutter between wildflower patches by day and rest on the flowers. The deer graze, lift their heads to look around and wander their home range, keeping out of the river and away from buildings and trees.
+- **Opening view:** from above the right bank, the river leads past the bridge to both cherry trees, the farmhouses and the peaks.
+
 Add `?quality=eco|balanced|high` to the URL to pin a quality tier (adaptive switching is then off). This is useful for screenshots and comparisons.
 
 ## Music and reviews

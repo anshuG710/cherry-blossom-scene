@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { daylight } from './weather.js';
 import { makeLivingRoom } from './living-room.js';
 import { woodMaterial, surfaceTexture } from './materials.js';
+import { frustumRoof, beam, kawaraMaterial, shojiMaterial, norenMaterial } from './roofs.js';
 
 // ── helpers ──────────────────────────────────────────────────────────────────
 function box(w, h, d, mat, parent, x = 0, y = 0, z = 0) {
@@ -18,12 +19,12 @@ function houseMaterials() {
   const wallCanvas = document.createElement('canvas');
   wallCanvas.width = wallCanvas.height = 256;
   const wCtx = wallCanvas.getContext('2d');
-  wCtx.fillStyle = '#c6b794';
+  wCtx.fillStyle = '#e4dccb';
   wCtx.fillRect(0, 0, 256, 256);
   // Subtle plaster texture
   for (let i = 0; i < 4000; i++) {
     const x = Math.random() * 256, y = Math.random() * 256;
-    wCtx.fillStyle = `rgba(${180 + Math.random() * 30},${170 + Math.random() * 25},${150 + Math.random() * 20},${0.08 + Math.random() * 0.06})`;
+    wCtx.fillStyle = `rgba(${190 + Math.random() * 40},${182 + Math.random() * 38},${165 + Math.random() * 35},${0.08 + Math.random() * 0.08})`;
     wCtx.fillRect(x, y, 1 + Math.random() * 2, 1 + Math.random() * 2);
   }
   const wallMap = new THREE.CanvasTexture(wallCanvas);
@@ -31,43 +32,19 @@ function houseMaterials() {
   const wall = new THREE.MeshStandardMaterial({ map: wallMap, roughness: 0.92, bumpMap:surfaceTexture('earth-height'),bumpScale:.018 });
 
   // Dark timber
-  const timber = woodMaterial('#756050');
+  const timber = woodMaterial('#4d3628');
 
-  // Roof tiles — dark slate
-  const roofCanvas = document.createElement('canvas');
-  roofCanvas.width = 512; roofCanvas.height = 256;
-  const rCtx = roofCanvas.getContext('2d');
-  rCtx.fillStyle = '#3a3a42';
-  rCtx.fillRect(0, 0, 512, 256);
-  for (let row = 0; row < 16; row++) {
-    const y = row * 16;
-    const offset = row % 2 ? 16 : 0;
-    for (let col = -1; col < 17; col++) {
-      const x = col * 32 + offset;
-      rCtx.strokeStyle = '#2a2a30';
-      rCtx.lineWidth = 1;
-      rCtx.strokeRect(x, y, 32, 16);
-      // tile shade variation
-      rCtx.fillStyle = `rgba(${50 + Math.random() * 20},${50 + Math.random() * 20},${55 + Math.random() * 20},0.35)`;
-      rCtx.fillRect(x + 1, y + 1, 30, 14);
-    }
-  }
-  const roofMap = new THREE.CanvasTexture(roofCanvas);
-  roofMap.colorSpace = THREE.SRGBColorSpace;
-  roofMap.wrapS = roofMap.wrapT = THREE.RepeatWrapping;
-  roofMap.repeat.set(2, 2);
-  const roof = new THREE.MeshStandardMaterial({ map: roofMap, bumpMap:roofMap,bumpScale:.035,roughness: 0.88 });
+  // Kawara: blue-grey clay tiles, and a darker tile for ridges and ridge-end ornaments
+  const roof = kawaraMaterial();
+  const ridge = new THREE.MeshStandardMaterial({ color: '#363a42', roughness: 0.5, metalness: 0.1 });
+  const deck = woodMaterial('#9c7b58');
+  const noren = norenMaterial();
 
   // Stone foundation
   const stone = new THREE.MeshStandardMaterial({ color: '#8a8477', roughness: 0.95,bumpMap:surfaceTexture('stone-height'),bumpScale:.045 });
 
-  // Window glass — transparent, emissive at night
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: '#89b8d4', transparent: true, opacity: 0.35,
-    roughness: 0.1, metalness: 0.05,
-    emissive: '#ffcc88', emissiveIntensity: 0,
-    side: THREE.DoubleSide, depthWrite: false,
-  });
+  // Shoji: paper and kumiko lattice, lit from inside after dusk
+  const glass = shojiMaterial(3, 4);
 
   // Door wood
   const door = woodMaterial('#a8805c');
@@ -88,7 +65,7 @@ function houseMaterials() {
   // Stone path
   const pathStone = new THREE.MeshStandardMaterial({ color: '#9b9585', roughness: 0.92 });
 
-  return { wall, timber, roof, stone, glass, door, iron, lanternGlass, fence, pathStone };
+  return { wall, timber, roof, ridge, deck, noren, stone, glass, door, iron, lanternGlass, fence, pathStone };
 }
 
 // ── flower materials ─────────────────────────────────────────────────────────
@@ -274,12 +251,9 @@ export function makeHouse(scene, ground) {
       new THREE.PlaneGeometry(0.9, 1.2),
       mats.glass
     );
-    pane.position.z = 0.02;
+    pane.position.z = 0.05;
     frame.add(pane);
     windowGlassPanes.push(pane);
-    // Cross bars
-    box(0.9, 0.04, 0.06, mats.timber, frame, 0, 0, 0.03);
-    box(0.04, 1.2, 0.06, mats.timber, frame, 0, 0, 0.03);
     houseGroup.add(frame);
   }
   // Front windows — first floor
@@ -289,10 +263,10 @@ export function makeHouse(scene, ground) {
   addWindow(-2.2, floor2Y + (floorH - 0.4) * 0.5, 3.2);
   addWindow(2.2, floor2Y + (floorH - 0.4) * 0.5, 3.2);
   // Side windows
-  addWindow(-3.98, 0.6 + floorH * 0.55, 1.2, Math.PI / 2);
-  addWindow(-3.98, floor2Y + (floorH - 0.4) * 0.5, 1.2, Math.PI / 2);
-  addWindow(3.98, 0.6 + floorH * 0.55, 1.2, -Math.PI / 2);
-  addWindow(3.98, floor2Y + (floorH - 0.4) * 0.5, 1.2, -Math.PI / 2);
+  addWindow(-3.98, 0.6 + floorH * 0.55, 1.2, -Math.PI / 2);
+  addWindow(-3.98, floor2Y + (floorH - 0.4) * 0.5, 1.2, -Math.PI / 2);
+  addWindow(3.98, 0.6 + floorH * 0.55, 1.2, Math.PI / 2);
+  addWindow(3.98, floor2Y + (floorH - 0.4) * 0.5, 1.2, Math.PI / 2);
 
   // ── Front door ──
   box(1.2, 2.2, 0.15, mats.door, houseGroup, 0, 0.6 + 1.1, 3.18);
@@ -300,146 +274,49 @@ export function makeHouse(scene, ground) {
   box(1.5, 0.12, 0.2, mats.timber, houseGroup, 0, 0.6 + 2.28, 3.2);
   box(0.12, 2.3, 0.18, mats.timber, houseGroup, -0.68, 0.6 + 1.15, 3.2);
   box(0.12, 2.3, 0.18, mats.timber, houseGroup, 0.68, 0.6 + 1.15, 3.2);
-  // Small overhang above door
-  box(2.2, 0.08, 0.9, mats.roof, houseGroup, 0, 0.6 + 2.5, 3.5);
-  // Overhang supports
-  box(0.06, 0.5, 0.06, mats.timber, houseGroup, -0.9, 0.6 + 2.25, 3.55);
-  box(0.06, 0.5, 0.06, mats.timber, houseGroup, 0.9, 0.6 + 2.25, 3.55);
 
-  // ── Roof (Explicit Vertex Geometry) ──
-  const roofY = floor2Y + floorH - 0.4;
-  const roofPeakH = 2.2;
-  const yRidge = roofY + roofPeakH;
-  const overhangX = 4.8;
-  const overhangZ = 3.95;
-
-  // 1. Roof Slopes (Front & Back)
-  const roofGeo = new THREE.BufferGeometry();
-  const roofPositions = new Float32Array([
-    // Front Slope (facing +Z, +Y)
-    -overhangX, yRidge, 0,          // 0: top-left
-     overhangX, yRidge, 0,          // 1: top-right
-     overhangX, roofY,  overhangZ,  // 2: bottom-right
-    -overhangX, roofY,  overhangZ,  // 3: bottom-left
-
-    // Back Slope (facing -Z, +Y)
-     overhangX, yRidge, 0,          // 4: top-right
-    -overhangX, yRidge, 0,          // 5: top-left
-    -overhangX, roofY, -overhangZ,  // 6: bottom-left
-     overhangX, roofY, -overhangZ,  // 7: bottom-right
-  ]);
-
-  const roofUVs = new Float32Array([
-    // Front Slope
-    0, 2,
-    4, 2,
-    4, 0,
-    0, 0,
-    // Back Slope
-    0, 2,
-    4, 2,
-    4, 0,
-    0, 0,
-  ]);
-
-  const roofIndices = [
-    0, 3, 1,  1, 3, 2,  // Front slope (+Z, +Y)
-    6, 5, 7,  7, 4, 5   // Back slope (-Z, +Y)
-  ];
-
-  roofGeo.setAttribute('position', new THREE.BufferAttribute(roofPositions, 3));
-  roofGeo.setAttribute('uv', new THREE.BufferAttribute(roofUVs, 2));
-  roofGeo.setIndex(roofIndices);
-  roofGeo.computeVertexNormals();
-
-  mats.roof.side = THREE.DoubleSide;
-  const roofMesh = new THREE.Mesh(roofGeo, mats.roof);
-  roofMesh.castShadow = true;
-  roofMesh.receiveShadow = true;
-  houseGroup.add(roofMesh);
-
-  // 2. Gable End Walls (Left & Right triangles)
-  const gableGeo = new THREE.BufferGeometry();
-  const wallX = 3.95;
-  const wallZ = 3.15;
-  const gablePositions = new Float32Array([
-    // Left Gable (facing -X)
-    -wallX, roofY, -wallZ,   // 0: back bottom
-    -wallX, roofY,  wallZ,   // 1: front bottom
-    -wallX, yRidge, 0,       // 2: peak
-
-    // Right Gable (facing +X)
-     wallX, roofY,  wallZ,   // 3: front bottom
-     wallX, roofY, -wallZ,   // 4: back bottom
-     wallX, yRidge, 0        // 5: peak
-  ]);
-
-  const gableUVs = new Float32Array([
-    0, 0,  2, 0,  1, 1,
-    0, 0,  2, 0,  1, 1,
-  ]);
-
-  const gableIndices = [
-    0, 1, 2,  // Left gable (-X)
-    3, 4, 5   // Right gable (+X)
-  ];
-
-  gableGeo.setAttribute('position', new THREE.BufferAttribute(gablePositions, 3));
-  gableGeo.setAttribute('uv', new THREE.BufferAttribute(gableUVs, 2));
-  gableGeo.setIndex(gableIndices);
-  gableGeo.computeVertexNormals();
-
-  mats.wall.side = THREE.DoubleSide;
-  const gableMesh = new THREE.Mesh(gableGeo, mats.wall);
-  gableMesh.castShadow = true;
-  gableMesh.receiveShadow = true;
-  houseGroup.add(gableMesh);
-
-  // 3. Ridge Beam
-  box(overhangX * 2 + 0.2, 0.16, 0.16, mats.timber, houseGroup, 0, yRidge + 0.05, 0);
-
-  // 4. Eave Trims (Front & Back horizontal edge beams)
-  box(overhangX * 2 + 0.1, 0.1, 0.14, mats.timber, houseGroup, 0, roofY, overhangZ);
-  box(overhangX * 2 + 0.1, 0.1, 0.14, mats.timber, houseGroup, 0, roofY, -overhangZ);
-
-  // 5. Bargeboards (Sloped edge trims on left and right sides)
-  const slopeLen = Math.sqrt(roofPeakH * roofPeakH + overhangZ * overhangZ);
-  const slopeAngle = Math.atan2(roofPeakH, overhangZ);
-
-  for (const sideX of [-overhangX - 0.02, overhangX + 0.02]) {
-    // Front slope bargeboard
-    const bbFront = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, slopeLen), mats.timber);
-    bbFront.position.set(sideX, roofY + roofPeakH * 0.5, overhangZ * 0.5);
-    bbFront.rotation.x = slopeAngle;
-    bbFront.castShadow = true;
-    houseGroup.add(bbFront);
-
-    // Back slope bargeboard
-    const bbBack = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, slopeLen), mats.timber);
-    bbBack.position.set(sideX, roofY + roofPeakH * 0.5, -overhangZ * 0.5);
-    bbBack.rotation.x = -slopeAngle;
-    bbBack.castShadow = true;
-    houseGroup.add(bbBack);
+  // ── Roof: tiled hip roof with swept slopes and upturned corners ──
+  const roofY = floor2Y + floorH - 0.4, roofH = 2.7;
+  const main = frustumRoof({ w: 10.4, d: 8.4, tw: 4.4, td: 0, h: roofH, sag: 0.3, curl: 0.45, thickness: 0.16, seg: 12 });
+  const roofMesh = new THREE.Mesh(main.roof, mats.roof);
+  roofMesh.position.y = roofY; roofMesh.castShadow = roofMesh.receiveShadow = true; houseGroup.add(roofMesh);
+  const fasciaMesh = new THREE.Mesh(main.fascia, mats.timber);
+  fasciaMesh.position.y = roofY; fasciaMesh.castShadow = true; houseGroup.add(fasciaMesh);
+  box(9.8, 0.06, 7.8, mats.timber, houseGroup, 0, roofY - 0.05, 0); // soffit under the eaves
+  // Ridge cap with onigawara end tiles, and tiled hip ridges that follow the swept slopes.
+  box(4.7, 0.3, 0.36, mats.ridge, houseGroup, 0, roofY + roofH + 0.12, 0);
+  for (const sx of [-1, 1]) { const oni = box(0.34, 0.66, 0.5, mats.ridge, houseGroup, sx * 2.4, roofY + roofH + 0.3, 0); oni.rotation.z = -sx * 0.14; }
+  for (let side = 0; side < 4; side++) {
+    for (let k = 0; k < 6; k++) {
+      const a = new THREE.Vector3(...main.point(side, 1, k / 6)), b = new THREE.Vector3(...main.point(side, 1, (k + 1) / 6));
+      a.y += roofY + 0.09; b.y += roofY + 0.09;
+      houseGroup.add(beam(a, b, 0.2, 0.18, mats.ridge));
+    }
   }
-
-  // ── Second floor balcony (front) ──
-  // Floor
-  box(5, 0.08, 1.2, mats.timber, houseGroup, 0, floor2Y, 3.7);
-  // Railing posts
-  for (let i = -2; i <= 2; i++) {
-    box(0.06, 0.7, 0.06, mats.timber, houseGroup, i * 1.1, floor2Y + 0.35, 4.2);
+  // Rafter tails under the front and back eaves.
+  const rafterCount = 19, rafters = new THREE.InstancedMesh(new THREE.BoxGeometry(0.09, 0.11, 1.15), mats.timber, rafterCount * 2), place = new THREE.Object3D();
+  for (let i = 0; i < rafterCount; i++) for (const sz of [-1, 1]) {
+    place.position.set(-4.5 + i * 0.5, roofY - 0.12, sz * 3.65); place.updateMatrix();
+    rafters.setMatrixAt(i * 2 + (sz > 0 ? 1 : 0), place.matrix);
   }
-  // Railing top bar
-  box(5, 0.06, 0.06, mats.timber, houseGroup, 0, floor2Y + 0.7, 4.2);
-  // Railing bottom bar
-  box(5, 0.04, 0.04, mats.timber, houseGroup, 0, floor2Y + 0.22, 4.2);
+  rafters.castShadow = true; houseGroup.add(rafters);
 
-  // ── Chimney ──
-  box(0.7, 2.5, 0.6, mats.stone, houseGroup, -3.2, roofY + roofPeakH - 0.5, -1.2);
-  box(0.85, 0.15, 0.75, mats.stone, houseGroup, -3.2, roofY + roofPeakH + 0.75, -1.2);
+  // ── Skirt roof (hisashi) between the floors ──
+  const pent = frustumRoof({ w: 10.3, d: 8.3, tw: 8.3, td: 6.4, h: 0.55, sag: 0.04, curl: 0.14, thickness: 0.1, seg: 8 });
+  const pentMesh = new THREE.Mesh(pent.roof, mats.roof);
+  pentMesh.position.y = floor2Y - 0.24; pentMesh.castShadow = pentMesh.receiveShadow = true; houseGroup.add(pentMesh);
+  const pentEdge = new THREE.Mesh(pent.fascia, mats.timber); pentEdge.position.y = floor2Y - 0.24; houseGroup.add(pentEdge);
+  box(8.3, 0.04, 6.4, mats.timber, houseGroup, 0, floor2Y + 0.29, 0);
 
-  // ── Small step at front door ──
-  box(1.8, 0.18, 0.6, mats.stone, houseGroup, 0, 0.6 - 0.08, 3.45);
+  // ── Engawa veranda, stepping stone and noren ──
+  box(8.8, 0.12, 1.1, mats.deck, houseGroup, 0, 0.66, 3.72);
+  for (const x of [-4.25, -2.1, 0, 2.1, 4.25]) box(0.12, 0.6, 0.12, mats.timber, houseGroup, x, 0.3, 4.2);
+  box(1.1, 0.24, 0.62, mats.stone, houseGroup, 0, 0.36, 4.72);
+  box(1.4, 0.04, 0.04, mats.timber, houseGroup, 0, 0.6 + 2.24, 3.33);
+  for (const x of [-0.42, 0, 0.42]) {
+    const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.66), mats.noren);
+    panel.position.set(x, 0.6 + 1.9, 3.34); panel.castShadow = true; houseGroup.add(panel);
+  }
 
   scene.add(houseGroup);
 
@@ -652,7 +529,6 @@ export function makeHouse(scene, ground) {
       // Window glow at night
       const windowGlow = dusk * 1.8;
       mats.glass.emissiveIntensity = windowGlow;
-      mats.glass.opacity = 0.35 + dusk * 0.25;
     }
   };
 }

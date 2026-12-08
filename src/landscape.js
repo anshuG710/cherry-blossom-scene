@@ -153,6 +153,7 @@ export function makeLandscape(scene,renderer,mobile){
  while(patches.length<70){const x=range(-40,42),z=range(-46,40),d=Math.abs(x-riverX(z))-riverWidth(z);
   if(d<2.5||Math.hypot(x+18,z+18)<9||Math.hypot(x+2,z+3)<3||hutPlaces.some(h=>Math.hypot(x-h.x,z-h.z)<6))continue;
   let r=rand(),k=0;while(r>kinds[k][2]&&k<kinds.length-1){r-=kinds[k][2];k++;}patches.push({x,z,k,radius:range(1.6,4.2)});}
+ anim.flowerPatches=patches;
  anim.wildflowers=kinds.map(([kind,c],k)=>{
   const spots=[];for(const p of patches)if(p.k===k)spots.push(p);
   const count=Math.round(flowerTotal*kinds[k][2]),mesh=new THREE.InstancedMesh(flowerHead(kind,c),flowerMat,Math.max(1,count));

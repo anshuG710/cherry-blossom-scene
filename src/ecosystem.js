@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { daylight, sampleWind } from './weather.js';
+import { canWalk, clearWalk } from './navigation.js';
 
 export function fishPosition(time, index) {
   const phase = time * .12 + index * 1.37;
@@ -40,22 +41,6 @@ export function makeEcosystem(scene, bench, water, mobile) {
     }
     scene.add(root); fish.push({root,tail});
   }
-  const birds = [];
-  const feather = new THREE.MeshStandardMaterial({color:'#e8ddd0',roughness:.85,side:THREE.DoubleSide});
-  for (let i=0;i<(mobile?4:7);i++) {
-    const root = new THREE.Group(); oval(root,feather,[0,0,0],[.16,.18,.38]);
-    oval(root,dark,[0,.13,.27],[.13,.13,.15]);
-    const beak = new THREE.Mesh(new THREE.ConeGeometry(.05,.18,8),new THREE.MeshStandardMaterial({color:'#c5a171'}));
-    beak.rotation.x=Math.PI/2;beak.position.set(0,.11,.44);root.add(beak);
-    const wings=[];
-    for(const side of [-1,1]){
-      const wing = fin(root,feather,[[0,.12],[side*.38,.2],[side*.95,-.15],[side*.64,-.27],[side*.32,-.25],[0,-.16]]);
-      wing.rotation.x=Math.PI/2;wing.position.x=side*.1; wings.push(wing);
-      for(let j=0;j<4;j++) oval(wing,dark,[side*(.50+j*.10),-.17-j*.015,0],[.11,.055,.012]);
-    }
-    const tail=fin(root,feather,[[-.16,-.25],[0,-.55],[.16,-.25]]);tail.rotation.x=Math.PI/2;
-    scene.add(root);birds.push({root,wings});
-  }
   const deer=[],fur=new THREE.MeshStandardMaterial({color:'#9b714b',roughness:1}),cream=new THREE.MeshStandardMaterial({color:'#d9cbb0',roughness:1});
   for(let i=0;i<(mobile?3:5);i++){
     const root=new THREE.Group(),head=new THREE.Group();root.name='Grazing deer';
@@ -64,8 +49,8 @@ export function makeEcosystem(scene, bench, water, mobile) {
     oval(head,fur,[0,.68,.36],[.2,.22,.32]);oval(head,dark,[0,.63,.64],[.13,.09,.08]);
     for(const side of [-1,1]){const ear=oval(head,fur,[side*.2,.95,.22],[.1,.25,.065]);ear.rotation.z=-side*.45;oval(head,dark,[side*.18,.74,.42],[.027,.03,.03]);}
     const legs=[];for(const x of [-.22,.22])for(const z of [-.46,.45]){const leg=new THREE.Group();leg.position.set(x,.95,z);root.add(leg);oval(leg,fur,[0,-.4,0],[.065,.46,.075]);oval(leg,dark,[0,-.86,.025],[.08,.08,.12]);legs.push(leg);}
-    const tail=oval(root,cream,[0,1.18,-.75],[.10,.13,.23]);tail.rotation.x=.5;
-    root.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(root);deer.push({root,head,legs,x:i<3?-13-i*4:20+(i-3)*5,z:i<3?6-i*5:-9-(i-3)*5});
+    const tail=oval(root,cream,[0,1.18,-.75],[.10,.13,.23]);tail.rotation.x=.5;const ears=head.children.filter(o=>o.scale.y>.2&&o.scale.x<.11);
+    root.traverse(o=>{if(o.isMesh)o.castShadow=true;});scene.add(root);const hx=i<3?-13-i*4:20+(i-3)*5,hz=i<3?6-i*5:-9-(i-3)*5;deer.push({root,head,legs,tail,ears,homeX:hx,homeZ:hz,x:hx,z:hz,yaw:i*1.9,state:'graze',timer:3+i*2.3,tx:hx,tz:hz,gait:0,nod:0});
   }
   const iron = new THREE.MeshStandardMaterial({color:'#36372f',metalness:.8,roughness:.38});
   const hook = new THREE.CatmullRomCurve3([new THREE.Vector3(1.9,0,-.65),new THREE.Vector3(1.9,2.8,-.65),new THREE.Vector3(1.8,3.7,-.65),new THREE.Vector3(.9,3.8,-.65),new THREE.Vector3(.65,3.48,-.65)]);
@@ -96,21 +81,38 @@ export function makeEcosystem(scene, bench, water, mobile) {
       const p=fishPosition(fishClock,i), next=fishPosition(fishClock+.04,i);
       root.position.copy(p);root.lookAt(next);tail.rotation.y=Math.sin(time*(4+settings.river)+i)*.4;
     });
-    birds.forEach(({root,wings},i)=>{
-      const a=time*(.065+i*.002)+i*.62;
-      const x=-4+Math.cos(a)*(15+i),z=-20+Math.sin(a)*(11+i*.7);
-      sampleWind(time,x,z,settings.wind,wind);
-      const perch=THREE.MathUtils.smoothstep(night,.4,1);
-      root.position.set(THREE.MathUtils.lerp(x+wind.x*.6,-3+i*1.2,perch),THREE.MathUtils.lerp(14+Math.sin(a*2+i)*1.5+wind.y,12.7+i*.35,perch),THREE.MathUtils.lerp(z+wind.z*.6,-4,perch));
-      root.rotation.y=Math.atan2(-15*Math.sin(a),11*Math.cos(a));root.rotation.z=Math.sin(a)*.13*(1-perch);
-      wings.forEach((wing,j)=>{wing.rotation.y=(j?1:-1)*THREE.MathUtils.lerp(Math.sin(time*5+i)*.55,1.3,perch);});
-    });
-    deer.forEach(({root,head,legs,x,z},i)=>{
-      const a=time*.035+i,pace=Math.sin(time*.22+i)>.35;
-      const px=x+Math.cos(a)*1.8,pz=z+Math.sin(a)*1.4;
-      root.position.set(px,ground(px,pz),pz);root.rotation.y=Math.atan2(-1.8*Math.sin(a),1.4*Math.cos(a));
-      head.rotation.x=pace?.05:.75+Math.sin(time*1.5+i)*.08;
-      legs.forEach((leg,j)=>leg.rotation.x=pace?Math.sin(time*3+i+(j===0||j===3?0:Math.PI))*.16:0);
+    // Deer keep to a home range: they graze, lift their heads to look about, then wander to a new spot,
+    // turning before they walk and never stepping into the river, the buildings or the trees.
+    deer.forEach((d,i)=>{
+      d.timer-=dt;
+      if(d.state==='walk'){
+        const dx=d.tx-d.x,dz=d.tz-d.z,dist=Math.hypot(dx,dz);
+        let turn=Math.atan2(dx,dz)-d.yaw;turn=Math.atan2(Math.sin(turn),Math.cos(turn));
+        d.yaw+=turn*Math.min(1,dt*2.2);
+        const speed=.85*Math.max(0,Math.cos(turn))*(1-night*.4),nx=d.x+Math.sin(d.yaw)*speed*dt,nz=d.z+Math.cos(d.yaw)*speed*dt;
+        if(canWalk(nx,nz)){d.x=nx;d.z=nz;}else d.timer=0;
+        d.gait+=dt*speed*7.5;
+        if(dist<.35||d.timer<=0){d.state='graze';d.timer=6+Math.random()*9;}
+      }else if(d.timer<=0){
+        const r=Math.random();
+        if(d.state==='graze'&&r<.4){d.state='look';d.timer=2+Math.random()*3;}
+        else{
+          let found=false;
+          for(let k=0;k<10&&!found;k++){const a=Math.random()*6.28,reach=2+Math.random()*6;
+            const tx=d.homeX+Math.cos(a)*reach,tz=d.homeZ+Math.sin(a)*reach;
+            if(canWalk(tx,tz)&&clearWalk({x:d.x,z:d.z},{x:tx,z:tz})){d.tx=tx;d.tz=tz;found=true;}}
+          d.state=found?'walk':'graze';d.timer=found?14:4+Math.random()*4;
+        }
+      }
+      const look=d.state==='look',graze=d.state==='graze';
+      const headDown=graze?.78+Math.sin(time*1.6+i)*.06:look?-.12:.08;
+      d.nod+=(headDown-d.nod)*Math.min(1,dt*2.5);
+      d.head.rotation.x=d.nod;d.head.rotation.y=look?Math.sin(time*.9+i)*.5:0;
+      d.ears.forEach((ear,k)=>{ear.rotation.x=look?-.25:Math.max(0,Math.sin(time*.7+i*2+k))>.97?.4:0;});
+      d.tail.rotation.x=.5+(Math.sin(time*2.3+i*5)>.93?.5:0);
+      const walking=d.state==='walk';
+      d.legs.forEach((leg,j)=>leg.rotation.x+=((walking?Math.sin(d.gait+(j===0||j===3?0:Math.PI))*.34:0)-leg.rotation.x)*Math.min(1,dt*8));
+      d.root.position.set(d.x,ground(d.x,d.z)+(walking?Math.abs(Math.sin(d.gait))*.03:0),d.z);d.root.rotation.y=d.yaw;
     });
     sampleWind(time,-6,-4,settings.wind,wind);
     // Damped pendulum: gravity restores the lantern, wind supplies torque.

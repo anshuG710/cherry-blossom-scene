@@ -3,6 +3,7 @@ import { ground, riverX } from './landscape.js';
 import { bridge, bridgeHeight } from './navigation.js';
 import { assetGeometry } from './materials.js';
 import { hutPlaces } from './places.js';
+import { frustumRoof, thatchMaterial, shojiMaterial, norenMaterial } from './roofs.js';
 
 export function makeScenery(scene, secondBench) {
   const lanterns=[];
@@ -39,20 +40,40 @@ export function makeScenery(scene, secondBench) {
     if(side>0)for(let j=0;j<5;j++){const pz=z-j*1.8,px=22+Math.sin(pz*.05)*3;
       const step=new THREE.Mesh(pathGeometry,pathStone);step.position.set(px,ground(px,pz)+.03,pz);step.receiveShadow=true;scene.add(step);}
   }
-  const plaster=new THREE.MeshStandardMaterial({color:'#cebfa1',roughness:1});
-  const timber=new THREE.MeshStandardMaterial({color:'#65513e',roughness:.9});
-  const roofMat=new THREE.MeshStandardMaterial({color:'#635a45',roughness:1});
-  const windowMat=new THREE.MeshStandardMaterial({color:'#bdc6bd',emissive:'#ffbc64',emissiveIntensity:0,roughness:.3});
-  const cube=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.ConeGeometry(4.5,2.1,4);
+  const plaster=new THREE.MeshStandardMaterial({color:'#e2d9c4',roughness:1});
+  const timber=new THREE.MeshStandardMaterial({color:'#4f3b2c',roughness:.9});
+  const windowMat=shojiMaterial(2,3);
+  const cube=new THREE.BoxGeometry(1,1,1);
   function block(parent,mat,x,y,z,sx,sy,sz){const m=new THREE.Mesh(cube,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=m.receiveShadow=true;parent.add(m);}
+  // Minka farmhouses: thick thatched hip roofs with a dark ridge cap, timber-framed lime plaster over a
+  // dark wood skirt, shoji windows, a sliding door under an indigo noren and a small engawa.
+  const thatch=thatchMaterial(),thatchEdge=new THREE.MeshStandardMaterial({color:'#5c4a33',roughness:1});
+  const darkWood=new THREE.MeshStandardMaterial({color:'#4a372a',roughness:.85});
+  const ridgeMat=new THREE.MeshStandardMaterial({color:'#2d2a27',roughness:.9});
+  const deckWood=new THREE.MeshStandardMaterial({color:'#8f7352',roughness:.8});
+  const noren=norenMaterial();
+  const hutRoof=frustumRoof({w:7.8,d:7.4,tw:3.2,td:0,h:3.7,sag:.24,curl:.04,thickness:.55,seg:10});
+  const hutTemplate=new THREE.Group();
+  block(hutTemplate,pathStone,0,.3,0,5.7,.6,5.7);
+  block(hutTemplate,plaster,0,1.95,0,5.2,2.7,5.2);
+  block(hutTemplate,darkWood,0,1.05,0,5.27,.9,5.27);
+  block(hutTemplate,timber,0,2.45,0,5.29,.12,5.29);
+  block(hutTemplate,timber,0,3.26,0,5.31,.16,5.31);
+  for(const x of [-2.62,0,2.62])for(const z of [-2.62,2.62]){block(hutTemplate,timber,x,1.95,z,.17,2.7,.17);block(hutTemplate,timber,z,1.95,x,.17,2.7,.17);}
+  block(hutTemplate,darkWood,0,1.55,2.64,1.3,1.9,.06);
+  for(const x of [-.31,.31])block(hutTemplate,darkWood,x,1.55,2.68,.04,1.9,.04);
+  for(const x of [-.4,0,.4]){const panel=new THREE.Mesh(new THREE.PlaneGeometry(.38,.6),noren);panel.position.set(x,2.2,2.72);hutTemplate.add(panel);}
+  for(const x of [-1.75,1.75])block(hutTemplate,windowMat,x,2.05,2.63,1.1,.85,.05);
+  for(const sx of [-1,1])block(hutTemplate,windowMat,sx*2.63,2.05,-.6,.05,.85,1.5);
+  block(hutTemplate,deckWood,0,.74,3.02,5.6,.1,.76);
+  for(const x of [-2.7,0,2.7])block(hutTemplate,darkWood,x,.38,3.33,.1,.7,.1);
+  const roofMesh=new THREE.Mesh(hutRoof.roof,thatch);roofMesh.position.y=3.32;roofMesh.castShadow=roofMesh.receiveShadow=true;hutTemplate.add(roofMesh);
+  const edgeMesh=new THREE.Mesh(hutRoof.fascia,thatchEdge);edgeMesh.position.y=3.32;edgeMesh.castShadow=true;hutTemplate.add(edgeMesh);
+  block(hutTemplate,darkWood,0,3.22,0,7.2,.06,6.8);
+  block(hutTemplate,ridgeMat,0,3.32+3.7+.08,0,3.7,.42,.62);
+  for(const x of [-1.35,-.45,.45,1.35])block(hutTemplate,ridgeMat,x,3.32+3.7+.36,0,.12,.12,1.0);
   for(const place of hutPlaces){
-    const hut=new THREE.Group();hut.position.set(place.x,ground(place.x,place.z)-.15,place.z);hut.rotation.y=place.angle;scene.add(hut);
-    block(hut,pathStone,0,.3,0,5.7,.6,5.7);block(hut,plaster,0,1.8,0,5.2,3,5.2);
-    const roof=new THREE.Mesh(roofGeo,roofMat);roof.position.y=4.25;roof.rotation.y=Math.PI/4;roof.castShadow=true;hut.add(roof);
-    for(const x of [-2.65,2.65])for(const z of [-2.65,2.65])block(hut,timber,x,1.9,z,.18,3.3,.18);
-    block(hut,timber,0,1.3,2.63,1.05,2,.12);
-    for(const x of [-1.7,1.7]){block(hut,timber,x,2,2.65,1.15,1.25,.12);block(hut,windowMat,x,2,2.73,.9,1,.04);block(hut,timber,x,2,2.77,.07,1,.04);}
-    block(hut,timber,1.6,4.3,-1.2,.55,2,.55);
+    const hut=hutTemplate.clone();hut.position.set(place.x,ground(place.x,place.z)-.15,place.z);hut.rotation.y=place.angle;scene.add(hut);
     for(let j=1;j<=4;j++){const step=new THREE.Mesh(pathGeometry,pathStone);const local=new THREE.Vector3(0,0,2.8+j*.85).applyAxisAngle(new THREE.Vector3(0,1,0),place.angle);const x=place.x+local.x,z=place.z+local.z;step.position.set(x,ground(x,z)+.04,z);scene.add(step);}
   }
   // Snow-capped, broad volcanic cone behind the left foothills.
@@ -82,7 +103,7 @@ export function makeScenery(scene, secondBench) {
     const dusk=THREE.MathUtils.smoothstep(day,.56,.9);
     warm.emissiveIntensity=.12+dusk*5;
     haloMaterial.opacity=dusk*.65;
-    windowMat.emissiveIntensity=dusk*2.2;
+    windowMat.emissiveIntensity=dusk*1.7;
     for(let i=0;i<lanterns.length;i++){
       const {root,light}=lanterns[i];
       root.rotation.z=Math.sin(time*.8+i)*.004;
