@@ -22,10 +22,12 @@ import { initialQuality, qualityLevels, adaptiveQuality } from './performance.js
 import { benchPlaces } from './places.js';
 import { makeScenery } from './scenery.js';
 import { makeFishing } from './fishing.js';
+import { makeJapan } from './japan.js';
 
 const canvas=document.querySelector('#scene');
 const mobile=matchMedia('(max-width: 700px)').matches;
-const qualityStart=initialQuality({cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer: coarse)').matches,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+const forcedQuality=['eco','balanced','high'].indexOf(new URLSearchParams(location.search).get('quality'));
+const qualityStart=forcedQuality>=0?forcedQuality:initialQuality({cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer: coarse)').matches,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
 const lightweight=qualityStart<2;
 const settings={wind:.55,petals:.9,river:.8,day:.24,fog:.35,bloom:.3,cinematic:false};
 let renderer;
@@ -38,16 +40,34 @@ const controls=new OrbitControls(camera,canvas);controls.target.copy(target);con
 const hemi=new THREE.HemisphereLight('#d4e9ec','#354d32',2);scene.add(hemi);
 const fill=new THREE.DirectionalLight('#f6dfd2',1.35);fill.position.set(14,20,32);scene.add(fill);
 const sun=new THREE.DirectionalLight('#ffe1b2',3.3);sun.position.set(-40,65,-45);sun.castShadow=true;sun.shadow.mapSize.set(mobile?1024:2048,mobile?1024:2048);Object.assign(sun.shadow.camera,{left:-37,right:37,top:36,bottom:-36,near:1,far:300});sun.shadow.bias=-.0003;sun.shadow.normalBias=.06;sun.shadow.radius=3;sun.target.position.set(0,0,-8);scene.add(sun,sun.target);
-const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color('#819ea8')},bottom:{value:new THREE.Color('#edd9b7')},sunColor:{value:new THREE.Color('#ffdfb0')},sunPos:{value:new THREE.Vector3(-.45,.34,-.8).normalize()},daylight:{value:1}},vertexShader:'varying vec3 vWorld;void main(){vWorld=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
+// Sky dome: zenith-to-horizon gradient, a warm band beside the sun, Mie glow, and
+// domain-warped fbm clouds projected on a plane, lit from the sun's side.
+const skyMat=new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color('#2f6fc4')},bottom:{value:new THREE.Color('#d6e4ec')},sunColor:{value:new THREE.Color('#ffdfb0')},sunPos:{value:new THREE.Vector3(-.45,.34,-.8).normalize()},daylight:{value:1},cloudLit:{value:new THREE.Color('#ffffff')},cloudShade:{value:new THREE.Color('#a9b7cb')},cover:{value:-.03},time:{value:0}},vertexShader:'varying vec3 vWorld;void main(){vWorld=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:`
 varying vec3 vWorld;uniform vec3 top;uniform vec3 bottom;uniform vec3 sunColor;uniform vec3 sunPos;uniform float daylight;
+uniform vec3 cloudLit;uniform vec3 cloudShade;uniform float cover;uniform float time;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
+float fbm(vec2 p){float s=0.,a=.5;for(int i=0;i<5;i++){s+=a*noise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;a*=.5;}return s;}
 void main(){
- vec3 d=normalize(vWorld);float h=max(0.,d.y);vec3 c=mix(bottom,top,pow(h,.6));float s=max(0.,dot(d,sunPos));
- vec2 p=d.xz/(.3+h)*3.;float clouds=noise(p)*.57+noise(p*2.1)*.28+noise(p*4.3)*.15;
- float veil=smoothstep(.48,.76,clouds)*smoothstep(.015,.18,h)*(1.-smoothstep(.5,.85,h));
- c=mix(c,mix(top*.8,bottom,clamp(s*.7+.25,0.,1.)),veil*.38*daylight);
- c+=sunColor*(pow(s,24.)*.28+pow(s,240.)*.5+smoothstep(.9997,.99995,s)*3.);
+ vec3 d=normalize(vWorld);float h=d.y,mu=dot(d,sunPos),g=max(mu,0.);
+ float toHorizon=pow(1.-clamp(h,0.,1.),4.);
+ vec3 c=mix(top,bottom,toHorizon);
+ c=mix(c,mix(bottom,sunColor,.55),toHorizon*toHorizon*pow(g,3.)*.55*daylight);
+ c=mix(c,bottom*.94,smoothstep(.02,-.12,h));
+ if(h>-.02){
+  vec2 p=d.xz/(max(h,0.)+.11)*1.5+vec2(time*.006,time*.0022);
+  vec2 warp=vec2(fbm(p*.33+7.),fbm(p*.33-4.));
+  float n=fbm(p*.52+warp*1.5);
+  float streak=fbm(vec2(p.x*.22,p.y*1.15)+warp);
+  float density=smoothstep(.55-cover,.8-cover,n*.74+streak*.36);
+  float thick=smoothstep(.56-cover,.95-cover,n);
+  vec3 cloud=mix(cloudLit,cloudShade,thick*.8);
+  cloud+=sunColor*pow(g,5.)*(1.-thick)*.55*daylight;
+  float far=smoothstep(-.02,.16,h);
+  c=mix(c,mix(bottom,cloud,.25+.75*far),density*smoothstep(-.02,.05,h)*.92);
+ }
+ c+=sunColor*(pow(g,36.)*.13+pow(g,380.)*.5)*daylight;
+ c+=sunColor*smoothstep(.99962,.9998,mu)*4.*daylight;
  gl_FragColor=vec4(c,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -57,6 +77,7 @@ makeBridge(scene);
 const bench=makeBench(scene,ground);
 const benches=[bench,makeBench(scene,ground,benchPlaces[1])];
 const scenery=makeScenery(scene,benches[1]);
+const japan=makeJapan(scene);
 const listener=makeListener(bench);
 const ecosystem=makeEcosystem(scene,bench,world.water,mobile);
 const nightSky=makeNight(scene);
@@ -66,16 +87,32 @@ const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:
 const fishing=makeFishing(scene,listener,ecosystem);
 const blossomLight=new THREE.PointLight(0xff8fbd,0,26,2);blossomLight.position.set(-2,10,-3);scene.add(blossomLight);
 const composer=new EffectComposer(renderer);composer.addPass(new RenderPass(scene,camera));const bloom=new UnrealBloomPass(new THREE.Vector2(innerWidth,innerHeight),.18,.65,1.05);composer.addPass(bloom);composer.addPass(new OutputPass());
-// A restrained display-space grade: cool shadows, warm highlights, gentle contrast.
-const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},saturation:{value:1.12}},
+// Display-space grade: local contrast, a soft S-curve, vibrance, split toning
+// (cool shadows, warm highlights), a gentle vignette and fine film grain.
+const grade=new ShaderPass({uniforms:{tDiffuse:{value:null},saturation:{value:1.12},resolution:{value:new THREE.Vector2(innerWidth,innerHeight)},time:{value:0},vignette:{value:.32}},
  vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
- fragmentShader:`uniform sampler2D tDiffuse;uniform float saturation;varying vec2 vUv;void main(){
+ fragmentShader:`uniform sampler2D tDiffuse;uniform float saturation;uniform vec2 resolution;uniform float time;uniform float vignette;varying vec2 vUv;
+ float luma(vec3 c){return dot(c,vec3(.2126,.7152,.0722));}
+ float grain(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+ void main(){
  vec4 pixel=texture2D(tDiffuse,vUv);vec3 c=pixel.rgb;
- float luma=dot(c,vec3(.2126,.7152,.0722));
- vec3 graded=mix(vec3(luma),c,saturation);
- graded+=(vec3(-.007,.002,.012)*(1.-smoothstep(.05,.45,luma))+vec3(.012,.005,-.007)*smoothstep(.45,.95,luma));
- graded=(graded-.42)*1.035+.42;
- gl_FragColor=vec4(clamp(mix(c,graded,.7),0.,1.),pixel.a);}`});
+ vec2 texel=1./resolution,reach=texel*resolution.y/900.;
+ float near=0.,wide=0.;
+ for(int i=0;i<8;i++){float a=float(i)*.785398+.39;vec2 o=vec2(cos(a),sin(a));
+  near+=luma(texture2D(tDiffuse,vUv+o*reach*6.).rgb);wide+=luma(texture2D(tDiffuse,vUv+o*reach*24.).rgb);}
+ near*=.125;wide*=.125;
+ float l=luma(c);
+ c*=1.+clamp((l-near)+(l-wide)*.35,-.12,.12)*.22/(l+.22);
+ c=mix(c,c*c*(3.-2.*c),.32*clamp(c*4.,0.,1.));
+ l=luma(c);
+ float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
+ c=mix(vec3(l),c,saturation+(1.-chroma)*.16);
+ c=mix(c,c*vec3(.91,.96,1.1)+vec3(.004,.007,.022),1.-smoothstep(0.,.5,l));
+ c=mix(c,c*vec3(1.045,1.,.94),smoothstep(.55,1.,l));
+ vec2 q=vUv-.5;q.x*=resolution.x/resolution.y*.75;
+ c*=1.-vignette*smoothstep(.28,.95,length(q));
+ c+=(grain(vUv*resolution+fract(time)*97.)-.5)*.014;
+ gl_FragColor=vec4(clamp(c,0.,1.),pixel.a);}`});
 composer.addPass(grade);
 const adaptive=adaptiveQuality(qualityStart);
 let qualityIndex=qualityStart,renderFrame=0;
@@ -83,7 +120,7 @@ const grassMaximum=world.grass.count;
 function applyQuality(index){
  qualityIndex=index;const q=qualityLevels[index];
  const ratio=Math.min(devicePixelRatio,q.ratio,Math.sqrt(2500000/(innerWidth*innerHeight)));
- renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);
+ renderer.setPixelRatio(ratio);composer.setPixelRatio(ratio);grade.uniforms.resolution.value.set(innerWidth*ratio,innerHeight*ratio);
  bloom.enabled=q.effects;
  const shadowSize=index===2?2048:1024,shadowsChanged=renderer.shadowMap.enabled!==q.shadows;
  renderer.shadowMap.enabled=q.shadows;
@@ -129,21 +166,25 @@ function light(){
  hemi.intensity=(.65+elevation*.65)*day+.27*night;
  hemi.color.set('#d4e9ec').lerp(new THREE.Color('#7a9dce'),night);
  fill.intensity=(.38+elevation*.35)*day+.19*night;fill.color.set('#f6dfd2').lerp(new THREE.Color('#8aace6'),night);
- skyMat.uniforms.top.value.set('#847891').lerp(new THREE.Color('#609ec4'),elevation).lerp(new THREE.Color('#030918'),night);
- skyMat.uniforms.bottom.value.set('#f2cbae').lerp(new THREE.Color('#d8e1dd'),elevation).lerp(new THREE.Color('#17273e'),night);
+ const dusk=THREE.MathUtils.smoothstep(v,.5,.8)*(1-night);
+ skyMat.uniforms.top.value.set('#4f6fae').lerp(new THREE.Color('#2a6cc6'),elevation).lerp(new THREE.Color('#4b4f93'),dusk*.55).lerp(new THREE.Color('#030918'),night);
+ skyMat.uniforms.bottom.value.set('#f4c8a0').lerp(new THREE.Color('#d3e3ec'),elevation).lerp(new THREE.Color('#f0a98a'),dusk*.45).lerp(new THREE.Color('#17273e'),night);
+ skyMat.uniforms.cloudLit.value.set('#ffe6cc').lerp(new THREE.Color('#ffffff'),elevation).lerp(new THREE.Color('#ffc4a0'),dusk*.7).lerp(new THREE.Color('#2b3756'),night);
+ skyMat.uniforms.cloudShade.value.set('#8f8aab').lerp(new THREE.Color('#a8b8cf'),elevation).lerp(new THREE.Color('#6d5a86'),dusk*.6).lerp(new THREE.Color('#121a2c'),night);
  skyMat.uniforms.sunColor.value.set('#ffdfb0').multiplyScalar(day);
- scene.fog.color.copy(skyMat.uniforms.bottom.value).lerp(new THREE.Color('#aca0b9'),day*(1-elevation)*.45);
- scene.fog.density=(.0012+settings.fog*.0045)*(1+night*.3);
+ // Aerial perspective: distant land fades into the horizon's own colour, a little bluer by day.
+ scene.fog.color.copy(skyMat.uniforms.bottom.value).lerp(skyMat.uniforms.top.value,.18*day).lerp(new THREE.Color('#b4a7c4'),day*(1-elevation)*.22);
+ scene.fog.density=(.0009+settings.fog*.0036)*(1+night*.3);
  scene.environmentIntensity=.28*day+.06*night;
  world.water.material.uniforms.sunDirection.value.copy(skyMat.uniforms.sunPos.value);
  world.water.material.uniforms.sunColor.value.copy(sun.color).multiplyScalar(day+.15*night);
- momentColor(v,['#19745f','#258a85','#50776c','#245371','#071a2c'],world.water.material.uniforms.waterColor.value);
+ momentColor(v,['#1d6273','#1a6f8c','#4d6876','#22476a','#071a2c'],world.water.material.uniforms.waterColor.value);
  momentColor(v,['#fff0c9','#dcffe2','#ffd2a2','#a8c6c5','#718a9d'],world.terrainMaterial.color);
  momentColor(v,['#ffe2aa','#d7ffbd','#ffcd9b','#a2ced0','#7295ae'],world.grassMaterial.color);
  momentColor(v,['#fff2e2','#f3fbff','#ffd9c0','#b7c9e1','#809cc8'],world.mountainMaterial.color);
- const ridgeTints=[['#e5e2cb','#d9f2e3','#e8c1a5','#9cb6c1','#69839d'],['#eee9d3','#e2f2ec','#e7c8b5','#aec2d4','#7f96b3'],['#f2e9d8','#ebf3f0','#ead1be','#b7c9d9','#92a9c4']];
+ const ridgeTints=[['#f2dcc0','#f4fbee','#efc6a8','#9cb6c1','#69839d'],['#efdcc8','#eef6f2','#ecc8b4','#aec2d4','#7f96b3'],['#ecdcd0','#e6f0f4','#e8cbbe','#b7c9d9','#92a9c4']];
  world.ridgeMaterials.forEach((material,i)=>momentColor(v,ridgeTints[i],material.color));
- grade.uniforms.saturation.value=1.10+noon*.07-night*.06;
+ grade.uniforms.saturation.value=1.08+noon*.06-night*.08;grade.uniforms.vignette.value=.3+night*.12;
  world.detailLight.value=day+.12*night;
  for(const cloud of world.clouds)cloud.material.color.set('#fff0e1').lerp(new THREE.Color('#263b60'),night);
  nightSky.set(night);
@@ -237,7 +278,7 @@ document.addEventListener('visibilitychange',()=>adaptive.reset());
 const clock=new THREE.Clock();let elapsed=0,waterTime=0,lastPresence=0;const branchWind={},branchPosition=new THREE.Vector3(),visitorPosition=new THREE.Vector3();
 function frame(){requestAnimationFrame(frame);const rawDt=clock.getDelta(),dt=Math.min(rawDt,.05);if(document.hidden)return;elapsed+=dt;waterTime+=dt*settings.river;renderFrame++;
 {
-world.water.material.uniforms.time.value=waterTime*.45;world.foam.uniforms.time.value=waterTime;world.timeUniform.value=elapsed;world.windUniform.value=settings.wind;
+world.water.material.uniforms.time.value=waterTime*.45;skyMat.uniforms.time.value+=dt*(.4+settings.wind);grade.uniforms.time.value=elapsed;world.foam.uniforms.time.value=waterTime;world.timeUniform.value=elapsed;world.windUniform.value=settings.wind;
 for(const {group,phase,amp} of world.branches){
  group.getWorldPosition(branchPosition);sampleWind(elapsed,branchPosition.x,branchPosition.z,settings.wind,branchWind);
  const flutter=1+Math.sin(elapsed*1.2+phase)*.2;
@@ -255,7 +296,7 @@ world.updatePetals(dt,elapsed,settings.wind,settings.petals,settings.river);nigh
  for(const c of world.clouds){c.position.x+=dt*branchWind.x*.18;c.position.z+=dt*branchWind.z*.08;if(c.position.x>190)c.position.x=-190;if(c.position.x<-190)c.position.x=190;}
 }
 house.update(settings,elapsed);
-scenery.update(settings.day,elapsed);
+scenery.update(settings.day,elapsed);japan.update(settings.day,elapsed);
 if(listenerActive){
  listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
  if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),ease=t*t*t*(t*(t*6-15)+10);
@@ -277,7 +318,7 @@ if(renderFrame%12===0)for(const mesh of world.flowerMeshes){
 if(qualityIndex>0)composer.render();else renderer.render(scene,camera);
 fishing.update(dt);
 if(elapsed-lastPresence>.5){lastPresence=elapsed;listener.root.getWorldPosition(visitorPosition);window.dispatchEvent(new CustomEvent('anshu:scene-state',{detail:{visible:avatarUnlocked,seated:listenerActive&&!listenShot,bench:seatIndex,offset:seatOffset,x:visitorPosition.x,y:visitorPosition.y,z:visitorPosition.z,angle:listener.root.rotation.y,walking:walking.enabled}}));}
-const sample=adaptive.sample(rawDt);if(sample){if(sample.level!==qualityIndex)applyQuality(sample.level);$('quality').textContent=`${qualityLevels[qualityIndex].name.toUpperCase()} · ${Math.round(sample.fps)} FPS · AUTO`;}
+const sample=adaptive.sample(rawDt);if(sample){if(forcedQuality<0&&sample.level!==qualityIndex)applyQuality(sample.level);$('quality').textContent=`${qualityLevels[qualityIndex].name.toUpperCase()} · ${Math.round(sample.fps)} FPS · AUTO`;}
 }
 frame();requestAnimationFrame(()=>$('loading').classList.add('done'));
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').classList.remove('done');$('loading').innerHTML='<p>The landscape paused. Reload to return to the valley.</p>';});
