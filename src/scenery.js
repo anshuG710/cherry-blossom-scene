@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ground } from './landscape.js';
 import { bridge, bridgeHeight } from './navigation.js';
-import { assetGeometry } from './materials.js';
+import lanternShape from './assets/blender/lantern.json' with { type: 'json' };
 import { hutPlaces } from './places.js';
 import { turned, buildingMaterials, between } from './joinery.js';
 import { farmhouse } from './farmhouse.js';
@@ -38,7 +38,7 @@ export function makeScenery(scene, secondBench) {
   }
   for(let i=0;i<70;i++)stones.push([-26+Math.sin(i*.11)*3+between(-.16,.16),20-i*.9]);
   scene.updateMatrixWorld(true);
-  for(const [geometry,material] of [[assetGeometry('lanternMetal'),iron],[assetGeometry('lanternGlass'),warm]]){
+  for(const [geometry,material] of [['lanternMetal',iron],['lanternGlass',warm]].map(([name,material])=>[new THREE.BufferGeometryLoader().parse(lanternShape[name]),material])){
     const mesh=new THREE.InstancedMesh(geometry,material,lanterns.length);lanterns.forEach(({root},i)=>mesh.setMatrixAt(i,root.matrixWorld));
     mesh.castShadow=material===iron;mesh.receiveShadow=true;mesh.name='lanterns';mesh.computeBoundingSphere();scene.add(mesh);
   }

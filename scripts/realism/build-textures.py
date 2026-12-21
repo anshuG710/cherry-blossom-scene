@@ -7,7 +7,7 @@ OUT = pathlib.Path(__file__).parents[2] / 'src/assets/real'; OUT.mkdir(parents=T
 JOBS = [('bark', 'sakura_bark', 1024, 1), ('meadow', 'leafy_grass', 1024, 1), ('turf', 'forrest_ground_01', 1024, 0), ('soil', 'forest_ground_04', 1024, 1),
         ('pebbles', 'ganges_river_pebbles', 1024, 1), ('shingle', 'river_small_rocks', 1024, 1), ('cliff', 'aerial_rocks_02', 1024, 1), ('snow', 'snow_02', 512, 0),
         ('planks', 'weathered_planks', 1024, 1), ('hinoki', 'hinoki_planks', 1024, 1), ('cladding', 'japanese_wooden_wall', 1024, 1),
-        ('tiles', 'grey_roof_tiles_02', 1024, 1), ('thatch', 'thatch_roof_angled', 1024, 1), ('plaster', 'beige_wall_001', 512, 1), ('masonry', 'dry_riverbed_rock', 1024, 1)]
+        ('tiles', 'grey_roof_tiles_02', 1024, 1), ('thatch', 'thatch_roof_angled', 1024, 1), ('masonry', 'dry_riverbed_rock', 1024, 1)]
 total = 0
 for name, scan, size, normal in JOBS:
     color = Image.open(SRC / scan / 'diff.jpg').convert('RGB').resize((size, size), Image.LANCZOS)

@@ -13,7 +13,7 @@ vec3 sway(vec3 world,float flex,float phase){
  d+=vec3(quick,.55*sin(uTime*2.6+phase*31.),cos(uTime*2.8+phase*17.))*.035*strength;
  d.y-=dot(d.xz,d.xz)*.35;return d*flex;}
 `;
-const uniforms = () => ({ uTime: shared.uTime, uWind: shared.uWind });
+const uniforms = () => ({ uTime: shared.uTime, uWind: shared.uWind, uSight: shared.uSight });
 
 function readTree(buffer, tree) {
   const view = (Type, [offset, count]) => new Type(buffer, offset, count);
@@ -108,7 +108,7 @@ function sprayGeometry(flowers, cupped) {
 const sprayGLSL = `
 attribute vec3 corner;attribute vec4 card;attribute vec2 cell;
 attribute vec4 cluster;attribute vec4 aim;attribute vec2 flex;
-uniform vec3 boxLow;uniform vec3 boxSize;uniform vec3 crownCentre;uniform vec3 crownSize;uniform float spread;uniform float flowerSize;
+uniform vec3 boxLow;uniform vec3 boxSize;uniform vec3 crownCentre;uniform vec3 crownSize;uniform float spread;uniform float flowerSize;uniform vec4 uSight;
 varying vec2 vCell;varying vec4 vBloom;varying vec3 vCrown;
 vec3 sprayPosition;vec3 sprayNormal;
 void placeSpray(mat4 toWorld){
@@ -128,6 +128,7 @@ void placeSpray(mat4 toWorld){
  float s=size*flowerSize*card.w*(.85+.3*k.x);
  vec3 p=origin+out3*size*spread*(.72+.5*k.y)+(fx*c.x+fy*c.y+face*corner.z)*s;
  vec3 world=(toWorld*vec4(p,1.)).xyz;
+ if(uSight.w>0.){vec3 line=uSight.xyz-cameraPosition,off=world-cameraPosition;float along=clamp(dot(off,line)/dot(line,line),0.,1.),gap=length(off-line*along);p=mix(p,origin,uSight.w*(1.-smoothstep(1.1,2.1,gap+along*along*.7))*step(along,.98));if(gap<1.2&&along<.98)p=mix(p,origin+(p-origin)*.001,uSight.w);}
  vec3 move=sway(world,flex.x,flex.y);
  float flutter=sin(uTime*(3.+k.x*2.)+k.y*40.)*.10*uWind;move+=fy*flutter*s*1.2;
  sprayPosition=p+transpose(mat3(toWorld))*move/dot(toWorld[0].xyz,toWorld[0].xyz);
@@ -157,7 +158,7 @@ function blossomMaterials(tree, atlas) {
         diffuseColor.rgb=bloom.rgb*tint;diffuseColor.a=cover;`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
       .replace('#include <aomap_fragment>', `float crownAO=mix(.40,1.,smoothstep(.15,1.02,vBloom.x))*mix(.72,1.,smoothstep(-.75,.35,vCrown.y));
-        reflectedLight.indirectDiffuse*=crownAO;reflectedLight.indirectSpecular*=crownAO*.6;reflectedLight.directDiffuse*=mix(.62,1.,crownAO);`);
+        reflectedLight.indirectDiffuse*=crownAO*vec3(1.07,1.,.90);reflectedLight.indirectSpecular*=crownAO*.6;reflectedLight.directDiffuse*=mix(.62,1.,crownAO);`);
   });
   translucent(material, 1.7, '#ffc4d2');
   const depth = new THREE.ShaderMaterial({ uniforms: { ...own, flowerSize: { value: .13 } }, side: THREE.DoubleSide,
@@ -200,11 +201,11 @@ function barkMaterials() {
 /** Grow both cherry trees. `places` gives {x, y, z, scale, turn} for each skeleton. */
 export function makeCherries(scene, assets, places, tier) {
   const bark = barkMaterials(), atlas = assets.color.blossom; atlas.anisotropy = 2;
-  const near = sprayGeometry(17, true), far = sprayGeometry(tier ? 11 : 8, false);
+  const near = sprayGeometry(17, true), far = sprayGeometry([8, 9, 11][tier], false);
   const trees = places.map((place, k) => {
     const tree = table.trees[k], data = readTree(assets.data.cherry, tree), root = new THREE.Group();
     root.position.set(place.x, place.y, place.z); root.scale.setScalar(place.scale); root.rotation.y = place.turn; scene.add(root);
-    const trunk = new THREE.Mesh(barkGeometry(data, tree, [.012, .0065, .0035][tier] * (k ? 2.4 : 1)), bark.material);
+    const trunk = new THREE.Mesh(barkGeometry(data, tree, [.012, .0085, .0035][tier] * (k ? 2.4 : 1)), bark.material);
     trunk.customDepthMaterial = bark.depth; trunk.castShadow = trunk.receiveShadow = true; trunk.name = 'cherry bark'; root.add(trunk);
     const { material, depth, own } = blossomMaterials(tree, atlas), count = data.cluster.length / 4;
     const shareable = { cluster: new THREE.InstancedBufferAttribute(data.cluster, 4, true), aim: new THREE.InstancedBufferAttribute(data.aim, 4, true), flex: new THREE.InstancedBufferAttribute(data.flex, 2, true) };

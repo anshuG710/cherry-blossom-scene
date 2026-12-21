@@ -234,6 +234,7 @@ function advance(rawDt){
  if(!listenerActive&&!frozen)camera.position.y=Math.max(camera.position.y,ground(camera.position.x,camera.position.z)+(panel.photo?.45:walking.enabled?1:2.2));
  // Grass gives way under whoever is walking.
  [listener,...remoteAvatars.values()].slice(0,4).forEach((visitor,i)=>{const on=visitor.root.visible;if(on)visitor.root.getWorldPosition(press);shared.uPress.value[i].set(on?press.x:0,on?press.z:0,on?1:0);});
+ shared.uSight.value.w+=((walking.enabled&&!panel.photo?1:0)-shared.uSight.value.w)*Math.min(1,dt*4);if(walking.enabled){const p=listener.root.position;shared.uSight.value.set(p.x,p.y+1.4,p.z,shared.uSight.value.w);}
  meadow.update(camera);
  if(renderFrame%10===1)for(const tree of cherries)tree.detail(camera,qualityIndex===2);
  fishing.update(dt);panel.update(dt);
@@ -248,7 +249,7 @@ function frame(){requestAnimationFrame(frame);const rawDt=clock.getDelta();if(do
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},

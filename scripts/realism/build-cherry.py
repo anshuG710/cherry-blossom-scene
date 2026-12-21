@@ -14,12 +14,14 @@ unit = lambda v: v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-9)
 def grow(seed, R, top, skirt, lean, points, limbs, trunk_height, squash=1.0):
     rng = np.random.default_rng(seed)
     lobes = unit(rng.normal(size=(26, 3)) * [1, .62, 1] + [0, .35, 0]); gain = rng.uniform(-.17, .15, 26)
-    def reach(d):                                   # crown radius multiplier: rounded clumps with clefts between them
-        return 1 + (gain * np.exp(-(1 - d @ lobes.T) * 15)).sum(-1)
+    boughs = unit(np.stack([np.cos(a := np.arange(9) * 2.4 + seed), rng.uniform(.05, 1.0, 9), np.sin(a)], 1)); mass = np.tile([.26, -.30, .10], 3) * rng.uniform(.7, 1.1, 9)
+    def reach(d):                                   # crown radius multiplier: a few great boughs, deep gaps, small clumps
+        big = (mass * np.exp(-(1 - d @ boughs.T) * 7.5)).sum(-1); side = np.arctan2(d[..., 2], d[..., 0])
+        return np.clip(.97 + big + .09 * np.cos(side - lean[1] - .3) * (1 - d[..., 1] ** 2) + (gain * np.exp(-(1 - d @ lobes.T) * 15)).sum(-1), .55, 1.3)
     centre = np.array([lean[0] * .7, skirt + 1.1, lean[1] * .7])
     pts = []
     while len(pts) < points:
-        p = rng.uniform([-1.25, -.55, -1.25], [1.25, 1.1, 1.25], (6000, 3))
+        p = rng.uniform([-1.35, -.55, -1.35], [1.35, 1.25, 1.35], (6000, 3))
         d = unit(p); r = np.linalg.norm(p, axis=1) / reach(d)
         flat = np.hypot(p[:, 0], p[:, 2])
         droop = p[:, 1] > -.16 - .20 * flat ** 2 + .13 * np.sin(np.arctan2(p[:, 2], p[:, 0]) * 5 + seed)   # limbs hang a little at the rim
@@ -101,7 +103,7 @@ def clusters(rng, pos, parent, radius, length, centre, reach, dims):
     C = np.array(C); rng.shuffle(C)
     return limb, C
 
-TREES = [dict(seed=4, R=8.9, top=13.3, skirt=5.0, lean=(1.0, -.5), points=3400, limbs=6, trunk_height=2.5, trunk_scale=1.16),
+TREES = [dict(seed=4, R=9.1, top=13.0, skirt=5.0, lean=(1.0, -.5), points=3400, limbs=6, trunk_height=2.5, trunk_scale=1.16),
          dict(seed=11, R=6.6, top=12.4, skirt=4.6, lean=(-.7, .5), points=2100, limbs=5, trunk_height=2.7, trunk_scale=1.12)]
 blob, meta = bytearray(), dict(trees=[])
 def put(a):

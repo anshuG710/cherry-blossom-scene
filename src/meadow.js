@@ -102,10 +102,10 @@ export function rockMaterial(assets) {
 }
 
 export function makeMeadow(scene, assets, tier, land) {
-  const near = bladeField({ count: [20000, 56000, 104000][tier], tile: 34, segments: tier ? 4 : 3, width: .0115, height: .44, fade: [12, 19] });
-  const far = bladeField({ count: [13000, 36000, 74000][tier], tile: 128, segments: 2, width: .026, height: .50, blades: 3, fade: [46, 66, 13] });
+  const near = bladeField({ count: [20000, 44000, 104000][tier], tile: 34, segments: tier === 2 ? 4 : 3, width: .0115, height: .44, fade: [12, 19] });
+  const far = bladeField({ count: [13000, 27000, 74000][tier], tile: 128, segments: 2, width: .026, height: .50, blades: 3, fade: [46, 66, 13] });
   // Fine turf underfoot, only ever drawn within a few steps of the eye.
-  const turf = bladeField({ count: [0, 14000, 30000][tier], tile: 13, segments: 2, width: .0072, height: .23, fade: [4.2, 6.2] });
+  const turf = bladeField({ count: [0, 12000, 30000][tier], tile: 13, segments: 2, width: .0072, height: .23, fade: [4.2, 6.2] });
   near.name = 'near grass'; far.name = 'far grass'; turf.name = 'turf'; scene.add(near, far, turf);
 
   // ── Wildflowers: nanohana (rapeseed), daisies, lilac orychophragmus and pink clover, in drifts ──
@@ -132,7 +132,7 @@ export function makeMeadow(scene, assets, tier, land) {
       transformed+=transpose(mat3(instanceMatrix))*push*position.y*position.y*1.6;`);
   });
   translucent(flowerMaterial, .7, '#ffffff');
-  const kinds = [['nanohana', .44], ['daisy', .28], ['lilac', .16], ['clover', .12]], total = [1500, 3600, 6200][tier], patches = [];
+  const kinds = [['nanohana', .44], ['daisy', .28], ['lilac', .16], ['clover', .12]], total = [1500, 2500, 6200][tier], patches = [];
   while (patches.length < 84) {
     const x = range(-42, 44), z = range(-48, 40), d = Math.abs(x - riverX(z)) - riverWidth(z);
     if (d < 1.8 || land.plan.grass(x, z) < .8 || hutPlaces.some(h => Math.hypot(x - h.x, z - h.z) < 5)) continue;
@@ -155,7 +155,7 @@ export function makeMeadow(scene, assets, tier, land) {
   const place = (x, z, s, sink, y = ground(x, z)) => {
     const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone());
   };
-  const many = [210, 420, 640][tier];
+  const many = [210, 320, 640][tier];
   for (let i = 0; i < many; i++) {                             // boulders gather in groups at the bends
     const z = range(-140, 60), side = rand() > .5 ? 1 : -1, cluster = Math.sin(z * .37 + side * 2) * .5 + .5, off = range(-.75, .9) + (rand() < .25 ? range(0, 3) : 0), s = (.10 + .38 * rand() ** 2.6) * (.6 + cluster * .9);
     if (Math.abs(z - 9) < 2.6 && off < 1) continue; place(riverX(z) + side * (riverWidth(z) + off), z, s, .32);

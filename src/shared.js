@@ -3,6 +3,7 @@ import * as THREE from 'three';
 // Uniforms every shader in the valley reads by reference: update once, seen everywhere.
 export const shared = {
   uTime: { value: 0 }, uWind: { value: .55 }, uWet: { value: 0 }, uRain: { value: 0 }, uPetals: { value: 1 },
+  uSight: { value: new THREE.Vector4(0, 0, 0, 0) },                                  // where the walking visitor's head is, and how far blossoms part
   uPress: { value: Array.from({ length: 4 }, () => new THREE.Vector3(0, 0, 0)) },   // people pressing the grass down: x, z, strength
   uSunDir: { value: new THREE.Vector3(-.4, .3, -.8).normalize() }, uSunColor: { value: new THREE.Color(1, 1, 1) },
   uHaze: { value: new THREE.Color('#b9c4d6') }, uGlow: { value: new THREE.Color('#ffd9b0') },
