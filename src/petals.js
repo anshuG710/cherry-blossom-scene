@@ -1,0 +1,97 @@
+import * as THREE from 'three';
+import { ground, riverX, riverWidth, riverSlope } from './landscape.js';
+import { advancePetal } from './weather.js';
+import { shared, extend, translucent, hashGLSL, windGLSL, valleyGLSL } from './shared.js';
+
+let seed = 41729;
+const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
+const range = (a, b) => a + (b - a) * rand();
+
+// The loose petal sits in the atlas at column 1 of the lower row.
+function petalGeometry(size) {
+  const g = new THREE.PlaneGeometry(size, size, 2, 3).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i) / size, z = p.getZ(i) / size; p.setY(i, size * (.55 * x * x + .32 * z * z - .06)); uv.setXY(i, .25 + (uv.getX(i) * .76 + .12) * .25, (uv.getY(i) * .80 + .10) * .5); }
+  g.computeVertexNormals(); return g;
+}
+function petalMaterial(atlas) {
+  const material = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: .4, roughness: .55, side: THREE.DoubleSide });
+  return translucent(material, 1, '#ffc6d4');
+}
+
+/** Petals that leave real branches, ride the wind, then settle on the grass or drift away downstream. */
+export function makePetals(scene, assets, trees, tier) {
+  const count = [700, 1600, 2600][tier], restingCount = [900, 2400, 4600][tier], material = petalMaterial(assets.color.blossom);
+  const geometry = petalGeometry(.075), flying = new THREE.InstancedMesh(geometry, material, count), resting = new THREE.InstancedMesh(geometry, material, restingCount);
+  for (const mesh of [flying, resting]) { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(2); scene.add(mesh); }
+  flying.name = 'falling petals'; resting.name = 'resting petals'; resting.count = 0;
+  const particles = [], source = new THREE.Vector3(), wind = {}, surface = {}, d = new THREE.Object3D(), color = new THREE.Color(), zero = new THREE.Matrix4().makeScale(0, 0, 0), born = new Float32Array(restingCount); let next = 0;
+  function respawn(p, early = false) {
+    trees[rand() < .68 ? 0 : 1].source(source, rand());
+    Object.assign(p, { x: source.x, y: source.y - .1, z: source.z, age: 0, rest: 0, state: 'air', vx: 0, vy: 0, vz: 0, phase: range(0, 6.28), speed: range(.5, 1.35), size: range(.85, 1.35) });
+    (p.tint ||= new THREE.Color()).setRGB(1, range(.86, .98), range(.90, 1)); flying.setColorAt(p.index, p.tint);
+    if (early) { p.y -= range(0, source.y - .5); p.x += range(-6, 6); p.z += range(-6, 6); p.y = Math.max(p.y, ground(p.x, p.z) + .3); }
+  }
+  for (let i = 0; i < count; i++) { const p = { index: i }; respawn(p, true); particles.push(p); }
+  function settle(x, y, z, turn, size, tint, time) {
+    d.position.set(x, y, z); d.rotation.set(range(-.35, .35), turn, range(-.35, .35)); d.scale.setScalar(size); d.updateMatrix(); resting.setMatrixAt(next, d.matrix); resting.setColorAt(next, tint); born[next] = time;
+    next = (next + 1) % restingCount; resting.count = Math.min(resting.count + 1, restingCount); resting.instanceMatrix.needsUpdate = true; resting.instanceColor.needsUpdate = true;
+  }
+  // The carpet that has already gathered under the crowns before anyone arrives; it lies among the blades.
+  for (let i = 0; i < restingCount * .7; i++) { const t = trees[rand() < .7 ? 0 : 1].root.position, a = range(0, 6.28), r = Math.sqrt(rand()) * 11, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r; if (Math.abs(x - riverX(z)) < riverWidth(z) + .2) continue; settle(x, ground(x, z) + range(.02, .20) * Math.min(1, r / 4), z, range(0, 6.28), range(.85, 1.35), color.setRGB(1, range(.86, .98), range(.90, 1)), range(-90, 0)); }
+  const state = { density: 1 };
+  return { flying, resting, material, state, update(dt, time, strength, amount, riverSpeed) {
+    flying.count = Math.floor(count * Math.min(1, amount) * state.density);
+    for (let i = 0; i < flying.count; i++) {
+      const p = particles[i]; surface.water = Math.abs(p.x - riverX(p.z)) < riverWidth(p.z); surface.height = surface.water ? .215 : ground(p.x, p.z) + .05; surface.slope = riverSlope(p.z);
+      if (advancePetal(p, dt, time, strength, riverSpeed, surface, wind, amount)) respawn(p);
+      if (p.state === 'ground') { settle(p.x, p.y + range(0, .12), p.z, p.phase, p.size, p.tint, time); respawn(p); }
+      const air = p.state === 'air'; d.position.set(p.x, air ? p.y : .215, p.z);
+      if (air) d.rotation.set(Math.sin(time * p.speed * 2.1 + p.phase) * 1.2, time * .9 * p.speed + p.phase, Math.cos(time * 1.7 * p.speed + p.phase) * 1.1); else d.rotation.set(0, p.phase + time * .05, 0);
+      d.scale.setScalar(p.size * (air ? 1 : Math.max(0, Math.min(1, (32 - p.rest) / 5)))); d.updateMatrix(); flying.setMatrixAt(i, d.matrix);
+    }
+    flying.instanceMatrix.needsUpdate = true; if (flying.instanceColor) flying.instanceColor.needsUpdate = true;
+    for (let j = 0; j < resting.count; j++) if (time - born[j] > 150) { resting.setMatrixAt(j, zero); born[j] = Infinity; resting.instanceMatrix.needsUpdate = true; }
+  } };
+}
+
+/** Weather you can see in the air: a wrapped volume of rain, splashes, and gusts thick with blossom. All motion is on the GPU. */
+export function makeWeatherAir(scene, assets, tier) {
+  const amounts = { rain: { value: 0 }, storm: { value: 0 } }, eye = { value: new THREE.Vector3() }, light = { value: new THREE.Color(1, 1, 1) };
+  const instanced = (base, count) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, base.attributes[k]); const a = new Float32Array(count * 4); for (let i = 0; i < a.length; i++) a[i] = rand(); g.setAttribute('seed4', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count; return g; };
+  const base = { uTime: shared.uTime, uWind: shared.uWind, eye, light };
+  const common = `attribute vec4 seed4;uniform vec3 eye;${windGLSL}`;
+  const rain = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1), [2600, 6500, 12000][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.rain }, side: THREE.DoubleSide,
+    vertexShader: `${common}uniform float amount;varying vec2 vUv;varying float vFade;void main(){vUv=uv;
+      vec3 box=vec3(38.,22.,38.);vec3 fall=normalize(windAt(eye.xz)*.34+vec3(0.,-1.,0.));float speed=15.+seed4.w*5.;
+      vec3 p=seed4.xyz*box+fall*speed*uTime;p=mod(p-eye+box*.5,box)-box*.5+eye;
+      vec3 toEye=cameraPosition-p;float d=length(toEye);vec3 side=normalize(cross(fall,toEye));float on=step(seed4.w,amount);
+      p+=side*position.x*(.0045+.0009*d)*on+fall*position.y*(.42+.35*seed4.w)*on;vFade=smoothstep(19.,8.,d)*smoothstep(.6,2.2,d)*on;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vFade;void main(){float a=smoothstep(.5,.1,abs(vUv.x-.5))*smoothstep(0.,.25,vUv.y)*smoothstep(1.,.6,vUv.y);gl_FragColor=vec4(light*1.15,a*vFade*.23);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` }));
+  const splash = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), [500, 1400, 2600][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.rain },
+    vertexShader: `${common}${hashGLSL}${valleyGLSL}uniform float amount;varying vec2 vUv;varying float vLife;void main(){vUv=uv;float beat=uTime*(1.7+seed4.w)+seed4.z*9.;vLife=fract(beat);vec2 h=hash22(seed4.xy*91.+floor(beat)*.37);
+      vec2 p2=eye.xz+(h-.5)*30.;float y=bankAt(p2)<0.?.20:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount);
+      p+=side*position.x*s*1.5+vec3(0.,position.y*s,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vLife;void main(){vec2 q=vec2(abs(vUv.x-.5)*2.,vUv.y);float arc=smoothstep(.16,.0,abs(q.y-(.15+.85*q.x*(1.2-q.x*.5))*(.55+.45*vLife)))*step(.12,q.x);float drops=step(.55,fract(sin(floor(q.x*7.)*37.)*91.));gl_FragColor=vec4(light*1.2,arc*(.35+.65*drops)*(1.-vLife)*.42);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` }));
+  // Hanami-fubuki: a blizzard of blossom.
+  const flurryMaterial = petalMaterial(assets.color.blossom);
+  extend(flurryMaterial, 'flurry', { ...base, amount: amounts.storm }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${common}uniform float amount;
+      mat3 tumble(vec3 a){vec3 s=sin(a),c=cos(a);return mat3(c.y*c.z,c.y*s.z,-s.y,s.x*s.y*c.z-c.x*s.z,s.x*s.y*s.z+c.x*c.z,s.x*c.y,c.x*s.y*c.z+s.x*s.z,c.x*s.y*s.z-s.x*c.z,c.x*c.y);}mat3 spin;`)
+      .replace('#include <beginnormal_vertex>', 'spin=tumble(vec3(uTime*(2.+seed4.w*3.)+seed4.x*40.,uTime*(1.+seed4.y*2.)+seed4.z*40.,sin(uTime*1.7+seed4.y*30.)*1.4));vec3 objectNormal=spin*normal;')
+      .replace('#include <begin_vertex>', `vec3 box=vec3(46.,20.,46.);vec3 w=windAt(eye.xz*.2);
+        vec3 p=seed4.xyz*box+vec3(w.x*2.2,-.85-seed4.w*.5,w.z*2.2)*uTime*1.4;p+=vec3(sin(uTime*1.3+seed4.w*50.+p.y*.7),sin(uTime*.9+seed4.x*50.)*.6,cos(uTime*1.1+seed4.z*50.+p.x*.4))*.8;
+        p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*seed4.w)*step(seed4.w,amount)*smoothstep(.5,1.6,d)*smoothstep(23.,17.,d);`);
+  });
+  const flurry = new THREE.Mesh(instanced(petalGeometry(.075), [1400, 4200, 8500][tier]), flurryMaterial);
+  for (const mesh of [rain, splash, flurry]) { mesh.frustumCulled = false; mesh.layers.set(2); mesh.visible = false; scene.add(mesh); } rain.renderOrder = splash.renderOrder = 5;
+  return { rain, splash, flurry, update(camera, target, sky) {
+    eye.value.copy(camera.position); if (target) { const d = Math.min(16, camera.position.distanceTo(target) * .5); eye.value.lerp(target, d / Math.max(1, camera.position.distanceTo(target))); }
+    rain.visible = splash.visible = amounts.rain.value > .01; flurry.visible = amounts.storm.value > .01; if (sky) light.value.copy(sky);
+  }, set(rainAmount, stormAmount) { amounts.rain.value = rainAmount; amounts.storm.value = stormAmount; } };
+}

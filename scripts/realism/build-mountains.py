@@ -50,23 +50,23 @@ plain = np.where(bank < 0, -1.6, plain)
 half = 92 - 66 * smooth(-120, -330, Z) - 36 * smooth(120, 330, Z) + 9 * fbm(150, 2)
 off = np.maximum(0, np.abs(X - river_x(Z)) - half)
 fixed = (off <= 0)
-rise = smooth(0, 150, off)
+rise = smooth(0, 210, off)
 
 fuji = np.hypot(X + 172, Z + 455)
 angle = np.arctan2(Z + 455, X + 172)
-clear = 1 - .8 * np.exp(-(fuji / 265) ** 4)          # keep neighbours low so the volcano stands alone
+clear = 1 - .93 * np.exp(-(fuji / 300) ** 4)          # keep neighbours low so the volcano stands alone
 north = smooth(-150, -420, Z) * smooth(-40, 190, X)
 east, west, south = smooth(60, 330, X), smooth(-60, -330, X), smooth(110, 330, Z)
 uplift = (.30 + 1.08 * north + .46 * east + .34 * west + .16 * south) * rise * clear
-uplift *= np.clip(1 + .34 * fbm(230, 4), .25, 2.2)
+uplift *= np.clip(1 + .42 * fbm(250, 4) + .30 * fbm(120, 2), .12, 2.6)          # separate peaks rather than one long wall
 
-h = (plain + rise * (4 + 3 * fbm(110, 5)) + rng.random((N, N)) * .3).astype(np.float32)
+h = (plain + rise * (8 + 9 * fbm(95, 5)) + rng.random((N, N)) * .3).astype(np.float32)
 C.streampower(h, uplift.astype(np.float32).copy(), fixed.astype(np.uint8).copy(), N, DX, .045, .42, 2.2, 170, .02)
 top = np.percentile(h[~fixed], 99.85); print('stream power peak', h.max(), 'p99.85', top)
 h = np.where(fixed, h, plain + (h - plain) * (128 / top))
 
 # The volcano: a concave stratocone with a small crater, scored by radial gullies before the droplets run.
-cone = 176 * (np.exp(-np.maximum(fuji - 7, 0) / 172) - np.exp(-430 / 172)) / (1 - np.exp(-430 / 172))
+cone = 172 * (np.exp(-np.maximum(fuji - 7, 0) / 170) - np.exp(-450 / 170)) / (1 - np.exp(-450 / 170))
 cone = np.maximum(cone, 0) - 5 * np.exp(-(fuji / 8) ** 2)
 ribs = sum(a * np.sin(angle * k + p + .9 * np.sin(fuji * .022 + k)) for k, a, p in [(17, .55, 1), (31, .4, 2.2), (53, .28, 4), (89, .18, .4)])
 cone += ribs * 1.5 * smooth(10, 60, fuji) * smooth(330, 120, fuji)
@@ -84,8 +84,8 @@ print('height', h.min(), h.max(), 'fuji', h[(fuji < 20)].max())
 gz, gx = np.gradient(gaussian_filter(h, .7), DX); slope = np.hypot(gx, gz)
 hollow = np.clip((gaussian_filter(h, 7) - h) / 5, -1, 1)
 patch = fbm(70, 5)
-line = 80 + 9 * patch - 14 * hollow
-line = np.where(fuji < 260, 74 + 5 * patch - 16 * hollow + 7 * np.sin(angle * 9 + 1.3 * np.sin(angle * 4)), line)   # tongues of snow run down the volcano's gullies
+line = 70 + 10 * patch - 15 * hollow
+line = np.where(fuji < 260, 66 + 4 * patch - 16 * hollow + 9 * np.sin(angle * 9 + 1.3 * np.sin(angle * 4)), line)   # tongues of snow run down the volcano's gullies
 snow = smooth(-7, 9, h - line) * smooth(1.5, .8, slope - .35 * hollow)
 forest = smooth(-.02, .05, off / 100) * smooth(74, 52, h + 7 * patch) * smooth(1.25, .8, slope) * smooth(-1.7, -.6, patch + .8)
 ao = np.clip(.5 - .22 * (gaussian_filter(h, 3) - h) - .06 * (gaussian_filter(h, 18) - h), 0, 1)

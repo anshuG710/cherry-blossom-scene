@@ -9,7 +9,7 @@ export function fishPosition(time, index) {
     -.22 + Math.sin(phase * 2) * .06, z);
 }
 
-export function makeEcosystem(scene, bench, water, mobile) {
+export function makeEcosystem(scene, bench, mobile) {
   const sphere = new THREE.SphereGeometry(1, 16, 10);
   const dark = new THREE.MeshStandardMaterial({color: '#26332e', roughness: .65});
   function oval(parent, material, position, scale) {
@@ -21,10 +21,6 @@ export function makeEcosystem(scene, bench, water, mobile) {
     for (const p of points.slice(1)) shape.lineTo(...p);
     shape.closePath(); const mesh = new THREE.Mesh(new THREE.ShapeGeometry(shape), material); parent.add(mesh); return mesh;
   }
-  // Submerged geometry sits above a riverbed, under the reflective transparent surface.
-  const bed = new THREE.Mesh(water.geometry.clone(), new THREE.MeshStandardMaterial({color: '#44554a', roughness: 1}));
-  bed.rotation.copy(water.rotation); bed.position.copy(water.position); bed.position.y = -.85; scene.add(bed);
-  water.material.transparent = true; water.material.uniforms.alpha.value = .73;
   const fish = [];
   for (let i = 0; i < (mobile ? 6 : 10); i++) {
     const root = new THREE.Group();

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ground, riverX } from './landscape.js';
+import { ground } from './landscape.js';
 import { bridge, bridgeHeight } from './navigation.js';
 import { assetGeometry } from './materials.js';
 import { hutPlaces } from './places.js';
@@ -8,7 +8,6 @@ export function makeScenery(scene, secondBench) {
   const lanterns=[];
   const iron=new THREE.MeshStandardMaterial({color:'#343c35',metalness:.72,roughness:.34});
   const warm=new THREE.MeshStandardMaterial({color:'#ffe5b8',roughness:.24,emissive:'#ffbd61',emissiveIntensity:.2});
-  const sphere=new THREE.SphereGeometry(1,12,8);
   // Shared radial halo stays visible even when postprocessing is disabled.
   const pixels=new Uint8Array(64*64*4);
   for(let y=0;y<64;y++)for(let x=0;x<64;x++){
@@ -55,29 +54,11 @@ export function makeScenery(scene, secondBench) {
     block(hut,timber,1.6,4.3,-1.2,.55,2,.55);
     for(let j=1;j<=4;j++){const step=new THREE.Mesh(pathGeometry,pathStone);const local=new THREE.Vector3(0,0,2.8+j*.85).applyAxisAngle(new THREE.Vector3(0,1,0),place.angle);const x=place.x+local.x,z=place.z+local.z;step.position.set(x,ground(x,z)+.04,z);scene.add(step);}
   }
-  // Snow-capped, broad volcanic cone behind the left foothills.
-  const volcano=new THREE.CylinderGeometry(3,64,84,96,32,true),p=volcano.attributes.position,colors=[];
-  const rock=new THREE.Color('#637c89'),snow=new THREE.Color('#f5f0e5');
-  for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),a=Math.atan2(z,x);const grooves=1+Math.sin(a*23)*.025+Math.sin(a*41)*.015;p.setXYZ(i,x*grooves,y,z*grooves);const line=19+Math.sin(a*7)*3+Math.sin(a*13)*2;const c=rock.clone().lerp(snow,THREE.MathUtils.smoothstep(y,line,line+4));c.multiplyScalar(.94+.06*Math.cos(a*23));colors.push(c.r,c.g,c.b);}
-  volcano.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));volcano.computeVertexNormals();
-  const fuji=new THREE.Mesh(volcano,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));fuji.position.set(-108,36,-245);scene.add(fuji);
-  // Layered left meadow, rounded shrubs and a low stone path.
-  const green=new THREE.MeshStandardMaterial({color:'#65744c',roughness:1});
+  // Low stone path through the left meadow. (Hills, volcano and woods live in land.js.)
   const stone=new THREE.MeshStandardMaterial({color:'#929181',roughness:1});
-  const shrubs=new THREE.InstancedMesh(sphere,green,70),stones=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),stone,35),d=new THREE.Object3D();
-  for(let i=0;i<70;i++){const x=-30-(i*7.31%45),z=-45-(i*3.73%90);d.position.set(x,ground(x,z)+.3,z);d.scale.set(1.2+i%3,.7+(i%4)*.2,1.3);d.updateMatrix();shrubs.setMatrixAt(i,d.matrix);}
+  const stones=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),stone,35),d=new THREE.Object3D();
   for(let i=0;i<35;i++){const x=-26+Math.sin(i*.22)*3,z=20-i*1.8;d.position.set(x,ground(x,z),z);d.scale.set(.65,.12,.8);d.rotation.y=i;d.updateMatrix();stones.setMatrixAt(i,d.matrix);}
-  shrubs.castShadow=stones.receiveShadow=true;scene.add(shrubs,stones);
-  // One shared silhouette mesh adds a wooded depth plane behind the meadow.
-  const forest=new THREE.InstancedMesh(assetGeometry('distantTree'),new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}),90);
-  const tint=new THREE.Color();
-  for(let i=0;i<forest.count;i++){
-    const z=-48-(i*7.37%28),side=i%2?1:-1,x=riverX(z)+side*(20+(i*13.71%75));
-    d.position.set(x,ground(x,z)-.15,z);d.rotation.set(0,i*2.4,0);
-    const size=.7+(i*1.37%1.1);d.scale.set(size,size*(.8+i%3*.12),size);d.updateMatrix();forest.setMatrixAt(i,d.matrix);
-    forest.setColorAt(i,tint.setHSL(.25+i%4*.014,.2,.5+i%5*.025));
-  }
-  scene.add(forest);
+  stones.receiveShadow=true;scene.add(stones);
   return {update(day,time){
     const dusk=THREE.MathUtils.smoothstep(day,.56,.9);
     warm.emissiveIntensity=.12+dusk*5;

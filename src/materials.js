@@ -47,3 +47,44 @@ export function groundDetail(material,scale=1.6,strength=.09){
   material.customProgramCacheKey=()=>`ground-detail-${scale}`;
   return material;
 }
+
+// ── Photographed surfaces ────────────────────────────────────────────────────
+// main.js registers the scans; the Node checks run without them and get plain colours.
+let scans = null;
+export function useScans(assets) { scans = assets; }
+export const scanMap = (name, kind = 'color') => scans?.[kind]?.[name] ?? null;
+
+/** Normal maps carry x and y in red and green, and roughness in blue. */
+export function packedNormals(shader) {
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(roughness*texture2D(normalMap,vNormalMapUv).b,.04,1.);')
+    .replace('#include <normal_fragment_maps>', `
+      vec3 mapN;mapN.xy=(texture2D(normalMap,vNormalMapUv).xy*2.-1.)*normalScale;mapN.z=sqrt(max(.05,1.-dot(mapN.xy,mapN.xy)));
+      normal=normalize(tbn*mapN);`);
+}
+/** A PBR material from one of the scans. `size` is metres per repeat when the geometry's uvs are in metres. */
+export function scan(name, { color = '#ffffff', size = 1, roughness = 1, normal = 1, metalness = 0, ...rest } = {}) {
+  const map = scanMap(name), normalMap = scanMap(name, 'normal');
+  if (!map) return new THREE.MeshStandardMaterial({ color, roughness: Math.min(1, roughness), metalness, ...rest });
+  const material = new THREE.MeshStandardMaterial({ color, map: map.clone(), roughness, metalness, ...rest });
+  material.map.repeat.set(1 / size, 1 / size);
+  if (normalMap) {
+    material.normalMap = normalMap.clone(); material.normalMap.repeat.copy(material.map.repeat); material.normalScale.setScalar(normal);
+    material.onBeforeCompile = packedNormals; material.userData.shaderKey = 'scan';
+    material.customProgramCacheKey = () => material.userData.shaderKey;
+  }
+  return material;
+}
+
+let grain = 0;
+/** A box whose uvs are in metres with the wood grain (u) running along its longest side. */
+export function beam(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d), { position: p, normal: n, uv } = g.attributes, long = w >= h && w >= d ? 0 : h >= d ? 1 : 2;
+  const shift = (grain = (grain + .381966) % 1) * 3, get = [i => p.getX(i), i => p.getY(i), i => p.getZ(i)];
+  for (let i = 0; i < p.count; i++) {
+    const axis = Math.abs(n.getX(i)) > .5 ? 0 : Math.abs(n.getY(i)) > .5 ? 1 : 2, others = [0, 1, 2].filter(k => k !== axis);
+    const along = others.includes(long) ? long : others[0], across = others.find(k => k !== along);
+    uv.setXY(i, get[along](i) + shift, get[across](i) + shift * 1.7);
+  }
+  return g;
+}

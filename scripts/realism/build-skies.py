@@ -10,7 +10,7 @@ os.environ['OPENCV_IO_ENABLE_OPENEXR'] = '1'
 import cv2, numpy as np
 from PIL import Image
 OUT = pathlib.Path(__file__).parents[2] / 'src/assets/real'; OUT.mkdir(parents=True, exist_ok=True)
-WARM = {'sunset': (1.16, .97, .90)}                    # white balance
+WARM = {'golden': (1.07, 1.0, .90), 'sunset': (1.16, .97, .90)}                    # white balance
 SKIES = {  # name: (source, mean sky level after exposure, saturation)
     'golden': ('belfast_sunset_puresky', .60, 1.15), 'noon': ('kloofendal_48d_partly_cloudy_puresky', .62, 1.02),
     'sunset': ('citrus_orchard_road_puresky', .46, 1.35), 'dusk': ('qwantani_dusk_2_puresky', .16, 1.05),

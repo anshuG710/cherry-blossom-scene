@@ -1,0 +1,262 @@
+import * as THREE from 'three';
+import { ground, riverX, riverWidth } from './landscape.js';
+import { hutPlaces, benchPlaces, torii, pagoda, secondTree } from './places.js';
+import { shared, extend, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL } from './shared.js';
+
+// Baked by scripts/realism/build-mountains.py: keep these in step with it.
+const SIZE = 1228.8, CX = 0, CZ = -90;
+const smooth = THREE.MathUtils.smoothstep;
+let seed = 90713;
+const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
+const range = (a, b) => a + (b - a) * rand();
+
+function pixels(image) {
+  const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+  const context = canvas.getContext('2d', { willReadFrequently: true }); context.drawImage(image, 0, 0);
+  return context.getImageData(0, 0, image.width, image.height).data;
+}
+/** Bilinear terrain heights on the CPU, for placing meshes and trees. */
+export function heightField(image) {
+  const N = image.width, data = pixels(image), code = new Float32Array(N * N);
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const k = ((N - 1 - j) * N + i) * 4; code[j * N + i] = (data[k] * 256 + data[k + 1]) / 65535 * 264 - 8; }
+  return (x, z) => {
+    const u = THREE.MathUtils.clamp(((x - CX) / SIZE + .5) * N - .5, 0, N - 1.001), v = THREE.MathUtils.clamp(((z - CZ) / SIZE + .5) * N - .5, 0, N - 1.001);
+    const i = Math.floor(u), j = Math.floor(v), s = u - i, t = v - j, a = j * N + i;
+    return (code[a] * (1 - s) + code[a + 1] * s) * (1 - t) + (code[a + N] * (1 - s) + code[a + N + 1] * s) * t;
+  };
+}
+
+// ── Ground plan ──────────────────────────────────────────────────────────────
+/** Paint where grass grows (red), feet have worn the earth bare (green) and petals drift (blue). */
+export function groundPlan() {
+  const canvas = document.createElement('canvas'), S = 512; canvas.width = canvas.height = S;
+  const c = canvas.getContext('2d', { willReadFrequently: true }), k = S / 128, X = x => (x + 64) * k, Z = z => (z + 76) * k;
+  const layer = (draw, blur) => {
+    c.save(); c.clearRect(0, 0, S, S); c.fillStyle = '#000'; c.fillRect(0, 0, S, S); c.filter = `blur(${blur}px)`; c.fillStyle = c.strokeStyle = '#fff'; c.lineCap = c.lineJoin = 'round'; draw(); c.restore();
+    return c.getImageData(0, 0, S, S).data;
+  };
+  const disc = (x, z, r, a = 1) => { c.globalAlpha = a; c.beginPath(); c.arc(X(x), Z(z), r * k, 0, 7); c.fill(); c.globalAlpha = 1; };
+  const pad = (x, z, w, d, angle) => { c.save(); c.translate(X(x), Z(z)); c.rotate(-angle); c.fillRect(-w / 2 * k, -d / 2 * k, w * k, d * k); c.restore(); };
+  const line = (points, w) => { c.lineWidth = w * k; c.beginPath(); points.forEach(([x, z], i) => c[i ? 'lineTo' : 'moveTo'](X(x), Z(z))); c.stroke(); };
+  const garden = [-18 + Math.sin(.3) * 5.8, -18 + Math.cos(.3) * 5.8], bridgeX = riverX(9), reach = riverWidth(9) + 4;
+  const left = [], right = []; for (let z = 24; z >= -56; z -= 2) { left.push([-26 + Math.sin((20 - z) / 1.8 * .22) * 3, z]); right.push([22 + Math.sin(z * .05) * 3, z]); }
+  const roads = () => {
+    line(left, 1.15); line(right, 1.25);
+    line([[bridgeX - reach, 9], [-6.6, 11.4], [torii.x, torii.z], [-8.2, 16], [-14, 18], left[2]], 1.5); line([[bridgeX + reach, 9], [18, 8.6], right[8]], 1.4);
+    line([[-6.6, 11], [-7.6, 4], [-6.6, -2.4]], .75); line([garden, [-21, -9], left[14]], .8);
+    for (const h of hutPlaces) { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? left : right; line([f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)], .8); }
+  };
+  const built = () => {
+    pad(-18, -18, 9.4, 7.4, .3); for (const h of hutPlaces) pad(h.x, h.z, 6.6, 6.6, h.angle); pad(pagoda.x, pagoda.z, 7.6, 7.6, 0);
+    for (const b of benchPlaces) pad(b.x + Math.sin(b.angle) * .35, b.z + Math.cos(b.angle) * .35, 3.1, 1.7, b.angle);
+    disc(-2, -3, 1.5); disc(secondTree.x, secondTree.z, 1.15); for (const s of [-1, 1]) disc(torii.x + s * torii.span, torii.z, .5);
+  };
+  const worn = layer(() => { roads(); built(); }, 2.2);
+  const kept = layer(() => { roads(); built(); pad(garden[0], garden[1] + .5, 8.2, 4.2, 0); disc(-2, -3, 3, .6); disc(-2, -3, 6.5, .35); disc(secondTree.x, secondTree.z, 4.5, .35); }, 1.4);
+  const petals = layer(() => { for (const [x, z, r] of [[-1.3, -3.3, 9], [secondTree.x - .5, secondTree.z + .3, 6.5]]) { disc(x, z, r * 1.5, .16); disc(x, z, r * 1.15, .3); disc(x, z, r * .8, .45); disc(x + 2.4, z + 1, r * .5, .3); } }, 9);
+  const out = new Uint8Array(S * S * 4);
+  for (let i = 0; i < S * S; i++) { out[i * 4] = 255 - kept[i * 4]; out[i * 4 + 1] = worn[i * 4]; out[i * 4 + 2] = petals[i * 4]; out[i * 4 + 3] = 255; }
+  const map = new THREE.DataTexture(out, S, S); map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.needsUpdate = true;
+  layout.uLayout.value = map;
+  const at = (x, z, channel) => out[(THREE.MathUtils.clamp(Math.floor(Z(z)), 0, S - 1) * S + THREE.MathUtils.clamp(Math.floor(X(x)), 0, S - 1)) * 4 + channel] / 255;
+  return { map, grass: (x, z) => at(x, z, 0), worn: (x, z) => at(x, z, 1) };
+}
+
+// ── Shared ground shading ────────────────────────────────────────────────────
+const wetGLSL = `
+uniform float uWet;uniform float uRain;uniform float uTime;
+// Expanding rings from raindrops, as a small normal offset.
+vec2 dropRings(vec2 p){vec2 sum=vec2(0.);for(int k=0;k<2;k++){vec2 q=p*(k==0?2.6:3.7)+float(k)*17.3;vec2 id=floor(q);vec2 h=hash22(id+float(k)*31.);
+ float t=fract(uTime*(.9+h.x*.5)+h.y);vec2 d=fract(q)-.5-(h-.5)*.5;float r=length(d);float w=sin((r-t*.45)*48.)*smoothstep(.09,.0,abs(r-t*.45))*(1.-t)*step(h.x,.25+uRain*.75);sum+=d/max(r,.01)*w;}return sum*uRain;}
+`;
+const scatterGLSL = `
+// Loose petals lying on the ground: hashed notched ovals near the eye, their average colour far away.
+uniform float uPetals;
+vec4 petalScatter(vec2 p,float amount){
+ vec2 foot=vec2(length(dFdx(p)),length(dFdy(p)));float fine=sqrt(foot.x*foot.y);float a=0.;vec3 c=vec3(0.);
+ for(int k=0;k<3;k++){float s=k==0?11.:k==1?14.5:19.;vec2 q=mat2(.8,.6,-.6,.8)*p*s+float(k)*13.7;vec2 id=floor(q);vec2 h=hash22(id+float(k)*57.),g=hash22(id*1.7+9.);
+  vec2 d=fract(q)-.5-(h-.5)*.44;float r=g.x*6.283;d=mat2(cos(r),sin(r),-sin(r),cos(r))*d;
+  float notch=.055*smoothstep(.09,.0,abs(d.x))*step(0.,d.y);float e=length(d*vec2(1.55+g.y*.9,1.))+notch;
+  float on=step(g.y,amount*1.15)*smoothstep(.27,.27-.02-fine*s*.7,e);
+  vec3 tone=mix(vec3(.90,.68,.75),vec3(.94,.80,.84),h.y)*(.80+.35*smoothstep(.3,-.2,d.y));
+  c=mix(c,tone,on);a=max(a,on);}
+ float far=smoothstep(.022,.07,fine);
+ return vec4(mix(c,vec3(.88,.70,.75),far),mix(a,min(.58,amount*.55),far));
+}`;
+
+/** The walkable valley: photographed grass, leaf litter, soil and river shingle, blended by the ground plan. */
+function valleyMaterial(assets) {
+  const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
+  const { color, normal } = assets, u = name => ({ value: name });
+  extend(material, 'valley', { ...layout, uWet: shared.uWet, uRain: shared.uRain, uTime: shared.uTime, uPetals: shared.uPetals,
+    meadowC: u(color.meadow), meadowN: u(normal.meadow), turfC: u(color.turf), soilC: u(color.soil), soilN: u(normal.soil), shingleC: u(color.shingle), shingleN: u(normal.shingle) }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWorld;uniform sampler2D meadowC,meadowN,turfC,soilC,soilN,shingleC,shingleN;
+      ${hashGLSL}${valleyGLSL}${layoutGLSL}${wetGLSL}${scatterGLSL}
+      const mat2 TURN=mat2(.7547,.6561,-.6561,.7547);
+      vec3 untile(sampler2D map,vec2 uv,float pick){return mix(texture2D(map,uv).rgb,texture2D(map,TURN*uv*.77+.37).rgb,pick);}
+      vec3 splatNormal;float splatRough;float puddle;`)
+      .replace('#include <map_fragment>', `
+        vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);
+        plan=mix(vec4(1.,0.,0.,1.),plan,inside);
+        float eye=length(vWorld-cameraPosition),broad=vnoise(p*.11),mid=vnoise(p*.47+7.),fine=vnoise(p*2.3+3.),pick=smoothstep(.35,.65,vnoise(p*.31+21.));
+        float bank=bankAt(p);vec2 uv=p/2.4;
+        vec3 grass=untile(meadowC,uv,pick),litter=untile(turfC,p/2.9,1.-pick),dirt=untile(soilC,p/2.2,pick),stones=untile(shingleC,p/1.9,pick);
+        // Spring grass: fresher and sunnier in drifts, never one flat green.
+        float dry=smoothstep(.3,.8,broad*.6+mid*.5);
+        float lum=dot(grass,vec3(.3,.6,.1));grass=mix(vec3(lum),grass,.45)*mix(vec3(.80,1.36,.30),vec3(1.16,1.38,.36),dry)*(.86+.34*broad)*mix(.92,1.08,smoothstep(20.,90.,eye));
+        litter*=vec3(1.05,1.02,.86);dirt*=vec3(1.10,1.0,.86);
+        // Beyond the drawn blades, clumps and their shade keep the meadow from reading as bare earth.
+        float clumps=vnoise(p*3.1)*.45+vnoise(TURN*p*7.3)*.35+vnoise(p*15.)*.20;float farther=smoothstep(10.,40.,eye);grass*=mix(1.,.42+1.12*clumps,farther*.85);
+        float worn=smoothstep(.30,.62,plan.g+(fine-.5)*.34+(mid-.5)*.2);
+        float leafy=smoothstep(.55,.75,mid*.6+broad*.35+(1.-plan.r)*.55)*.75*(1.-worn);
+        float edge=bank-1.15-(mid-.5)*1.7-(fine-.5)*.5;float gravel=smoothstep(.55,-.35,edge);
+        vec3 ground=mix(grass,litter,leafy);ground=mix(ground,dirt,worn);ground=mix(ground,stones,gravel);
+        vec3 gn=untile(meadowN,uv,pick),sn=untile(soilN,p/2.2,pick),rn=untile(shingleN,p/1.9,pick);
+        vec3 nn=mix(mix(gn,sn,max(worn,leafy*.7)),rn,gravel);splatNormal=vec3(nn.xy*2.-1.,1.);splatRough=mix(1.,nn.z,.7);
+        // The waterline stays dark and slick; rain spreads that everywhere and fills the hollows of the path.
+        float lap=smoothstep(.75,.02,bank+(fine-.5)*.25);
+        float hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.22+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
+        float damp=max(lap,uWet*.85);
+        float drift=smoothstep(.22,.78,vnoise(p*.55+31.)*.5+vnoise(p*1.9+3.)*.32+vnoise(p*6.1)*.18);vec4 petals=petalScatter(p,clamp(plan.b*(.18+1.05*drift),0.,1.)*uPetals);
+        ground*=mix(1.,.50,damp);ground=mix(ground,petals.rgb*mix(1.,.86,damp),petals.a*(1.-puddle*.4));
+        splatRough=mix(splatRough,.42,damp*.7);splatRough=mix(splatRough,.65,petals.a*(1.-damp));
+        ground=mix(ground,ground*.45,puddle);splatRough=mix(splatRough,.04,puddle);
+        diffuseColor.rgb*=ground;`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(splatRough,.04,1.);')
+      .replace('#include <normal_fragment_maps>', `{
+        vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);vec2 t=splatNormal.xy*mix(1.15,.55,smoothstep(12.,55.,eye))*(1.-puddle);
+        t+=dropRings(vWorld.xz)*puddle*.35*smoothstep(26.,8.,eye);
+        t+=(vec2(vnoise(vWorld.xz*7.3+9.),vnoise(vWorld.xz*7.3+31.))-.5)*smoothstep(14.,45.,eye)*.9;vec3 lie=inverseTransformDirection(normal,viewMatrix);lie.xz*=mix(1.,.55,smoothstep(8.,45.,eye));
+        vec3 worldN=normalize(lie*mix(vec3(1.),vec3(.15,1.,.15),puddle)+vec3(t.x,0.,-t.y));normal=normalize((viewMatrix*vec4(worldN,0.)).xyz);}`)
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=mix(.72,1.,smoothstep(.10,.42,dot(diffuseColor.rgb,vec3(.4,.5,.1))));');
+  });
+  return material;
+}
+
+/** Hills, forest canopy, crags and snow, from the baked maps with scanned rock close up. */
+function farMaterial(assets, near) {
+  const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 });
+  extend(material, 'far', { landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, bounds: { value: near } }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec3 vWorld;uniform sampler2D landN,landM,cliffC,meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}vec3 hillN;float hillAO;`)
+      .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+        if(abs(vWorld.x-riverX(vWorld.z))<bounds.x&&vWorld.z>bounds.y&&vWorld.z<bounds.z)discard;`)
+      .replace('#include <map_fragment>', `
+        vec2 p=vWorld.xz;vec2 uv=vec2((p.x-(${CX.toFixed(1)}))/${SIZE.toFixed(1)}+.5,.5-(p.y-(${CZ.toFixed(1)}))/${SIZE.toFixed(1)});
+        vec3 nm=texture2D(landN,uv).rgb;hillN.xz=nm.xy*2.-1.;hillN.y=sqrt(max(.05,1.-dot(hillN.xz,hillN.xz)));hillAO=clamp(nm.z*1.6-.18,.12,1.25);
+        vec3 m=texture2D(landM,uv).rgb;float snow=m.r,forest=m.g,wear=m.b-.5;
+        float broad=vnoise(p*.013),mid=vnoise(p*.05+4.),crown=vnoise(p*.21)*.6+vnoise(p.yx*.43+3.)*.4,leaf=vnoise(p*.55+9.)*.5+vnoise(p.yx*1.13)*.5;
+        vec2 side=abs(hillN.x)>abs(hillN.z)?p.yx:p;vec3 rockA=texture2D(cliffC,vec2(side.x,vWorld.y*1.2)/21.).rgb,rockB=texture2D(cliffC,p/74.).rgb;
+        vec3 rock=mix(rockA,rockB,.45);rock=mix(vec3(dot(rock,vec3(.35,.5,.15))),rock,.62)*vec3(.86,.88,.95)*(1.+wear*.7);
+        // Cedar and cypress plantations, fresh oak and maple leaf, and the pale clouds of wild mountain cherry.
+        vec3 cedar=mix(vec3(.020,.040,.018),vec3(.036,.062,.022),crown),fresh=mix(vec3(.085,.115,.028),vec3(.150,.165,.050),leaf),wild=mix(vec3(.52,.34,.37),vec3(.66,.49,.50),leaf);
+        float young=smoothstep(.42,.72,mid*.62+crown*.42),cherry=smoothstep(.665,.72,crown*.5+vnoise(p*.034+40.)*.62)*smoothstep(64.,30.,vWorld.y);
+        vec3 trees=mix(mix(cedar,fresh,young*.8),wild,cherry*.85);
+        vec3 grass=texture2D(meadowC,p/9.).rgb;grass=mix(vec3(dot(grass,vec3(.3,.6,.1))),grass,.45)*mix(vec3(.80,1.30,.32),vec3(1.12,1.30,.40),broad);
+        vec3 hill=mix(grass,rock,smoothstep(.28,.5,1.-hillN.y+wear*.2));hill=mix(hill,rock,smoothstep(40.,72.,vWorld.y)*.75);
+        hill=mix(hill,trees,forest);
+        float cover=smoothstep(.38,.62,snow+(leaf-.5)*.25+(rock.g-.3)*-.25);hill=mix(hill,vec3(.86,.89,.94),cover);
+        diffuseColor.rgb*=hill*mix(1.,.72,uWet*(1.-cover));`)
+      .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(normalize(hillN),0.)).xyz);')
+      .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=hillAO;reflectedLight.directDiffuse*=mix(.7,1.08,clamp(hillAO,0.,1.));');
+  });
+  return material;
+}
+
+// ── Tree cards ───────────────────────────────────────────────────────────────
+/** Instanced eight-sided cards from an atlas laid out as rows of species and columns of angle. */
+export function treeCards(list, { color, normal, rows, wind = .25, through = .5 }) {
+  const quad = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), g = new THREE.InstancedBufferGeometry();
+  g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('uv', quad.attributes.uv);
+  const place = new Float32Array(list.length * 4), look = new Float32Array(list.length * 4), tint = new Float32Array(list.length * 3);
+  list.forEach((t, i) => { place.set([t.x, t.y, t.z, t.height], i * 4); look.set([t.turn, t.row, t.width, t.lean ?? rand()], i * 4); tint.set(t.tint, i * 3); });
+  g.setAttribute('place', new THREE.InstancedBufferAttribute(place, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4)); g.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3)); g.instanceCount = list.length;
+  const material = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, roughness: .9, alphaToCoverage: true, side: THREE.DoubleSide });
+  extend(material, `cards${rows}`, { uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+      attribute vec4 place;attribute vec4 look;attribute vec3 tint;varying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;${windGLSL}`)
+      .replace('#include <uv_vertex>', '').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,0.,1.);').replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal=(viewMatrix*vec4(0.,0.,1.,0.)).xyz;')
+      .replace('#include <begin_vertex>', `
+        vec3 eye=(inverse(modelMatrix)*vec4(isOrthographic?place.xyz+vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])*100.:cameraPosition,1.)).xyz-place.xyz;
+        vec2 flat2=normalize(eye.xz+vec2(1e-4));vRight=vec3(flat2.y,0.,-flat2.x);vToEye=vec3(flat2.x,0.,flat2.y);
+        float angle=(atan(flat2.x,flat2.y)-look.x)/6.2831853*8.;angle=mod(angle,8.);float view=floor(angle);vBlend=smoothstep(.3,.7,angle-view);
+        vec2 cell=vec2(uv.x,uv.y);float row=${rows.toFixed(1)}-1.-look.y;
+        vMapUv=(vec2(view,row)+cell)/vec2(8.,${rows.toFixed(1)});vNext=(vec2(mod(view+1.,8.),row)+cell)/vec2(8.,${rows.toFixed(1)});
+        vNormalMapUv=vMapUv;vTint=tint;vUpward=uv.y;
+        vec3 transformed=place.xyz+vRight*position.x*look.z+vec3(0.,position.y*place.w,0.);
+        transformed+=windAt(place.xz)*pow(uv.y,2.)*${wind.toFixed(2)};`);
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;uniform float uWet;vec4 cardN;')
+      .replace('#include <map_fragment>', `
+        // Mix the two nearest photographed angles; capped derivatives keep neighbouring atlas cells out of the mips.
+        vec2 gx=dFdx(vMapUv),gy=dFdy(vMapUv);float cap=min(1.,vec2(.0078).x/max(max(length(gx),length(gy)),1e-6));gx*=cap;gy*=cap;
+        vec4 card=mix(textureGrad(map,vMapUv,gx,gy),textureGrad(map,vNext,gx,gy),vBlend);cardN=mix(textureGrad(normalMap,vMapUv,gx,gy),textureGrad(normalMap,vNext,gx,gy),vBlend);
+        float cover=smoothstep(.22,.58,card.a);if(cover<.04)discard;
+        diffuseColor.rgb*=card.rgb*vTint*(1.-.3*uWet);diffuseColor.a=cover;`)
+      .replace('#include <normal_fragment_begin>', `float faceDirection=1.;vec2 cn=cardN.xy*2.-1.;vec3 worldN=normalize(vRight*cn.x+vec3(0.,cn.y+.25,0.)+vToEye*sqrt(max(.04,1.-dot(cn,cn))));
+        vec3 normal=normalize((viewMatrix*vec4(worldN,0.)).xyz);vec3 nonPerturbedNormal=normal;`)
+      .replace('#include <normal_fragment_maps>', '')
+      .replace('#include <aomap_fragment>', 'float cardAO=mix(.38,1.,cardN.b)*mix(.55,1.,smoothstep(0.,.45,vUpward));reflectedLight.indirectDiffuse*=cardAO;reflectedLight.directDiffuse*=mix(.55,1.,cardAO);');
+  });
+  const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.userData.through = through; return mesh;
+}
+
+export function makeLand(scene, assets, tier) {
+  const field = heightField(assets.data.landHeight), near = new THREE.Vector4(88, -164, 108, 0), plan = groundPlan();
+  // Close to the river the exact analytic ground rules; it eases into the baked hills at the rim.
+  const height = (x, z) => {
+    const d = Math.abs(x - riverX(z)), t = Math.max(smooth(d, 66, 86), smooth(z, 78, 104), smooth(-z, 128, 160));
+    const g = ground(x, z); return t > 0 ? g + (field(x, z) - g) * t : g;
+  };
+  const valley = valleyMaterial(assets), banks = [], step = tier ? 1 : 1.6, across = tier ? 92 : 64;
+  for (const side of [-1, 1]) {
+    const verts = [], index = [], rows = Math.round(280 / step), row = across + 2;
+    for (let j = 0; j <= rows; j++) {
+      const z = 112 - j * step, w = riverWidth(z), x0 = riverX(z);
+      // One extra row dips under the water so the shoreline never shows an edge.
+      for (let i = -1; i <= across; i++) { const d = i / across, x = x0 + side * (w + (i < 0 ? -.55 : d * d * 92)); verts.push(x, i < 0 ? -.35 : height(x, z) - smooth(d, .955, 1) * .5, z); }
+      if (j < rows) for (let i = 0; i < row - 1; i++) { const a = j * row + i; side > 0 ? index.push(a, a + 1, a + row, a + 1, a + row + 1, a + row) : index.push(a, a + row, a + 1, a + 1, a + row, a + row + 1); }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(index); g.computeVertexNormals();
+    const mesh = new THREE.Mesh(g, valley); mesh.receiveShadow = true; mesh.userData.walkSurface = true; mesh.name = 'river bank'; scene.add(mesh); banks.push(mesh);
+  }
+  const cells = tier === 2 ? 340 : tier ? 260 : 190, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
+  far.rotateX(-Math.PI / 2);
+  for (let i = 0; i < p.count; i++) { const x = CX + warp(p.getX(i) * 2) * SIZE * .4985, z = CZ + warp(p.getZ(i) * 2) * SIZE * .4985; p.setXYZ(i, x, field(x, z), z); }
+  far.computeVertexNormals(); far.computeBoundingSphere();
+  const hills = new THREE.Mesh(far, farMaterial(assets, near)); hills.name = 'hills'; scene.add(hills);
+
+  // Woods: photographed conifers and broadleaf trees where the forest mask says so, thinning into the meadow.
+  const mask = pixels(assets.data.landMask.image), M = assets.data.landMask.image.width;
+  const wooded = (x, z) => { const i = Math.floor(((x - CX) / SIZE + .5) * M), j = M - 1 - Math.floor(((z - CZ) / SIZE + .5) * M); return i < 0 || j < 0 || i >= M || j >= M ? 0 : mask[(j * M + i) * 4 + 1] / 255; };
+  const conifers = [], leafy = [], clump = (x, z) => Math.sin(x * .061 + 1.7 * Math.sin(z * .037)) * Math.cos(z * .053 + 1.3 * Math.sin(x * .029));
+  const total = [1500, 3600, 6400][tier], open = [260, 420, 520][tier];
+  const add = (x, z, scale, wild) => {
+    const y = height(x, z) - .25, dark = range(.72, 1.12), c = clump(x + 90, z - 40);
+    if (c > -.12 && !wild) { const row = Math.floor(rand() * 4), h = [15, 14, 12.5, 8.5][row] * range(.75, 1.25) * scale; conifers.push({ x, y, z, height: h, width: h * .5 * range(.92, 1.1), turn: range(0, 6.28), row, tint: [dark * 1.05, dark * 1.12, dark * .95] }); }
+    else {
+      const row = Math.floor(rand() * 4), h = range(6, 10.5) * scale, pink = rand() < (wild ? .2 : .16), young = rand() < .55;
+      leafy.push({ x, y, z, height: h, width: h * range(.95, 1.15), turn: range(0, 6.28), row: pink ? row % 3 + 4 : row, tint: pink ? [range(.95, 1.1), range(.9, 1.02), range(.95, 1.05)] : young ? [dark * 1.9, dark * 1.75, dark * .95] : [dark * 1.25, dark * 1.3, dark] });
+    }
+  };
+  for (let n = 0, tries = 0; n < total && tries < 90000; tries++) {
+    // Denser where the opening view looks, sparser with distance.
+    const a = range(-Math.PI, Math.PI), r = 70 + 330 * rand() ** 1.35, x = riverX(-20) + Math.sin(a) * r, z = -20 - Math.cos(a) * r;
+    if (wooded(x, z) < .35 || Math.abs(x - riverX(z)) < 62) continue; add(x, z, 1, false); n++;
+  }
+  for (let n = 0, tries = 0; n < open && tries < 9000; tries++) {           // copses on the valley floor, clear of paths and homes
+    const x = range(-86, 92), z = range(-158, 96), d = Math.abs(x - riverX(z)) - riverWidth(z);
+    if (d < 9 || (x > -46 && x < 48 && z > -66 && z < 58) || clump(x * 1.6, z * 1.6) < .28 || Math.hypot(x - pagoda.x, z - pagoda.z) < 11) continue;
+    if (z > 34 && Math.abs(x + 6) < 34) continue; add(x, z, range(.6, .95), true); n++;
+  }
+  // Rows of cherry line both banks up the valley, as they do along Japanese rivers.
+  for (let z = -52; z > -160; z -= 6.3) for (const side of [-1, 1]) { if (side > 0 && z > -62) continue; const zz = z + range(-1.5, 1.5), x = riverX(zz) + side * (riverWidth(zz) + range(4.4, 6.5)), h = range(7, 9.6); leafy.push({ x, y: height(x, zz) - .15, z: zz, height: h, width: h * range(1.12, 1.3), turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] }); }
+  for (const [x, z, h] of [[-46, -34, 8.5], [-50, -20, 7.6], [-47, 2, 8], [40, -32, 8], [47, -14, 8.6], [44, 12, 7.8], [-33, 34, 8.4], [30, 36, 8.6], [36, -66, 8.8], [-43, -70, 8.2]]) leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] });
+  leafy.sort((a, b) => (b.row > 3) - (a.row > 3));           // thinning for slower machines keeps the cherries
+  const woods = [treeCards(conifers, { color: assets.color.conifers, normal: assets.normal.conifers, rows: 4, wind: .5 }), treeCards(leafy, { color: assets.color.broadleaf, normal: assets.normal.broadleaf, rows: 7, wind: .35 })];
+  woods.forEach((mesh, i) => { mesh.name = i ? 'broadleaf trees' : 'conifers'; mesh.userData.full = mesh.geometry.instanceCount; scene.add(mesh); });
+  return { height, field, plan, banks, hills, woods, valley, setDensity(value) { for (const mesh of woods) mesh.geometry.instanceCount = Math.floor(mesh.userData.full * Math.min(1, .35 + value * .65)); } };
+}

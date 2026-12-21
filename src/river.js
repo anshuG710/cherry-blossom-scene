@@ -1,0 +1,128 @@
+import * as THREE from 'three';
+import { riverX, riverWidth } from './landscape.js';
+import { shared, extend, hazeGLSL, hazeFor, hashGLSL, valleyGLSL } from './shared.js';
+
+const LEVEL = .19, NORTH = -330, SOUTH = 180;
+let seed = 7717;
+const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
+
+/** A tileable patch of small waves: many directions, amplitude falling with frequency. */
+function waveNormals(size = 256) {
+  const waves = Array.from({ length: 44 }, () => { const f = 2 + Math.floor(26 * rand() ** 1.7), a = rand() * Math.PI * 2, x = Math.round(Math.cos(a) * f), y = Math.round(Math.sin(a) * f); return { x, y, p: rand() * 6.283, a: 1 / Math.max(2, Math.hypot(x, y)) ** 1.05 }; });
+  const data = new Uint8Array(size * size * 4), turn = 2 * Math.PI / size;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    let nx = 0, ny = 0, h = 0; for (const w of waves) { const t = (x * w.x + y * w.y) * turn + w.p, c = Math.cos(t) * w.a; nx += c * w.x; ny += c * w.y; h += Math.sin(t) * w.a; }
+    const i = (y * size + x) * 4; data[i] = 128 + nx * 11; data[i + 1] = 128 + ny * 11; data[i + 2] = 128 + h * 60; data[i + 3] = 255;
+  }
+  const map = new THREE.DataTexture(data, size, size); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 4; map.needsUpdate = true; return map;
+}
+function ribbon(columns, step, shape) {
+  const verts = [], uv = [], index = [], rows = Math.round((SOUTH - NORTH) / step), row = columns + 1;
+  for (let j = 0; j <= rows; j++) { const z = SOUTH - j * step, c = riverX(z), w = riverWidth(z);
+    for (let i = 0; i <= columns; i++) { const s = i / columns * 2 - 1; verts.push(c + s * w * shape.reach, shape.y(s, z), z); uv.push(s, z); }
+    if (j < rows) for (let i = 0; i < columns; i++) { const a = j * row + i; index.push(a, a + 1, a + row, a + 1, a + row + 1, a + row); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g;
+}
+
+export function makeRiver(scene, renderer, assets, stones, tier) {
+  const waves = waveNormals(), flow = { value: 0 }, ripple = { value: .55 };
+  const size = [384, 640, 960][tier], target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: tier ? 4 : 0 });
+  // The water's colour comes from what lies beneath: a pebble bed, dimmed and greened by depth.
+  const bedMaterial = new THREE.MeshStandardMaterial({ map: assets.color.pebbles, roughness: .9 });
+  extend(bedMaterial, 'river bed', { waves: { value: waves }, flow, uTime: shared.uTime, shingleC: { value: assets.color.shingle } }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;varying float vAcross;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;vAcross=uv.x;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;varying float vAcross;uniform sampler2D waves,shingleC;uniform float flow;uniform float uTime;${hashGLSL}`)
+      .replace('#include <map_fragment>', `
+        vec3 look=normalize(vWorld-cameraPosition);float depth=max(0.,${LEVEL}-vWorld.y),slant=clamp(1./max(.28,-look.y*.75+.25),1.,3.6);
+        // The surface above bends the view; approximate with the same moving waves.
+        vec2 wob=(texture2D(waves,(vWorld.xz-vec2(0.,flow))*.21).xy-.5)*depth*.42;
+        vec2 p=vWorld.xz+wob-look.xz*depth*.25;
+        vec3 stones=mix(texture2D(map,p/1.7).rgb,texture2D(shingleC,p/2.3+.3).rgb,smoothstep(.35,.65,vnoise(p*.4)));
+        stones=mix(stones,stones*vec3(.62,.72,.38),smoothstep(.45,.8,vnoise(p*.9+17.))*.7);
+        vec2 c=vWorld.xz*.36+wob*.8;float t=uTime*.045;
+        float web=1.-abs(texture2D(waves,c+vec2(t,-t*.7)).b-.5)*2.;float webB=1.-abs(texture2D(waves,c*1.31-vec2(t*.8,t)).b-.5)*2.;
+        float caustic=pow(clamp(web*webB,0.,1.),9.)*exp(-depth*.7)*smoothstep(.02,.25,depth);
+        diffuseColor.rgb*=stones*(.9+3.*caustic)*exp(-vec3(1.55,.62,.74)*depth*slant);`);
+  });
+  const bed = new THREE.Mesh(ribbon(18, 2, { reach: 1.04, y: s => .24 - 1.18 * (1 - Math.min(1, Math.abs(s)) ** 2.6) }), bedMaterial); bed.receiveShadow = true; bed.name = 'river bed'; bed.layers.set(2); scene.add(bed);
+
+  const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, deep: { value: new THREE.Color('#0b2a26') }, ambient: { value: new THREE.Color('#8899aa') } };
+  const material = new THREE.ShaderMaterial({ name: 'river', transparent: true, premultipliedAlpha: true, depthWrite: true, uniforms,
+    vertexShader: `varying vec3 vWorld;varying vec4 vMirror;varying float vAcross;uniform mat4 mirrorMatrix;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vAcross=uv.x;vMirror=mirrorMatrix*w;gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader: `
+      varying vec3 vWorld;varying vec4 vMirror;varying float vAcross;uniform sampler2D waves,mirror;uniform float flow,ripple,uTime,uRain;uniform vec3 uSunColor,deep,ambient;
+      ${hashGLSL}${valleyGLSL}${hazeGLSL}
+      vec2 dropRings(vec2 p){vec2 sum=vec2(0.);for(int k=0;k<3;k++){vec2 q=p*(1.7+float(k)*.9)+float(k)*17.3;vec2 id=floor(q);vec2 h=hash22(id+float(k)*31.);
+        float t=fract(uTime*(.8+h.x*.5)+h.y);vec2 d=fract(q)-.5-(h-.5)*.4;float r=length(d);float w=sin((r-t*.45)*42.)*smoothstep(.10,.0,abs(r-t*.45))*(1.-t)*step(h.x,.25+uRain*.75);sum+=d/max(r,.01)*w;}return sum*uRain;}
+      vec2 wave(vec2 p,float s,float speed){vec2 a=(texture2D(waves,p*s-vec2(0.,flow*speed*s)).xy-.5);return a;}
+      void main(){
+        float z=vWorld.z,slope=riverSlope(z),width=riverWidth(z);vec2 stream=vec2(vWorld.x-riverX(z),z);
+        vec3 toEye=cameraPosition-vWorld;float dist=length(toEye);vec3 V=toEye/dist;
+        float s=abs(vAcross),shallow=smoothstep(.45,1.,s),mid=vnoise(stream*vec2(.35,.16)+vec2(0.,-flow*.10));
+        // Faster, rougher water in the middle and in riffles; glassy pools beside them.
+        float rough=(.10+.26*smoothstep(.45,.85,mid)+.09*ripple)*(1.-.45*shallow);
+        vec2 n=wave(stream,.115,1.)*1.2+wave(stream*mat2(.83,.55,-.55,.83),.31,1.25)*.85+wave(stream*mat2(.6,-.8,.8,.6),.83,1.5)*.55*smoothstep(60.,8.,dist);
+        n+=wave(stream+vec2(uTime*.12,0.),.047,.6)*.5;n=vec2(n.x-slope*n.y,n.y+slope*n.x)*rough;
+        n+=dropRings(vWorld.xz)*.35*smoothstep(48.,10.,dist);
+        vec3 N=normalize(vec3(n.x,1.,n.y));float facing=max(dot(N,V),.02);
+        float F=.02+.98*pow(1.-facing,5.);F=mix(F,min(F,.72),rough);
+        vec2 uv=vMirror.xy/vMirror.w;vec2 bend=n*vec2(.55,.95)*(.10+.9/(1.+dist*.09))*.55;
+        // Stretch reflections vertically, as moving water does.
+        vec3 R=vec3(0.);float lod=clamp(rough*3.2+log2(1.+dist*.02),0.,4.);
+        R+=textureLod(mirror,uv+bend,lod).rgb*.5;R+=textureLod(mirror,uv+bend*1.6+vec2(0.,.012*rough),lod+.5).rgb*.3;R+=textureLod(mirror,uv+bend*.4-vec2(0.,.018*rough),lod+.5).rgb*.2;
+        vec3 H=reflect(-V,normalize(vec3(n.x*1.6,1.,n.y*1.6)));float glint=pow(max(dot(H,uSunDir),0.),420.)*14.+pow(max(dot(H,uSunDir),0.),60.)*.25;
+        R+=uSunColor*glint*smoothstep(.02,.3,dot(R,vec3(.33)));
+        float depth=.22+.95*(1.-pow(s,2.6)),slant=clamp(1./max(.28,V.y*.75+.25),1.,3.6);
+        float murk=1.-exp(-depth*slant*.52);vec3 body=deep*(ambient+uSunColor*.35)*murk;
+        // Foam: thin lace where the current breaks, and a lapping line at the bank.
+        float lace=texture2D(waves,stream*.55-vec2(0.,flow*.55*1.4)).b*texture2D(waves,stream*.21-vec2(.3,flow*.21*1.2)).b*4.;
+        float broken=smoothstep(.62,.86,mid)*smoothstep(1.35,1.9,lace)*.42*(.4+ripple);
+        float lap=smoothstep(.93,.99,s+(vnoise(vWorld.xz*2.7+vec2(0.,-flow*.4))-.5)*.05)*smoothstep(.7,1.35,lace)*.6;
+        float foam=clamp(broken+lap,0.,.8);vec3 white=(ambient*.85+uSunColor*.45)*.62;
+        vec3 surface=R*F+body*(1.-F);float alpha=F+(1.-F)*murk*.82;
+        surface=mix(surface,white,foam);alpha=mix(alpha,1.,foam);
+        vec3 hazed=applyHaze(surface/max(alpha,.001),-toEye);surface=hazed*alpha;
+        float shore=smoothstep(1.,.955,s);gl_FragColor=vec4(surface,alpha)*shore;
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }` });
+  const surface = new THREE.Mesh(ribbon(10, 2, { reach: 1.06, y: () => LEVEL }), material); surface.name = 'river'; surface.renderOrder = 1; surface.layers.set(2); scene.add(surface);
+
+  // Wakes behind the stones standing in the current.
+  const wakeMaterial = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...hazeFor(), waves: { value: waves }, flow, ambient: uniforms.ambient, uSunColor: shared.uSunColor },
+    vertexShader: 'varying vec2 vUv;varying vec3 vWorld;void main(){vUv=uv;vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);vWorld=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',
+    fragmentShader: `varying vec2 vUv;varying vec3 vWorld;uniform sampler2D waves;uniform float flow;uniform vec3 ambient,uSunColor;${hazeGLSL}
+      void main(){float down=1.-vUv.y,x=abs(vUv.x-.5);float spread=.10+down*.32;float arm=smoothstep(.075,.0,abs(x-spread))*exp(-down*2.6);float ring=smoothstep(.16,.10,length((vUv-vec2(.5,.86))*vec2(1.,1.)))*.8;
+      float n=texture2D(waves,vWorld.xz*.9-vec2(0.,flow*1.1)).b+texture2D(waves,vWorld.xz*2.1-vec2(.4,flow*1.6)).b;
+      float a=(arm+ring*step(.5,vUv.y)+exp(-down*4.)*smoothstep(spread,0.,x)*.5)*smoothstep(.85,1.35,n)*.75*smoothstep(0.,.08,down+.02);
+      vec3 c=applyHaze((ambient*.85+uSunColor*.45)*.66,vWorld-cameraPosition);gl_FragColor=vec4(c,a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` });
+  const wakes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI), wakeMaterial, stones.length), d = new THREE.Object3D();
+  stones.forEach(({ x, z, r }, i) => { d.position.set(x, LEVEL + .012, z + r * 2.0); d.rotation.set(0, Math.atan(.186 * Math.cos(z * .031 + .4) + .1782 * Math.cos(z * .081)), 0); d.scale.set(r * 4.4, 1, r * 5.6); d.updateMatrix(); wakes.setMatrixAt(i, d.matrix); });
+  wakes.renderOrder = 2; wakes.layers.set(2); wakes.name = 'wakes'; scene.add(wakes);
+
+  // ── Planar reflection, refreshed only when it needs to be ──
+  const eye = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), at = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), rotation = new THREE.Matrix4();
+  const last = { position: new THREE.Vector3(1e9, 0, 0), quaternion: new THREE.Quaternion() }; let age = 1e9;
+  function reflect(camera, every, prepare, finish) {
+    const moved = last.position.distanceToSquared(camera.position) > .0009 || 1 - Math.abs(last.quaternion.dot(camera.quaternion)) > 2e-6;
+    if (++age < every && !(moved && age >= Math.min(2, every))) return; age = 0; last.position.copy(camera.position); last.quaternion.copy(camera.quaternion);
+    camera.updateMatrixWorld();
+    at.setFromMatrixPosition(camera.matrixWorld); rotation.extractRotation(camera.matrixWorld); look.set(0, 0, -1).applyMatrix4(rotation).add(at); up.set(0, 1, 0).applyMatrix4(rotation);
+    eye.position.set(at.x, 2 * LEVEL - at.y, at.z); look.y = 2 * LEVEL - look.y; eye.up.set(up.x, -up.y, up.z); eye.lookAt(look);
+    eye.near = camera.near; eye.far = camera.far; eye.updateMatrixWorld(); eye.projectionMatrix.copy(camera.projectionMatrix);
+    uniforms.mirrorMatrix.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
+    // Oblique near plane at the water level, so nothing below the surface leaks into the mirror.
+    plane.set(up.set(0, 1, 0), -LEVEL + .04).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
+    const p = eye.projectionMatrix; q.set((Math.sign(clip.x) + p.elements[8]) / p.elements[0], (Math.sign(clip.y) + p.elements[9]) / p.elements[5], -1, (1 + p.elements[10]) / p.elements[14]); clip.multiplyScalar(2 / clip.dot(q));
+    p.elements[2] = clip.x; p.elements[6] = clip.y; p.elements[10] = clip.z + 1; p.elements[14] = clip.w; eye.projectionMatrixInverse.copy(p).invert();
+    prepare?.(); const shadows = renderer.shadowMap.autoUpdate, needs = renderer.shadowMap.needsUpdate, previous = renderer.getRenderTarget(), tone = renderer.toneMapping;
+    renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.toneMapping = THREE.NoToneMapping;
+    renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(previous);
+    renderer.shadowMap.autoUpdate = shadows; renderer.shadowMap.needsUpdate = needs; renderer.toneMapping = tone; finish?.();
+  }
+  return { surface, bed, wakes, uniforms, reflect, waves, refresh() { age = 1e9; },
+    update(dt, speed, wind) { flow.value += dt * speed * 1.15; ripple.value = wind; } };
+}
