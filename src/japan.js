@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { torii, pagoda } from './places.js';
+import { timber, slab, turned, sweep, tiledSlope, soffit, ridge, kit, buildingMaterials } from './joinery.js';
 
 function merged(scene, parts, material, shadow = true) {
   const mesh = new THREE.Mesh(mergeGeometries(parts), material);
@@ -9,18 +10,20 @@ function merged(scene, parts, material, shadow = true) {
   mesh.castShadow = shadow; mesh.receiveShadow = true; scene.add(mesh);
   return mesh;
 }
-const at = (geometry, x, y, z, ry = 0) => { if (ry) geometry.rotateY(ry); geometry.translate(x, y, z); return geometry; };
 
 // Paper lanterns strung on sagging ropes between posts along both riverbanks; they glow from dusk.
 function makeLanternStrings(scene) {
   const posts = [], rope = [], red = [], cream = [], caps = [];
-  const sphere = new THREE.SphereGeometry(1, 12, 9);
+  // Washi over hoops of split bamboo: every rib catches a little light.
+  const hoops = 8, profile = [[.07, -.185]];
+  for (let i = 0; i <= hoops * 2; i++) { const t = i / (hoops * 2); profile.push([.075 + .085 * Math.sin(Math.PI * (.08 + .84 * t)) ** .75 - (i % 2 ? .006 : 0), -.18 + .36 * t]); }
+  const paper = turned([...profile, [.07, .185]], 12, 1), band = turned([[0, -.018], [.078, -.018], [.08, .018], [0, .018]], 10, 1), tassel = turned([[0, 0], [.012, -.02], [.02, -.16], [0, -.16]], 6, 1);
   for (const side of [-1, 1]) {
     let previous = null;
     for (let z = -40; z <= 32; z += 4.6) {
       if (Math.abs(z - 9) < 3.4) { previous = null; continue; }   // leave the bridge clear
       const x = riverX(z) + side * (riverWidth(z) + .22), y = ground(x, z);
-      posts.push(at(new THREE.CylinderGeometry(.035, .05, 2.2, 6), x, y + 1.1, z));
+      posts.push(turned([[0, -.3], [.052, -.3], [.046, .9], [.04, 2.18], [.0, 2.22]], 8).translate(x, y, z));
       const top = new THREE.Vector3(x, y + 2.1, z);
       if (previous) {
         const sag = .38;
@@ -32,78 +35,98 @@ function makeLanternStrings(scene) {
         }
         [.25, .5, .75].forEach((t, k) => {
           const p = previous.clone().lerp(top, t); p.y -= sag * 4 * t * (1 - t) + .24;
-          const body = sphere.clone(); body.scale(.15, .19, .15); body.translate(p.x, p.y, p.z);
-          ((k + Math.round(z)) % 2 ? red : cream).push(body);
-          for (const dy of [-.19, .19]) caps.push(at(new THREE.CylinderGeometry(.075, .075, .035, 8), p.x, p.y + dy, p.z));
+          ((k + Math.round(z)) % 2 ? red : cream).push(paper.clone().rotateY(k + z).translate(p.x, p.y, p.z));
+          for (const dy of [-.19, .19]) caps.push(band.clone().translate(p.x, p.y + dy, p.z));
+          caps.push(tassel.clone().translate(p.x, p.y - .2, p.z));
         });
       }
       previous = top;
     }
   }
-  const wood = new THREE.MeshStandardMaterial({ color: '#3b2f27', roughness: .9 });
-  merged(scene, posts, wood);
-  merged(scene, caps, new THREE.MeshStandardMaterial({ color: '#222', roughness: .6 }), false);
+  merged(scene, posts, buildingMaterials().wood);
+  merged(scene, caps, buildingMaterials().black, false);
   const ropeGeometry = new THREE.BufferGeometry(); ropeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rope, 3));
   scene.add(new THREE.LineSegments(ropeGeometry, new THREE.LineBasicMaterial({ color: '#4a4038', transparent: true, opacity: .75 })));
-  const redPaper = new THREE.MeshStandardMaterial({ color: '#d23a2c', emissive: '#ff5a32', emissiveIntensity: .1, roughness: .7 });
-  const creamPaper = new THREE.MeshStandardMaterial({ color: '#f5e7cc', emissive: '#ffcf8a', emissiveIntensity: .1, roughness: .7 });
+  const redPaper = new THREE.MeshStandardMaterial({ color: '#b92f22', emissive: '#ff4a22', emissiveIntensity: .1, roughness: .8 });
+  const creamPaper = new THREE.MeshStandardMaterial({ color: '#e8dabd', emissive: '#ffbd70', emissiveIntensity: .1, roughness: .8 });
   merged(scene, red, redPaper, false); merged(scene, cream, creamPaper, false);
   return { update(dusk, time) {
     const flicker = 1 + Math.sin(time * 2.3) * .03;
-    redPaper.emissiveIntensity = (.12 + dusk * 2.4) * flicker;
-    creamPaper.emissiveIntensity = (.08 + dusk * 2.1) * flicker;
+    redPaper.emissiveIntensity = (.04 + dusk * 1.5) * flicker;
+    creamPaper.emissiveIntensity = (.03 + dusk * 1.35) * flicker;
   } };
 }
 
-// Vermilion torii framing the path to the bridge.
+// Vermilion torii framing the path to the bridge, with a twisted straw rope and paper streamers.
 function makeTorii(scene) {
-  const red = [], black = [];
-  const { x, z, span, angle } = torii;
+  const k = kit(), { x, z, span, angle } = torii, lean = .05;
   // Built around the origin, then placed: pillars sit at ±span along the gate's local z axis.
   for (const s of [-1, 1]) {
-    red.push(at(new THREE.CylinderGeometry(.16, .19, 3.5, 12), 0, 1.75, s * span));
-    black.push(at(new THREE.CylinderGeometry(.24, .26, .32, 12), 0, .16, s * span));
+    k.add('lacquer', turned([[.185, .1], [.18, 1.2], [.17, 2.4], [.158, 3.4], [0, 3.41]], 20), 0, 0, s * span, 0, -s * lean);
+    k.add('black', turned([[.205, .02], [.215, .06], [.21, .42], [.2, .45], [.186, .455]], 20), 0, 0, s * span, 0, -s * lean);
+    k.add('stone', turned([[.42, -.2], [.41, .0], [.34, .07], [.2, .09]], 18), 0, 0, s * span);
+    k.add('black', turned([[.17, 0], [.24, .02], [.25, .09], [.19, .10]], 18), 0, 3.24, s * (span - .165));
+    for (const q of [-1, 1]) k.add('lacquer', timber(.07, .06, .2), 0, 2.70 + (q > 0 ? .15 : -.15), s * (span - .13 - .16 * q));
   }
-  red.push(at(new THREE.BoxGeometry(.2, .24, span * 2 + .9), 0, 2.75, 0));          // nuki (tie beam)
-  red.push(at(new THREE.BoxGeometry(.28, .3, span * 2 + 1.6), 0, 3.38, 0));          // shimaki
-  red.push(at(new THREE.BoxGeometry(.18, .55, .3), 0, 3.0, 0));                       // gakuzuka strut
-  // Kasagi: the black top beam with gently upswept ends.
-  const kasagi = new THREE.BoxGeometry(.4, .26, span * 2 + 2.4, 1, 1, 16), p = kasagi.attributes.position;
-  for (let i = 0; i < p.count; i++) { const t = p.getZ(i) / (span + 1.2); p.setY(i, p.getY(i) + t * t * t * t * .32); }
-  kasagi.computeVertexNormals(); black.push(at(kasagi, 0, 3.66, 0));
+  k.add('lacquer', timber(.15, .25, span * 2 + 1.05, { bevel: .015 }), 0, 2.72, 0);                      // nuki, the tie beam
+  k.add('lacquer', timber(.13, .42, .22), 0, 3.06, 0); k.add('black', slab(.05, .5, .34), .11, 3.05, 0);   // strut and its plaque
+  // Shimaki and kasagi: the double lintel, its ends swept up.
+  const curve = (reach, y, up) => Array.from({ length: 25 }, (_, i) => { const t = i / 12 - 1; return [0, y + up * Math.abs(t) ** 3.2, t * reach]; });
+  k.add('lacquer', sweep([[-.13, -.13], [.13, -.13], [.15, .13], [-.15, .13]], curve(span + .95, 3.45, .26), { tone: 1 }));
+  k.add('black', sweep([[-.2, -.08], [.2, -.08], [.25, .02], [.22, .06], [0, .15], [-.22, .06], [-.25, .02]], curve(span + 1.25, 3.66, .38), { tone: 1.1 }));
+  // Shimenawa: two strands wound round each other, thicker in the middle, with zigzag shide.
+  const hang = t => 2.42 - .20 * Math.cos(t * Math.PI / 2) ** 1;
+  for (const phase of [0, Math.PI]) {
+    const points = []; for (let i = 0; i <= 150; i++) { const t = i / 75 - 1, r = .028 + .045 * (1 - t * t), a = i * .62 + phase; points.push(new THREE.Vector3(Math.cos(a) * r * .75, hang(t) + Math.sin(a) * r * .75, t * (span - .1))); }
+    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 300, .05, 6), p = tube.attributes.position; k.add('rope', tube);
+  }
+  const white = new THREE.MeshStandardMaterial({ color: '#efeae0', roughness: .9, side: THREE.DoubleSide, vertexColors: true });
+  for (const t of [-.66, -.22, .22, .66]) {
+    const verts = [], index = []; let y = hang(t) - .07; const zz = t * (span - .1);
+    for (let i = 0; i < 4; i++) { const side = i % 2 ? .07 : 0, first = verts.length / 3, tilt = (i % 2 ? .02 : -.02); verts.push(tilt, y, zz - .06 + side, tilt, y - .02, zz + .05 + side, -tilt, y - .15, zz - .06 + side, -tilt, y - .17, zz + .05 + side); index.push(first, first + 1, first + 2, first + 1, first + 3, first + 2); y -= .115; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(verts.length / 3 * 2), 2)); g.setIndex(index); g.computeVertexNormals(); k.add('white', g);
+    k.add('rope', turned([[0, 0], [.022, -.02], [.04, -.26], [0, -.26]], 7), 0, hang(t + .22 > 1 ? t : t + .11) - .04, (t + .11) * (span - .1));
+  }
   const y = Math.min(...[-1, 1].map(s => ground(x + s * span * Math.sin(angle), z + s * span * Math.cos(angle))));
-  for (const mesh of [merged(scene, red, new THREE.MeshStandardMaterial({ color: '#c63b26', roughness: .55 })),
-    merged(scene, black, new THREE.MeshStandardMaterial({ color: '#1f1b1a', roughness: .6 }))]) { mesh.position.set(x, y, z); mesh.rotation.y = angle; }
+  const gate = new THREE.Group(); gate.name = 'torii'; k.build(gate, { ...buildingMaterials(), white }); gate.position.set(x, y, z); gate.rotation.y = angle; scene.add(gate);
 }
 
 // Five-storey pagoda on the far-left hillside, beneath Mount Fuji.
 function makePagoda(scene) {
-  const walls = [], roofs = [], metal = [];
-  const { x, z } = pagoda, y = ground(x, z);
-  walls.push(at(new THREE.BoxGeometry(6.4, .8, 6.4), x, y + .4, z));
-  let height = y + .8;
+  const k = kit(), { x, z } = pagoda, paper = buildingMaterials().paper.clone(); paper.emissive.set('#ffa850');
+  k.add('stone', slab(7.0, .9, 7.0, .95), 0, .3, 0); k.add('stone', slab(6.0, .4, 6.0, 1.05), 0, .9, 0);
+  for (let i = 0; i < 4; i++) k.add('stone', slab(1.9, .22, .34, 1.1), 0, .12 + i * .22, 4.3 - i * .3);
+  let y = 1.1;
   for (let i = 0; i < 5; i++) {
-    const w = 4.4 - i * .5, h = 1.9 - i * .08;
-    walls.push(at(new THREE.BoxGeometry(w, h, w), x, height + h / 2, z));
-    height += h;
-    // Wide, thin, slightly flared roof: a four-sided frustum rotated to square.
-    const roof = new THREE.CylinderGeometry(w * .55, w * 1.02, .62, 4, 1); roof.rotateY(Math.PI / 4);
-    const rp = roof.attributes.position;
-    for (let k = 0; k < rp.count; k++) { const r = Math.hypot(rp.getX(k), rp.getZ(k)); rp.setY(k, rp.getY(k) + Math.max(0, r - w * .7) * .25); }
-    roof.computeVertexNormals(); roofs.push(at(roof, x, height + .2, z));
-    height += .5;
+    const w = 2.05 - i * .24, tall = 1.62 - i * .09, eave = w + 1.42 - i * .07, rise = 1.0 - i * .03;
+    k.add('plaster', slab(w * 2 - .1, tall, w * 2 - .1, 1.02), 0, y + tall / 2, 0);
+    for (let side = 0; side < 4; side++) {
+      const ry = side * Math.PI / 2, at = (name, g, dx, dy, dz) => { g.translate(dx, dy, dz); g.rotateY(ry); k.add(name, g, 0, y, 0); };
+      for (const p of [-1, -.36, .36, 1]) at('lacquer', timber(.16, tall, .16, { bevel: .02 }), p * w, tall / 2, w);
+      for (const h of [.1, tall - .1, tall * .62]) at('lacquer', timber(w * 2 + .2, h === .1 || h > tall * .8 ? .16 : .09, .14), 0, h, w + .01);
+      for (const s of [-1, 1]) { at('lacquer', timber(w * .32, tall * .52, .06), s * w * .17, .18 + tall * .26, w + .02); for (let n = 0; n < 5; n++) at('lacquer', timber(.03, tall * .34, .04), s * w * (.52 + n * .08), tall * .4, w + .03); at('paper', slab(w * .5, tall * .34, .02), s * w * .68, tall * .4, w + .0); }
+      // Bracket sets carry the deep eaves.
+      for (const p of [-1, -.36, .36, 1]) for (let b = 0; b < 3; b++) at('lacquer', timber(.13, .11, .34 + b * .3), p * w, tall + .02 + b * .13, w + .12 + b * .14);
+      if (i) { for (const h of [.18, .34, .46]) at('lacquer', timber(w * 2 + .75, .045, .05), 0, h, w + .34); for (let n = 0; n <= 8; n++) at('lacquer', timber(.05, .5, .05), (n / 4 - 1) * (w + .33), .25, w + .34); at('wood', timber(w * 2 + .7, .06, .42), 0, .02, w + .18); }
+      const slope = { half: t => (w * .72) + (eave - w * .72) * t, at: t => [tall + .28 + rise * (1 - t) - .16 * Math.sin(Math.PI * t), w * .72 + (eave - w * .72) * t], lift: (px, t) => .34 * (Math.min(1, Math.abs(px) / eave)) ** 4 * t * t };
+      k.add('tile', tiledSlope({ ...slope, tile: .34, course: .36, detail: 3, ends: false }).rotateY(ry), 0, y, 0);
+      k.add('lacquer', soffit({ ...slope, from: .3, step: .3, rafter: .075 }).map(g => g.rotateY(ry)), 0, y, 0);
+      const hip = Array.from({ length: 7 }, (_, n) => { const t = n / 6, h = slope.half(t); return [h, slope.at(t)[0] + slope.lift(h, t) + .03, slope.at(t)[1]]; }); k.add('tile', ridge(hip, .1, .2).rotateY(ry), 0, y, 0);
+      k.add('bronze', turned([[0, 0], [.05, -.02], [.09, -.17], [.1, -.2], [0, -.2]], 8).translate(eave - .1, slope.at(1)[0] + .34 - .14, eave - .1).rotateY(ry), 0, y, 0);
+    }
+    y += tall + .28 + rise * .72;
   }
-  metal.push(at(new THREE.CylinderGeometry(.08, .12, 4.2, 8), x, height + 2.1, z));
-  for (let r = 0; r < 7; r++) metal.push(at(new THREE.TorusGeometry(.3 - r * .02, .05, 6, 14).rotateX(Math.PI / 2), x, height + .7 + r * .38, z));
-  merged(scene, walls, new THREE.MeshStandardMaterial({ color: '#8c3a28', roughness: .8 }));
-  const roof = merged(scene, roofs, new THREE.MeshStandardMaterial({ color: '#34302e', roughness: .7 }));
-  merged(scene, metal, new THREE.MeshStandardMaterial({ color: '#b08b4a', metalness: .7, roughness: .4 }), false);
-  for (const mesh of [roof]) mesh.material.userData.haze = 1.1;
+  // Sorin: the bronze finial with its nine rings.
+  k.add('tile', slab(1.2, .5, 1.2), 0, y + .25, 0);
+  k.add('bronze', turned([[.42, .4], [.44, .55], [.3, .8], [.12, .92], [.07, 1.0], [.055, 4.6], [.12, 4.7], [.16, 4.85], [.1, 5.0], [.04, 5.1], [.1, 5.2], [.08, 5.36], [0, 5.55]], 14), 0, y, 0);
+  for (let r = 0; r < 9; r++) k.add('bronze', turned([[.05, 0], [.36 - r * .02, .0], [.38 - r * .02, .03], [.36 - r * .02, .06], [.05, .06]], 16), 0, y + 1.2 + r * .34, 0);
+  const root = new THREE.Group(); root.name = 'pagoda'; root.position.set(x, ground(x, z), z); k.build(root, { ...buildingMaterials(), paper }); scene.add(root);
+  return paper;
 }
 
 export function makeJapan(scene) {
   const strings = makeLanternStrings(scene);
   makeTorii(scene);
-  makePagoda(scene);
-  return { update(day, time) { strings.update(THREE.MathUtils.smoothstep(day, .5, .88), time); } };
+  const windows = makePagoda(scene);
+  return { update(day, time) { const dusk = THREE.MathUtils.smoothstep(day, .5, .88); strings.update(dusk, time); windows.emissiveIntensity = dusk * .8; } };
 }

@@ -3,6 +3,8 @@ import { ground } from './landscape.js';
 import { bridge, bridgeHeight } from './navigation.js';
 import { assetGeometry } from './materials.js';
 import { hutPlaces } from './places.js';
+import { turned, buildingMaterials, between } from './joinery.js';
+import { farmhouse } from './farmhouse.js';
 
 export function makeScenery(scene, secondBench) {
   const lanterns=[];
@@ -30,40 +32,32 @@ export function makeScenery(scene, secondBench) {
   for(const side of [-1,1])for(const t of [-.8,0,.8]){const x=bridge.x+t*bridge.halfLength;lantern(scene,x,bridgeHeight(x),bridge.z+side*(bridge.halfWidth+.12));}
   lantern(secondBench,1.9,0,-.65);
   // Path lamps share geometry; only four extra light sources keep lighting affordable.
-  const pathStone=new THREE.MeshStandardMaterial({color:'#b4a78c',roughness:1});
-  const pathGeometry=new THREE.CylinderGeometry(.58,.66,.10,7);
+  const stones=[];
   for(const side of [-1,1])for(let i=0;i<7;i++){
     const z=12-i*9,x=side<0?-26+Math.sin((20-z)/1.8*.22)*3:22+Math.sin(z*.05)*3;
     lantern(scene,x+side*1.5,ground(x+side*1.5,z),z,i===1||i===4);
-    if(side>0)for(let j=0;j<5;j++){const pz=z-j*1.8,px=22+Math.sin(pz*.05)*3;
-      const step=new THREE.Mesh(pathGeometry,pathStone);step.position.set(px,ground(px,pz)+.03,pz);step.receiveShadow=true;scene.add(step);}
+    if(side>0)for(let j=0;j<10;j++){const pz=z-j*.9;stones.push([22+Math.sin(pz*.05)*3+between(-.16,.16),pz]);}
   }
-  const plaster=new THREE.MeshStandardMaterial({color:'#cebfa1',roughness:1});
-  const timber=new THREE.MeshStandardMaterial({color:'#65513e',roughness:.9});
-  const roofMat=new THREE.MeshStandardMaterial({color:'#635a45',roughness:1});
-  const windowMat=new THREE.MeshStandardMaterial({color:'#bdc6bd',emissive:'#ffbc64',emissiveIntensity:0,roughness:.3});
-  const cube=new THREE.BoxGeometry(1,1,1),roofGeo=new THREE.ConeGeometry(4.5,2.1,4);
-  function block(parent,mat,x,y,z,sx,sy,sz){const m=new THREE.Mesh(cube,mat);m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=m.receiveShadow=true;parent.add(m);}
-  for(const place of hutPlaces){
-    const hut=new THREE.Group();hut.position.set(place.x,ground(place.x,place.z)-.15,place.z);hut.rotation.y=place.angle;scene.add(hut);
-    block(hut,pathStone,0,.3,0,5.7,.6,5.7);block(hut,plaster,0,1.8,0,5.2,3,5.2);
-    const roof=new THREE.Mesh(roofGeo,roofMat);roof.position.y=4.25;roof.rotation.y=Math.PI/4;roof.castShadow=true;hut.add(roof);
-    for(const x of [-2.65,2.65])for(const z of [-2.65,2.65])block(hut,timber,x,1.9,z,.18,3.3,.18);
-    block(hut,timber,0,1.3,2.63,1.05,2,.12);
-    for(const x of [-1.7,1.7]){block(hut,timber,x,2,2.65,1.15,1.25,.12);block(hut,windowMat,x,2,2.73,.9,1,.04);block(hut,timber,x,2,2.77,.07,1,.04);}
-    block(hut,timber,1.6,4.3,-1.2,.55,2,.55);
-    for(let j=1;j<=4;j++){const step=new THREE.Mesh(pathGeometry,pathStone);const local=new THREE.Vector3(0,0,2.8+j*.85).applyAxisAngle(new THREE.Vector3(0,1,0),place.angle);const x=place.x+local.x,z=place.z+local.z;step.position.set(x,ground(x,z)+.04,z);scene.add(step);}
+  for(let i=0;i<70;i++)stones.push([-26+Math.sin(i*.11)*3+between(-.16,.16),20-i*.9]);
+  const shelf=buildingMaterials(),paper=shelf.paper.clone();paper.emissive.set('#ffab55');
+  const home=farmhouse(),pieces=home.merge(),place3=new THREE.Object3D();
+  for(const [name,geometry] of Object.entries(pieces)){
+    const mesh=new THREE.InstancedMesh(geometry,name==='paper'?paper:shelf[name],hutPlaces.length);
+    hutPlaces.forEach((place,i)=>{place3.position.set(place.x,ground(place.x,place.z)-.15,place.z);place3.rotation.set(0,place.angle,0);place3.scale.set(1,1,1);place3.updateMatrix();mesh.setMatrixAt(i,place3.matrix);});
+    mesh.castShadow=mesh.receiveShadow=true;mesh.name=`farmhouse ${name}`;mesh.computeBoundingSphere();scene.add(mesh);
   }
-  // Low stone path through the left meadow. (Hills, volcano and woods live in land.js.)
-  const stone=new THREE.MeshStandardMaterial({color:'#929181',roughness:1});
-  const stones=new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1),stone,35),d=new THREE.Object3D();
-  for(let i=0;i<35;i++){const x=-26+Math.sin(i*.22)*3,z=20-i*1.8;d.position.set(x,ground(x,z),z);d.scale.set(.65,.12,.8);d.rotation.y=i;d.updateMatrix();stones.setMatrixAt(i,d.matrix);}
-  stones.receiveShadow=true;scene.add(stones);
+  for(const place of hutPlaces)for(let j=1;j<=5;j++){const r=2.7+j*.72;stones.push([place.x+Math.sin(place.angle)*r+between(-.1,.1),place.z+Math.cos(place.angle)*r+between(-.1,.1)]);}
+  // Stepping stones: one worn, uneven slab turned and stretched a different way each time.
+  const worn=turned([[0,.07],[.52,.062],[.86,.045],[.98,.0],[1.0,-.22]],13,1),wp=worn.attributes.position;
+  for(let i=0;i<wp.count;i++){const a=Math.atan2(wp.getZ(i),wp.getX(i)),q=1+.10*Math.sin(a*2+1)+.07*Math.sin(a*3+2.2)+.03*Math.sin(a*7);wp.setXYZ(i,wp.getX(i)*q,wp.getY(i)*(1+.25*Math.sin(a*2.0+wp.getX(i)*3)),wp.getZ(i)*q);worn.attributes.uv.setXY(i,wp.getX(i)*.5,wp.getZ(i)*.5+wp.getY(i)*.6);}worn.computeVertexNormals();
+  const slabs=new THREE.InstancedMesh(worn,shelf.stone,stones.length),tint=new THREE.Color();
+  stones.forEach(([x,z],i)=>{const s=between(.34,.48);place3.position.set(x,ground(x,z)+.045,z);place3.rotation.set(Math.atan((ground(x,z+.3)-ground(x,z-.3))/.6),0,-Math.atan((ground(x+.3,z)-ground(x-.3,z))/.6));place3.rotateY(between(0,6.28));place3.scale.set(s*between(1,1.25),between(.75,1),s*between(.85,1.05));place3.updateMatrix();slabs.setMatrixAt(i,place3.matrix);const v=between(.78,1.2);slabs.setColorAt(i,tint.setRGB(v*1.02,v,v*.96));});
+  slabs.castShadow=slabs.receiveShadow=true;slabs.name='stepping stones';slabs.computeBoundingSphere();scene.add(slabs);
   return {update(day,time){
     const dusk=THREE.MathUtils.smoothstep(day,.56,.9);
     warm.emissiveIntensity=.12+dusk*5;
     haloMaterial.opacity=dusk*.65;
-    windowMat.emissiveIntensity=dusk*2.2;
+    paper.emissiveIntensity=dusk*.72;
     for(let i=0;i<lanterns.length;i++){
       const {root,light}=lanterns[i];
       root.rotation.z=Math.sin(time*.8+i)*.004;
