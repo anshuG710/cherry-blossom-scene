@@ -26,8 +26,8 @@ export function makePost(renderer, scene, camera) {
     void main(){vec3 p=viewAt(vUv);float z=-p.z;if(z>95.){gl_FragColor=vec4(1.);return;}
      vec3 n=normalize(cross(dFdx(p),dFdy(p)));float spin=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
      float R=.55+z*.022,scale=R*reach/z,sum=0.;
-     for(int i=0;i<12;i++){float a=(float(i)+.5)/12.,t=a*17.3+spin;vec2 o=vec2(cos(t),sin(t)*lens.x/lens.y)*scale*a;vec3 v=viewAt(vUv+o)-p;float vv=dot(v,v),vn=dot(v,n)-.012*z*.12;sum+=max(0.,vn)/(vv+.03)*max(0.,1.-vv/(R*R));}
-     float ao=clamp(1.-sum*R*.42,0.,1.);gl_FragColor=vec4(mix(ao,1.,smoothstep(34.,92.,z)),0.,0.,1.);}`, { depth, lens, range2, reach: { value: 1 } });
+     for(int i=0;i<12;i++){float a=(float(i)+.5)/12.,t=a*17.3+spin;vec2 o=vec2(cos(t),sin(t)*lens.x/lens.y)*scale*a;vec3 v=viewAt(vUv+o)-p;float vv=dot(v,v),vn=dot(v,n)-.005-.0016*z-.085*sqrt(vv);sum+=max(0.,vn)/(vv+.03)*max(0.,1.-vv/(R*R));}
+     float ao=clamp(1.-sum*R*.50,0.,1.);gl_FragColor=vec4(mix(ao,1.,smoothstep(34.,92.,z)),0.,0.,1.);}`, { depth, lens, range2, reach: { value: 1 } });
   const down = pass(`varying vec2 vUv;uniform sampler2D map;uniform vec2 texel;uniform float first;
     vec3 tap(vec2 o){vec3 c=min(texture2D(map,vUv+o*texel).rgb,vec3(40.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(.75,2.4,l)/(1.+l*.12);}return c;}
     void main(){vec3 c=tap(vec2(0.))*.125;c+=(tap(vec2(-1.,-1.))+tap(vec2(1.,-1.))+tap(vec2(-1.,1.))+tap(vec2(1.,1.)))*.125;
@@ -77,6 +77,11 @@ export function makePost(renderer, scene, camera) {
   { map: { value: main.texture }, ao: { value: shade.texture }, glow: { value: mips[0].texture }, shafts: { value: rays.texture }, depth, lens, range2, texel: { value: new THREE.Vector2() }, bloom: { value: .1 }, exposure: { value: 1 }, saturation: { value: 1 }, vignette: { value: .3 }, warmth: { value: 0 }, night: { value: 0 }, time: { value: 0 }, aoAmount: { value: 1 }, shaftAmount: { value: 0 }, grain: { value: 1 }, toneMappingExposure: { value: 1 } });
   finish.defines = { SHARPEN: 1 };
 
+  // One pixel that answers "how far away is what I am pointing at?" for tap-to-focus.
+  const probe = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), gauge = pass(`varying vec2 vUv;uniform vec2 spot;${depthGLSL}
+    void main(){float z=log2(1.+viewZ(texture2D(depth,spot).r))/12.;float hi=floor(z*255.)/255.;gl_FragColor=vec4(hi,fract(z*255.),0.,1.);}`, { depth, lens, range2, spot: { value: new THREE.Vector2() } }), answer = new Uint8Array(4);
+  function distanceAt(u, v) { gauge.uniforms.spot.value.set(u, v); draw(gauge, probe); renderer.readRenderTargetPixels(probe, 0, 0, 1, 1, answer); renderer.setRenderTarget(null); return Math.max(.3, 2 ** ((answer[0] + answer[1] / 255) / 255 * 12) - 1); }
+
   let width = 1, height = 1;
   function setSize(w, h, ratio) {
     width = Math.max(2, Math.floor(w * ratio)); height = Math.max(2, Math.floor(h * ratio));
@@ -103,5 +108,5 @@ export function makePost(renderer, scene, camera) {
     draw(finish, null); renderer.shadowMap.autoUpdate = shadows;
   }
   const spare = []; function scratch(i) { const m = mips[i]; spare[i] ||= half(); if (spare[i].width !== m.width || spare[i].height !== m.height) spare[i].setSize(m.width, m.height); return spare[i]; }
-  return { render, setSize, settings, main, depthAt: null };
+  return { render, setSize, settings, main, distanceAt };
 }

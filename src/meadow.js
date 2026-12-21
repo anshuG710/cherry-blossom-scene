@@ -49,8 +49,8 @@ function bladeField({ count, tile, segments, width, height, blades = 1, fade }) 
         bend*=1.+uWet*.55;float droop=dot(bend,bend);
         vec3 stem=vec3(bend.x*t*t,t*(1.-.24*droop*t),bend.y*t*t)*tall;
         vec3 slope=normalize(vec3(2.*bend.x*t,1.-.48*droop*t,2.*bend.y*t));
-        float w=blade.x*(.7+.6*r.y)*(1.+reed*.5)*(1.-pow(t,2.2))*(1.+away*.026)*step(.001,tall);
-        vec2 scatter=(r-.5)*b*.16;vec3 rootPoint=vec3(root.x+scatter.x,groundAt(root+scatter)-.03,root.y+scatter.y);
+        float w=blade.x*(.7+.6*r.y)*(1.+reed*.5)*(1.-pow(t,2.2))*mix(.5,1.,smoothstep(1.2,9.,away))*mix(.55,1.,smoothstep(0.,.35,t))*(1.+away*.026)*step(.001,tall);
+        vec2 scatter=(r-.5)*b*.16;vec3 rootPoint=vec3(root.x+scatter.x,groundAt(root+scatter)-.05,root.y+scatter.y);
         vec3 bladePoint=rootPoint+stem+across*position.x*w;
         vec3 bladeN=normalize(cross(across,slope));if(dot(bladeN,cameraPosition-bladePoint)<0.)bladeN=-bladeN;
         bladeN=normalize(bladeN+across*position.x*.55);
@@ -60,13 +60,13 @@ function bladeField({ count, tile, segments, width, height, blades = 1, fade }) 
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;varying vec4 vLeaf;varying vec3 vGround;uniform float uWet;')
       .replace('#include <map_fragment>', `
         float dry=smoothstep(.3,.75,vLeaf.y);
-        vec3 deep=mix(vec3(.034,.066,.012),vec3(.055,.078,.016),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
+        vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
         fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7);fresh*=.78+.5*vLeaf.w;
         fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
         diffuseColor.rgb=mix(deep,fresh,pow(clamp(vUp,0.,1.),1.05));diffuseColor.rgb*=1.-.25*uWet;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.52,.28,uWet);')
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
-      .replace('#include <aomap_fragment>', 'float rootAO=mix(.28,1.,smoothstep(0.,.75,vUp));reflectedLight.indirectDiffuse*=rootAO;reflectedLight.directDiffuse*=mix(.5,1.,rootAO);reflectedLight.indirectSpecular*=rootAO*.5;reflectedLight.directSpecular*=rootAO*.6;');
+      .replace('#include <aomap_fragment>', 'float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));reflectedLight.indirectDiffuse*=rootAO;reflectedLight.directDiffuse*=mix(.5,1.,rootAO);reflectedLight.indirectSpecular*=rootAO*.5;reflectedLight.directSpecular*=rootAO*.6;');
   });
   translucent(material, 1.5, '#d8f07a');
   const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(2);
@@ -104,7 +104,9 @@ export function rockMaterial(assets) {
 export function makeMeadow(scene, assets, tier, land) {
   const near = bladeField({ count: [20000, 56000, 104000][tier], tile: 34, segments: tier ? 4 : 3, width: .0115, height: .44, fade: [12, 19] });
   const far = bladeField({ count: [13000, 36000, 74000][tier], tile: 128, segments: 2, width: .026, height: .50, blades: 3, fade: [46, 66, 13] });
-  near.name = 'near grass'; far.name = 'far grass'; scene.add(near, far);
+  // Fine turf underfoot, only ever drawn within a few steps of the eye.
+  const turf = bladeField({ count: [0, 14000, 30000][tier], tile: 13, segments: 2, width: .0072, height: .23, fade: [4.2, 6.2] });
+  near.name = 'near grass'; far.name = 'far grass'; turf.name = 'turf'; scene.add(near, far, turf);
 
   // ── Wildflowers: nanohana (rapeseed), daisies, lilac orychophragmus and pink clover, in drifts ──
   const color = new THREE.Color(), dummy = new THREE.Object3D();
@@ -164,11 +166,12 @@ export function makeMeadow(scene, assets, tier, land) {
 
   const forward = new THREE.Vector3();
   return { near, far, flowers, rocks: rockMeshes, stones, rockMaterial: rocks, shapes,
-    setDensity(value) { near.geometry.instanceCount = Math.floor(near.userData.full * value); far.geometry.instanceCount = Math.floor(far.userData.full * value); for (const f of flowers) f.count = Math.floor(f.userData.full * value); },
+    setDensity(value) { turf.geometry.instanceCount = Math.floor(turf.userData.full * value); near.geometry.instanceCount = Math.floor(near.userData.full * value); far.geometry.instanceCount = Math.floor(far.userData.full * value); for (const f of flowers) f.count = Math.floor(f.userData.full * value); },
     update(camera) {
       // Spend the blades in front of the eye rather than behind it.
       camera.getWorldDirection(forward); forward.y = 0; if (forward.lengthSq() > 1e-4) forward.normalize();
       near.userData.focus.set(camera.position.x + forward.x * 9, camera.position.z + forward.z * 9); far.userData.focus.set(camera.position.x + forward.x * 44, camera.position.z + forward.z * 44);
-      near.visible = camera.position.y < 24;
+      turf.userData.focus.set(camera.position.x + forward.x * 4, camera.position.z + forward.z * 4);
+      near.visible = camera.position.y < 24; turf.visible = camera.position.y < 8;
     } };
 }

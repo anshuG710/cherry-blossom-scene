@@ -15,6 +15,7 @@ import { makeRiver } from './river.js';
 import { makePetals, makeWeatherAir } from './petals.js';
 import { makeEcosystem } from './ecosystem.js';
 import { makeBench } from './bench.js';
+import { useCreatures } from './creatures.js';
 import { makeListener } from './listener.js';
 import { ground } from './landscape.js';
 import { sampleWind } from './weather.js';
@@ -45,7 +46,7 @@ renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;rendere
 
 async function grow(){
 const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)));
-useScans(assets);
+useScans(assets);useCreatures(assets.data.creatures);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?60:48,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
 const start=new THREE.Vector3(mobile?-10:-8,mobile?13:10.8,mobile?52:35),target=new THREE.Vector3(-4,6.5,-20);camera.position.copy(start);
@@ -122,9 +123,15 @@ let shadowsDue=true;
 const lampTime=()=>Math.max(settings.day,.56+.14*weather.rain+.05*weather.mist);
 const labels={wind:v=>v<.1?'Still':v<.8?'Gentle':v<1.4?'Breezy':'Blustery',petals:v=>`${Math.round(v*100)}%`,river:v=>`${v.toFixed(1)}×`,day:v=>v<.33?'Golden hour':v<.57?'Midday':v<.77?'Sunset':v<.9?'Blue hour':'Night',fog:v=>`${Math.round(v*100)}%`,bloom:v=>`${Math.round(v*100)}%`};
 for(const name of Object.keys(labels)){const input=$(name);const change=()=>{settings[name]=+input.value;$(name+'-value').value=labels[name](settings[name]);input.style.setProperty('--value',`${100*(+input.value- +input.min)/(+input.max- +input.min)}%`);light();};input.addEventListener('input',change);change();}
-const ambience=makeAmbience();
+const ambience=makeAmbience();listener.onStep=()=>ambience.footstep(weather.wet);
 const panel=makeControls({settings,weather,camera,controls,renderer,canvas,post,ambience,mobile,walking,
- snapshot(){draw();return new Promise(done=>canvas.toBlob(done,'image/png'));},full:()=>qualityIndex===2});
+ // A photo is one frame drawn larger than the screen, then the canvas goes back to its usual size.
+ snapshot(){
+  const usual=renderer.getPixelRatio(),fine=Math.max(usual,Math.min(3,(mobile?2200:3200)/Math.max(innerWidth,innerHeight)));
+  const size=ratio=>{renderer.setPixelRatio(ratio);post.setSize(innerWidth,innerHeight,ratio);};
+  if(fine>usual)size(fine);draw();
+  return new Promise(done=>canvas.toBlob(blob=>{if(fine>usual){size(usual);draw();}adaptive.reset();done(blob);},'image/png'));
+ },full:()=>qualityLevels[qualityIndex].effects});
 const gusts=()=>settings.wind+weather.storm*Math.max(0,1.45-settings.wind)+weather.rain*.15;
 function cinematic(on){settings.cinematic=on;$('cinematic').setAttribute('aria-checked',String(on));controls.autoRotate=on;controls.autoRotateSpeed=.22;}
 $('cinematic').addEventListener('click',()=>cinematic(!settings.cinematic));controls.addEventListener('start',()=>{cinematic(false);document.body.classList.add('exploring');});
@@ -159,7 +166,7 @@ function sit(index=0,offset=0){
  fishing.cancel();walking.set(false);resetting=false;cinematic(false);controls.enabled=false;controls.enableDamping=false;controls.minDistance=2;seatIndex=index;seatOffset=offset;
  listenerActive=true;listenerSeconds=0;listener.root.visible=true;
  benches[index].add(listener.root);listener.root.position.set(offset,0,0);listener.root.rotation.set(0,0,0);
- scene.updateMatrixWorld(true);shotPosition.set(mobile?-4.2:-3.8,mobile?3.3:2.8,mobile?9:6.2);benches[index].localToWorld(shotPosition);shotTarget.set(0,1.15,0);benches[index].localToWorld(shotTarget);
+ scene.updateMatrixWorld(true);shotPosition.set(mobile?-4.2:-3.8,mobile?3.3:2.8,mobile?9:6.2);benches[index].localToWorld(shotPosition);shotTarget.set(0,.95,0);benches[index].localToWorld(shotTarget);
  listenShot={position:camera.position.clone(),target:controls.target.clone()};
  document.body.classList.add('exploring','listening');
  $('walk-toggle').textContent='Walk around';
@@ -241,7 +248,7 @@ function frame(){requestAnimationFrame(frame);const rawDt=clock.getDelta();if(do
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={THREE,scene,camera,controls,renderer,settings,weather,sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,sky,post,cherries,meadow,river,land,petals,walking,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},

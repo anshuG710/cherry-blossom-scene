@@ -1,1 +1,175 @@
-export function makeAmbience() { return { update() {} }; }
+import { riverX, riverWidth } from './landscape.js';
+
+// Everything you hear outdoors is computed here: no recordings, no downloads, no services.
+// Water is thousands of ringing bubbles, rain is thousands of drops, birds are whistled note by note.
+const TAU = Math.PI * 2, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), step = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+function dice(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+function blank(ctx, seconds) { const n = Math.floor(ctx.sampleRate * seconds), buffer = ctx.createBuffer(2, n, ctx.sampleRate); return { buffer, n, L: buffer.getChannelData(0), R: buffer.getChannelData(1), rate: ctx.sampleRate }; }
+function level(out, target) { let sum = 0; for (let i = 0; i < out.n; i++) sum += out.L[i] ** 2 + out.R[i] ** 2; const k = target / Math.sqrt(sum / out.n / 2 + 1e-12); for (let i = 0; i < out.n; i++) { out.L[i] *= k; out.R[i] *= k; } return out.buffer; }
+
+/** Pink or brown noise whose end folds into its beginning. */
+function* noise(ctx, seconds, brown, seed) {
+  const out = blank(ctx, seconds), fold = Math.floor(out.rate * .7), rand = dice(seed);
+  for (const data of [out.L, out.R]) {
+    let a = 0, b = 0, c = 0, last = 0; const long = new Float32Array(out.n + fold);
+    for (let i = 0; i < long.length; i++) { const w = rand() * 2 - 1; if (brown) { last = last * .997 + w * .06; long[i] = last; } else { a = .99765 * a + w * .0990460; b = .963 * b + w * .2965164; c = .57 * c + w * 1.0526913; long[i] = (a + b + c + w * .1848) * .2; } }
+    yield; for (let i = 0; i < out.n; i++) data[i] = i < fold ? long[i] * Math.sqrt(i / fold) + long[out.n + i] * Math.sqrt(1 - i / fold) : long[i];
+  }
+  return level(out, .16);
+}
+/** A brook: each bubble rings at a pitch set by its size, rises slightly, and dies away. */
+function* brook(ctx, seconds, seed) {
+  const out = blank(ctx, seconds), rand = dice(seed), total = Math.floor(seconds * 330); let surge = 0;
+  for (let k = 0; k < total; k++) {
+    if (k % 40 === 0) yield; if (rand() < .02) surge = rand();
+    const at = Math.floor((k + rand() * 40) / total * out.n), r = (.95 + 5.6 * rand() ** 2.6) * .001, f = 3 / r, damp = .13 / r + .0072 * r ** -1.5, rise = rand() < .35 ? rand() * .09 : .004;
+    const pan = rand(), gl = Math.cos(pan * Math.PI / 2), gr = Math.sin(pan * Math.PI / 2), amp = (r * 1000) ** .9 * rand() ** 2.4 * (.35 + surge), length = Math.min(out.n - 1, Math.floor(6 / damp * out.rate)); let phase = 0;
+    for (let i = 0; i < length; i++) { const t = i / out.rate, s = Math.sin(phase) * Math.exp(-damp * t) * amp * Math.min(1, i / 14); phase += TAU * f * (1 + rise * damp * t) / out.rate; const j = (at + i) % out.n; out.L[j] += s * gl; out.R[j] += s * gr; }
+  }
+  return level(out, .13);
+}
+/** Many tiny impacts: rain on leaves and ground when hard, foliage brushing against itself when soft. */
+function* patter(ctx, seconds, seed, { rate, low, high, ring, soft, breath }) {
+  const out = blank(ctx, seconds), rand = dice(seed), total = Math.floor(seconds * rate);
+  for (let k = 0; k < total; k++) {
+    if (k % 150 === 0) yield; const u = rand(), swell = breath ? .35 + .65 * (.5 + .5 * Math.sin(u * TAU * 3 + 1)) * (.5 + .5 * Math.sin(u * TAU * 7 + 4)) + .1 : 1, at = Math.floor(u * out.n), f = low * (high / low) ** rand(), amp = rand() ** (soft ? 2 : 6) * swell, damp = ring * (.6 + rand()), pan = rand(), gl = Math.cos(pan * Math.PI / 2) * amp, gr = Math.sin(pan * Math.PI / 2) * amp, length = Math.floor(5 / damp * out.rate), attack = soft ? length * .3 : 4, turn = TAU * f / out.rate, start = rand() * TAU; let grit = 0;
+    for (let i = 0; i < length; i++) { if (soft) grit = grit * .3 + (rand() * 2 - 1); const s = (soft ? grit * Math.sin(start + turn * i) : Math.sin(start + turn * i)) * Math.exp(-damp * i / out.rate) * Math.min(1, i / attack), j = (at + i) % out.n; out.L[j] += s * gl; out.R[j] += s * gr; }
+  }
+  return level(out, .13);
+}
+/** Night insects, each a train of short pulses at its own pitch: field crickets, bell crickets, a tree cricket's tick. */
+function* insects(ctx, seconds, seed) {
+  const out = blank(ctx, seconds), rand = dice(seed);
+  const pulse = (at, length, f, amp, pan, flutter = 0) => { const n = Math.floor(length * out.rate), from = Math.floor(at * out.rate), gl = Math.cos(pan * Math.PI / 2) * amp, gr = Math.sin(pan * Math.PI / 2) * amp; for (let i = 0; i < n; i++) { const u = i / n, t = i / out.rate, s = Math.sin(TAU * f * (t - .0009 * t / length)) * Math.sin(Math.PI * u) ** 1.4 * (flutter ? .55 + .45 * Math.sin(TAU * flutter * t) : 1), j = (from + i + out.n) % out.n; out.L[j] += s * gl; out.R[j] += s * gr; } };
+  for (let c = 0; c < 7; c++) { const every = seconds / Math.round(seconds / (.40 + rand() * .22)), f = 3900 + rand() * 900, amp = .16 + .5 * rand() ** 3, pan = rand(), start = rand(), rest = rand() * seconds; for (let t = 0; t < seconds - .01; t += every) { if (Math.abs(t - rest) < 1.1 + c * .2) continue; yield; const at = start + t + (rand() - .5) * .02; for (let k = 0; k < 4; k++) pulse(at + k * .034, .021, f * (1 + k * .004), amp * (.7 + k * .1), pan); } }
+  for (let c = 0; c < 3; c++) { const every = seconds / Math.round(seconds / (1.9 + rand() * .8)), f = 3350 + c * 310 + rand() * 90, amp = .13 + .12 * rand(), pan = .15 + .7 * rand(), start = rand() * 2; for (let t = 0; t < seconds - .01; t += every) for (let k = 0; k < 3; k++, yield) pulse(start + t + k * .40, .46, f, amp * [.6, 1, .8][k], pan, 26); }
+  { const every = seconds / Math.round(seconds / .68); for (let t = 0; t < seconds - .01; t += every) pulse(t, .07, 5250, .10, .8); }
+  return level(out, .07);
+}
+/** The valley's own echo: a soft, darkening tail off the woods and hillsides. */
+function echo(ctx) {
+  const out = blank(ctx, 2.8), rand = dice(77);
+  for (const data of [out.L, out.R]) { let low = 0; for (let i = 0; i < out.n; i++) { const t = i / out.rate, dark = .55 * Math.exp(-t * 2.1) + .05; low += (rand() * 2 - 1 - low) * dark; data[i] = low * Math.exp(-t * 2.5) * step(.006, .05, t) * (rand() < .35 + t ? 1 : .2); } }
+  return level(out, .02);
+}
+
+/** Builds the whole soundscape on any audio context, live or offline. */
+export function natureSounds(ctx, destination, { later = work => { while (!work.next().done); } } = {}) {
+  const rand = dice(20260403), gain = (value, to) => { const g = ctx.createGain(); g.gain.value = value; g.connect(to); return g; };
+  const filter = (type, frequency, q, to) => { const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = frequency; f.Q.value = q; f.connect(to); return f; };
+  const master = gain(1, destination), hall = ctx.createConvolver(), wet = gain(1.0, master); hall.connect(wet); hall.buffer = echo(ctx);
+  const loops = {}, loop = (name, make, to, rate = 1) => later((function* () { const s = ctx.createBufferSource(); s.buffer = yield* make(); s.loop = true; s.playbackRate.value = rate; s.connect(to); s.start(0, rand() * 3); loops[name] = s; })());
+  const spread = to => { const p = ctx.createStereoPanner(); p.connect(to); return p; };
+
+  const riverPan = spread(master), riverGain = gain(0, riverPan), riverTone = filter('lowpass', 6000, .4, riverGain), body = gain(.30, riverTone), hiss = gain(.1, riverTone), bodyTone = filter('lowpass', 420, .5, body), hissTone = filter('bandpass', 2300, .5, hiss);
+  loop('brook', () => brook(ctx, 11, 5), riverTone); loop('deep', () => brook(ctx, 7.3, 31), gain(.75, riverTone), .62);
+  loop('low', () => noise(ctx, 6.1, true, 3), bodyTone); loop('high', () => noise(ctx, 5.3, false, 9), hissTone);
+  const windGain = gain(0, master), windTone = filter('bandpass', 320, .55, windGain), howlGain = gain(0, master), howlTone = filter('bandpass', 620, 5, howlGain), leafGain = gain(0, master), leafTone = filter('highshelf', 5200, .5, leafGain);
+  loop('air', () => noise(ctx, 7.9, false, 21), windTone); loop('howl', () => noise(ctx, 4.7, false, 23), howlTone);
+  loop('leaves', () => patter(ctx, 9, 41, { rate: 900, low: 2100, high: 7600, ring: 70, soft: true, breath: true }), leafTone);
+  const rainGain = gain(0, master), rainBed = filter('bandpass', 1500, .3, gain(.5, rainGain));
+  loop('rain', () => patter(ctx, 8.6, 61, { rate: 2600, low: 1300, high: 9000, ring: 650 }), rainGain); loop('bed', () => noise(ctx, 6.7, false, 63), rainBed);
+  loop('drips', () => brook(ctx, 9.4, 67), gain(.32, rainGain), 1.45);
+  const nightGain = gain(0, master); loop('insects', () => insects(ctx, 13, 83), nightGain);
+  const creatures = gain(1.35, master), sendHall = gain(1.25, hall);
+
+  /** One whistled or cooed phrase: `points` are [seconds, hertz, loudness], glided through in order. */
+  function voice(at, points, { pan = 0, far = .5, loud = .1, type = 'sine', overtone = 0, rough = 0, formant = 0 } = {}) {
+    const end = points[points.length - 1][0] + .05, out = ctx.createGain(), place = ctx.createStereoPanner(), air = ctx.createBiquadFilter();
+    air.type = 'lowpass'; air.frequency.value = 11000 * (1 - far * .72); place.pan.value = clamp(pan, -1, 1); out.connect(air); air.connect(place);
+    const near = gain(loud * (1 - far * .75), creatures), away = gain(loud * (.35 + far * .9), sendHall); place.connect(near); place.connect(away);
+    let target = out; if (formant) { target = ctx.createBiquadFilter(); target.type = 'bandpass'; target.frequency.value = formant; target.Q.value = 1.4; target.connect(out); }
+    if (rough) { const am = ctx.createGain(), lfo = ctx.createOscillator(), depth = ctx.createGain(); am.gain.value = .6; depth.gain.value = .4; lfo.frequency.value = rough; lfo.connect(depth); depth.connect(am.gain); am.connect(target); target = am; lfo.start(at); lfo.stop(at + end); }
+    out.gain.setValueAtTime(0, at); for (const [t, , a] of points) out.gain.linearRampToValueAtTime(a, at + t + .002);
+    for (const [k, amount] of overtone ? [[1, 1], [2, overtone]] : [[1, 1]]) {
+      const osc = ctx.createOscillator(), g = ctx.createGain(); g.gain.value = amount; osc.type = type; osc.connect(g); g.connect(target);
+      osc.frequency.setValueAtTime(points[0][1] * k, at); for (const [t, f] of points.slice(1)) osc.frequency.exponentialRampToValueAtTime(f * k, at + t + .001);
+      osc.start(at); osc.stop(at + end); if (k === 1) osc.onended = () => { for (const node of [out, place, air, near, away]) node.disconnect(); };
+    }
+    return end;
+  }
+  const between = (a, b) => a + (b - a) * rand(), whole = (a, b) => Math.floor(between(a, b + 1));
+  const songs = {
+    // Uguisu, the bush warbler that announces spring: one long swelling whistle, then "ho-ke-kyo".
+    warbler(at, o) { const f = between(1650, 2050), l = between(.85, 1.25); voice(at, [[0, f, 0], [l * .3, f, .12], [l * .8, f * 1.004, .75], [l, f * 1.002, .85], [l + .025, f, 0], [l + .06, f * 1.35, 0], [l + .09, f * 1.42, .8], [l + .15, f * 1.30, .7], [l + .17, f * 1.8, .1], [l + .205, f * 2.25, 1], [l + .265, f * 1.75, .7], [l + .285, f * 1.55, .2], [l + .31, f * 1.95, .95], [l + .39, f * 1.62, .8], [l + .54, f * 1.28, .5], [l + .60, f * 1.22, 0]], { ...o, loud: .10, overtone: .035 }); },
+    // Great tit: a see-saw of two clear notes.
+    tit(at, o) { const f = between(3700, 4300), p = [], n = whole(4, 7); for (let i = 0; i < n; i++) { const t = i * .30; p.push([t, f * 1.5, 0], [t + .02, f * 1.5, .8], [t + .085, f * 1.46, .7], [t + .10, f * 1.2, .05], [t + .115, f, .9], [t + .20, f * .985, .8], [t + .235, f * .98, 0]); } voice(at, p, { ...o, loud: .045 }); },
+    // White-eye: a hurried, tumbling little song.
+    whiteeye(at, o) { const p = []; let t = 0, f = between(3600, 4400); for (let i = whole(12, 22); i > 0; i--) { const l = between(.05, .11), a = between(.4, 1); f = clamp(f * between(.80, 1.26), 2900, 6200); const g = f * between(.78, 1.28); p.push([t, f, 0], [t + .012, f, a], [t + l * .7, g, a * .8], [t + l, g, 0]); t += l + between(.012, .05); } voice(at, p, { ...o, loud: .038 }); },
+    // Tree sparrows under the eaves.
+    sparrow(at, o) { let t = 0; for (let i = whole(1, 5); i > 0; i--) { const f = between(3300, 4300); voice(at + t, [[0, f * 1.3, 0], [.012, f * 1.45, .8], [.045, f * .95, 1], [.075, f * 1.18, .5], [.10, f * 1.05, 0]], { ...o, loud: .038, overtone: .22 }); t += between(.17, .42); } },
+    // Turtle dove, deep in the trees: "de-de pop-po".
+    dove(at, o) { for (let r = 0, n = whole(3, 5); r < n; r++) { const t = at + r * 1.52, f = 455; voice(t, [[0, f, 0], [.06, f * 1.05, .8], [.30, f * 1.02, .75], [.36, f, 0]], { ...o, loud: .085, rough: 27, overtone: .14 }); voice(t + .44, [[0, f * 1.02, 0], [.06, f * 1.1, .9], [.30, f * 1.05, .8], [.36, f, 0]], { ...o, loud: .085, rough: 27, overtone: .14 }); voice(t + .92, [[0, f * .88, 0], [.03, f * .92, 1], [.12, f * .88, .7], [.15, f * .86, 0], [.20, f * .84, 0], [.23, f * .88, .9], [.36, f * .82, .5], [.42, f * .8, 0]], { ...o, loud: .10, overtone: .10 }); } },
+    // Crows going home over the hills at sunset.
+    crow(at, o) { let t = 0; for (let i = whole(2, 3); i > 0; i--) { const f = between(470, 520); voice(at + t, [[0, f * .9, 0], [.04, f * 1.12, .9], [.20, f * 1.06, 1], [.36, f * .92, .6], [.46, f * .84, 0]], { ...o, far: 1, loud: .10, type: 'sawtooth', rough: 64, formant: 1250 }); t += between(.62, .85); } },
+    // Kajika frogs whistling from the river stones after dark.
+    frog(at, o) { const f = between(1750, 2150), p = [], n = whole(9, 16); for (let i = 0; i < n; i++) { const t = i * .074, k = f * (1 + .30 * i / n), a = Math.min(1, .25 + i / n * 1.2) * (i > n - 3 ? .6 : 1); p.push([t, k, 0], [t + .014, k * 1.02, a], [t + .044, k * .97, a * .7], [t + .060, k * .96, 0]); } voice(at, p, { ...o, loud: .035 }); },
+    // A Ural owl far up the valley.
+    owl(at, o) { const f = 365; for (const [t, l, a] of [[0, .42, .8], [.62, .30, .6], [1.02, .20, .7], [1.30, .62, 1]]) voice(at + t, [[0, f * .95, 0], [.06, f, a], [l * .7, f * 1.01, a * .9], [l, f * .93, 0]], { ...o, far: 1, loud: .12, overtone: .06 }); },
+    // A carp turning at the surface.
+    plop(at, o) { const f = between(300, 420); voice(at, [[0, f, 0], [.006, f, 1], [.05, f * 1.7, .5], [.11, f * 2.5, 0]], { ...o, far: .2, loud: .10 }); voice(at + .07, [[0, f * 2.1, 0], [.005, f * 2.1, .6], [.04, f * 3.1, .2], [.06, f * 3.4, 0]], { ...o, far: .2, loud: .06 }); },
+    // The glass wind bell under the eaves.
+    chime(at, o) { const f = between(2350, 2450) * [1, 1.125, 1.26][whole(0, 2)]; for (const [k, a, l] of [[1, 1, 1.7], [2.76, .35, .7], [5.4, .12, .25]]) voice(at, [[0, f * k, 0], [.003, f * k, a], [l * .3, f * k, a * .28], [l, f * k, 0]], { ...o, loud: .030 }); },
+    // The temple's great bell: a low, slowly beating hum that outlasts the strike.
+    bell(at, o) { const f = 117; for (const [k, a, l] of [[1, 1, 11], [1.0072, .7, 11], [2.01, .42, 5.5], [2.57, .30, 3.4], [3.42, .20, 2.2], [4.62, .13, 1.3], [5.95, .08, .8]]) voice(at, [[0, f * k, 0], [.012, f * k, a], [l * .12, f * k, a * .52], [l * .4, f * k, a * .16], [l, f * k, 0]], { ...o, far: .8, loud: .16 }); },
+  };
+  function footstep(at, soaked = 0) {
+    const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(); if (!loops.air) return; s.buffer = loops.air.buffer; f.type = 'bandpass'; f.frequency.value = between(900, 1700) * (1 - soaked * .4); f.Q.value = .5;
+    g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(between(.16, .24), at + .025); g.gain.exponentialRampToValueAtTime(.02, at + .12); g.gain.linearRampToValueAtTime(.07, at + .15); g.gain.exponentialRampToValueAtTime(.0008, at + .30); s.connect(f); f.connect(g); g.connect(creatures); s.start(at, rand() * 5, .32); s.onended = () => g.disconnect();
+    voice(at, [[0, 105, 0], [.012, 98, .8], [.07, 62, 0]], { far: 0, loud: .10 });
+  }
+  // Who sings when, and how long they rest between songs.
+  const due = {}, casts = {
+    warbler: s => [s.light * (1 - s.rain), 11, 26], tit: s => [s.light * (1 - s.rain), 8, 21], whiteeye: s => [s.light * (1 - s.rain) * (1 - s.dusk), 13, 34], sparrow: s => [s.light * (1 - s.rain * .7), 5, 15], dove: s => [s.light * (1 - s.rain), 28, 60],
+    crow: s => [s.dusk * (1 - s.rain), 15, 34], bell: s => [s.dusk, 38, 70], frog: s => [s.night * (1 - s.rain * .5), 7, 19], owl: s => [s.night * (1 - s.rain), 26, 62], plop: s => [s.near * .8, 9, 26], chime: s => [step(.45, 1.5, s.wind) * s.home, 1.1, 5],
+  };
+  const set = (param, value, at, ease = .5) => param.setTargetAtTime(value, at, ease);
+  /** `state` holds day, night, rain, mist, wind, gust, river, distance and bearing to the water, bearing of the view. */
+  function tick(at, state) {
+    const { night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0 } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
+    set(riverGain.gain, (.05 + .60 * close) * (.30 + .55 * Math.min(1.7, river)) * (1 + rain * .2), at); set(riverPan.pan, bearing * .65 * step(1, 7, distance), at, .3); set(riverTone.frequency, 900 + 7500 * close, at); set(hiss.gain, .05 + .16 * river, at); if (loops.brook) set(loops.brook.playbackRate, .88 + .16 * river, at, 1);
+    set(windGain.gain, .06 + .30 * blow ** 1.4 * (1 - mist * .4), at, .7); set(windTone.frequency, 210 + 260 * blow, at, .8); set(howlGain.gain, .10 * step(1.0, 2.3, blow), at, .9); set(howlTone.frequency, 480 + 330 * blow, at, 1.2);
+    set(leafGain.gain, .02 + .30 * step(.15, 1.9, blow), at, .45); set(rainGain.gain, rain * .52, at, .9); set(nightGain.gain, .85 * step(.12, .95, night) * (1 - rain * .75) * (1 - mist * .25), at, 2); set(wet.gain, 1 + mist * .5, at, 2);
+    const s = { light: 1 - step(.2, .65, night), night: step(.45, .95, night), rain, wind: blow, near: close, dusk: step(.60, .68, day) * (1 - step(.86, .93, day)), home };
+    for (const name in casts) {
+      const [chance, least, most] = casts[name](s); if (due[name] === undefined) due[name] = at + between(1.5, least + 5); if (at < due[name]) continue; due[name] = at + between(least, most); if (rand() > chance) continue;
+      const pan = Math.sin(rand() * TAU - yaw) * .85; songs[name](at + .05, { pan: name === 'plop' ? bearing * .7 : pan, far: between(.25, .95) });
+    }
+  }
+  return { tick, songs, footstep, master };
+}
+
+/** The live soundscape: silent until the first touch, quiet under music, asleep in a hidden tab. */
+export function makeAmbience() {
+  let ctx = null, nature = null, output = null, music = false, since = 1, listeners = [];
+  const saved = (() => { try { return JSON.parse(localStorage.getItem('safe-place-nature') || 'null'); } catch { return null; } })(), quiet = new URLSearchParams(location.search).has('capture');
+  let volume = clamp(Number.isFinite(saved?.volume) ? saved.volume : .55), on = saved?.on !== false && !quiet;
+  const loud = () => on ? volume * volume * 1.5 * (music ? .30 : 1) : 0, settle = (ease = .5) => { if (ctx) output.gain.setTargetAtTime(loud(), ctx.currentTime, ease); };
+  const store = () => { try { localStorage.setItem('safe-place-nature', JSON.stringify({ volume, on })); } catch {} for (const f of listeners) f(); };
+  function start() {
+    if (!on || ctx || quiet) { if (on && ctx?.state === 'suspended' && !document.hidden) ctx.resume(); return; }
+    const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return;
+    ctx = new Context({ latencyHint: 'playback' }); const guard = ctx.createDynamicsCompressor(); guard.threshold.value = -14; guard.ratio.value = 5; guard.attack.value = .004; guard.connect(ctx.destination);
+    output = ctx.createGain(); output.gain.value = 0; output.connect(guard);
+    // The loops are computed a few milliseconds at a time, between frames, so nothing stutters.
+    const queue = [], next = () => { const until = performance.now() + 5; while (queue.length && performance.now() < until) if (queue[0].next().done) queue.shift(); if (queue.length) setTimeout(next, 24); };
+    nature = natureSounds(ctx, output, { later: work => queue.push(work) }); setTimeout(next, 60); settle(2.2);
+  }
+  for (const type of ['pointerup', 'touchend', 'keydown', 'click']) window.addEventListener(type, start, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on) ctx.resume(); });
+  window.addEventListener('anshu:music-state', event => { music = !!event.detail.playing; settle(1.2); });
+  return {
+    get volume() { return volume; }, set volume(v) { volume = clamp(v); if (volume > 0) on = true; start(); settle(.08); store(); },
+    get on() { return on; }, set on(v) { on = !!v; if (on && volume < .02) volume = .55; start(); if (ctx && on) ctx.resume(); settle(.25); store(); },
+    get running() { return !!ctx && ctx.state === 'running'; }, onChange(f) { listeners.push(f); f(); },
+    footstep(soaked) { if (nature && on && ctx.state === 'running') nature.footstep(ctx.currentTime + .01, soaked); },
+    update(dt, state) {
+      if (!nature || !on || ctx.state !== 'running' || (since += dt) < .125) return; since = 0;
+      const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
+      for (let k = -4; k <= 4; k++) { const z = clamp(p.z + k * 4, -70, 45), x = riverX(z), w = riverWidth(z), dx = Math.sign(x - p.x) * Math.max(0, Math.abs(x - p.x) - w), d = Math.hypot(dx, z - p.z); if (d < best) { best = d; bx = dx; bz = z - p.z; } }
+      const length = Math.hypot(bx, bz) || 1, home = 1 / (1 + (Math.hypot(p.x + 18, p.z + 17) / 11) ** 2);
+      nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
+    },
+  };
+}

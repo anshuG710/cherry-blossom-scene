@@ -17,6 +17,7 @@ import conifersN from './assets/real/conifers-normal.webp';
 import broadleaf from './assets/real/broadleaf-color.webp';
 import broadleafN from './assets/real/broadleaf-normal.webp';
 import rocksBin from './assets/real/rocks.bin';
+import creaturesBin from './assets/real/creatures.bin';
 import rocks from './assets/real/rocks-color.webp';
 import rocksN from './assets/real/rocks-normal.webp';
 import bark from './assets/real/bark-color.webp';
@@ -76,7 +77,7 @@ export async function loadAssets(skyNames, anisotropy, onProgress) {
   out.loadSky = key => pending[key] ||= texture(skies[key], { mips: false }).then(map => { map.wrapS = THREE.RepeatWrapping; return out.sky[key] = map; });
   for (const key of skyNames) job(out.sky, key, out.loadSky(key));
   job(out.data, 'landNormal', texture(landNormal, { anisotropy })); job(out.data, 'landMask', texture(landMask));
-  job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin));
+  job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin));
   await Promise.all(jobs);
   return out;
 }
