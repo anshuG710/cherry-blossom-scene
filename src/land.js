@@ -223,7 +223,7 @@ export function makeLand(scene, assets, tier) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(index); g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, valley); mesh.receiveShadow = true; mesh.userData.walkSurface = true; mesh.name = 'river bank'; scene.add(mesh); banks.push(mesh);
   }
-  const cells = tier === 2 ? 340 : tier ? 260 : 190, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
+  const cells = tier === 2 ? 290 : tier ? 220 : 160, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
   far.rotateX(-Math.PI / 2);
   for (let i = 0; i < p.count; i++) { const x = CX + warp(p.getX(i) * 2) * SIZE * .4985, z = CZ + warp(p.getZ(i) * 2) * SIZE * .4985; p.setXYZ(i, x, field(x, z), z); }
   far.computeVertexNormals(); far.computeBoundingSphere();

@@ -50,6 +50,8 @@ export function makePost(renderer, scene, camera) {
   const finish = pass(`varying vec2 vUv;uniform sampler2D map;uniform sampler2D ao;uniform sampler2D glow;uniform sampler2D shafts;uniform vec2 texel;uniform float bloom,exposure,saturation,vignette,warmth,night,time,aoAmount,shaftAmount,grain;${depthGLSL}${hashGLSL}
     uniform float toneMappingExposure;
     ${'${TONE}'}
+    // Film grain from an integer hash: float hashes leave faint columns in clear sky.
+    float grains(){uvec3 v=uvec3(uint(gl_FragCoord.x),uint(gl_FragCoord.y),uint(fract(time)*4096.))*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;return (float(v.x>>8u)+float(v.y>>8u))/16777216.-1.;}
     float softAO(){ // depth-aware upsample of the half-resolution occlusion
       float z=viewZ(texture2D(depth,vUv).r),sum=0.,w=0.;for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){vec2 q=vUv+(vec2(float(x),float(y))+.0)*texel*2.;float k=exp(-abs(viewZ(texture2D(depth,q).r)-z)*(6./(1.+z*.12)))+1e-4;sum+=texture2D(ao,q).r*k;w+=k;}return sum/w;}
     void main(){
@@ -70,7 +72,7 @@ export function makePost(renderer, scene, camera) {
       l=dot(c,vec3(.2126,.7152,.0722));float chroma=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));c=max(mix(vec3(l),c,saturation*(1.+(1.-chroma)*.10)),0.);
       vec2 q=(vUv-.5)*vec2(.92,.86);c*=1.-vignette*smoothstep(.12,.62,dot(q,q)*1.9);
       c=pow(c,vec3(1./2.2));
-      c+=(hash21(gl_FragCoord.xy+fract(time)*61.7)+hash21(gl_FragCoord.yx+fract(time)*23.1)-1.)*.011*grain*(1.-.6*l);
+      c+=grains()*.011*grain*(1.-.6*l);
       gl_FragColor=vec4(clamp(c,0.,1.),1.);}`.replace('${TONE}', THREE.ShaderChunk.tonemapping_pars_fragment.replace('uniform float toneMappingExposure;', '').replace(/#ifndef saturate[\s\S]*?#endif/, '#define saturate( a ) clamp( a, 0.0, 1.0 )')),
   { map: { value: main.texture }, ao: { value: shade.texture }, glow: { value: mips[0].texture }, shafts: { value: rays.texture }, depth, lens, range2, texel: { value: new THREE.Vector2() }, bloom: { value: .1 }, exposure: { value: 1 }, saturation: { value: 1 }, vignette: { value: .3 }, warmth: { value: 0 }, night: { value: 0 }, time: { value: 0 }, aoAmount: { value: 1 }, shaftAmount: { value: 0 }, grain: { value: 1 }, toneMappingExposure: { value: 1 } });
   finish.defines = { SHARPEN: 1 };

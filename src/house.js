@@ -87,12 +87,12 @@ export function makeHouse(scene, ground) {
   const chochin = new THREE.Group(), ribs = []; for (let i = 0; i <= 18; i++) { const t = i / 18; ribs.push([.02 + .15 * Math.sin(Math.PI * (.12 + .76 * t)) ** .7 + (i % 2 ? .006 : 0), t * .46]); }
   const lk = kit(); lk.add('lamp', turned(ribs, 18, 1)); lk.add('black', turned([[.09, -.03], [.095, .02], [.06, .025]], 14)); lk.add('black', turned([[.06, .44], [.095, .445], [.09, .49], [0, .5]], 14)); lk.add('wood', timber(.012, .16, .012), 0, .56, 0); lk.build(chochin, materials, { shadow: false });
   chochin.position.set(door + 1.12, 2.02, 3.75); house.add(chochin);
-  const nearDoor = new THREE.PointLight('#ffb870', 0, 11, 1.9); nearDoor.position.set(door + .5, 2.1, 4.5); house.add(nearDoor);
 
   // ── Garden ──
   const gx = hx + Math.sin(.3) * 5.8, gz = hz + Math.cos(.3) * 5.8, garden = kit();
   const toro = stoneLantern(scene, materials, gx + 2.6, ground(gx + 2.6, gz + .5) - .05, gz + .5);
-  const inGarden = new THREE.PointLight('#ffb266', 0, 9, 1.9); inGarden.position.set(0, 1.35, 0); toro.add(inGarden);
+  const lamps = [{ x: toro.position.x, y: toro.position.y + 1.35, z: toro.position.z, power: 1.3, reach: 6, tall: 1.6 }], spill = (lx, ly, lz, power, reach) => { const p = house.localToWorld(new THREE.Vector3(lx, ly, lz)); lamps.push({ x: p.x, y: p.y, z: p.z, power, reach, tall: 1.8, color: [1, .60, .28] }); };
+  for (const x of [-3, -1, 1]) spill(x, 1.6, 3.9, .75, 5.5); spill(door + .8, 2.1, 4.3, 1.4, 6.5); for (const s of [-1, 1]) spill(s * 4.6, 2, 0, .4, 4);
   // Stepping stones wander from the gate gap to the shoe stone.
   const step = i => { const r = between(.26, .36), g = turned([[0, .055], [r * .82, .05], [r, .02], [r * 1.02, -.08]], 11, between(.85, 1.1)), p = g.attributes.position; for (let n = 0; n < p.count; n++) { const a = Math.atan2(p.getZ(n), p.getX(n)), q = 1 + .11 * Math.sin(a * 2 + i) + .07 * Math.sin(a * 3 + i * 2.3); p.setX(n, p.getX(n) * q * 1.15); p.setZ(n, p.getZ(n) * q); } g.computeVertexNormals(); return g; };
   for (let i = 0; i < 9; i++) { const t = i / 8, x = gx - 1.2 - .5 * t + Math.sin(i * 1.9) * .28, z = gz + 2.9 - t * 4.1; garden.add('stone', step(i), x, ground(x, z) + .035, z, i * 1.3); }
@@ -106,11 +106,10 @@ export function makeHouse(scene, ground) {
   const outside = new THREE.Group(); outside.name = 'garden'; scene.add(outside); garden.build(outside, materials);
 
   return {
-    root: house, meshes,
+    root: house, meshes, lamps,
     update(settings, time) {
       const dusk = THREE.MathUtils.smoothstep(settings.day, .56, .86), night = daylight(settings.day).night, flicker = 1 + Math.sin(time * 3.1) * .025 + Math.sin(time * 7.3) * .012;
       paper.emissiveIntensity = dusk * (.55 + .25 * night); lamp.emissiveIntensity = (.05 + dusk * 2.2) * flicker;
-      nearDoor.visible = inGarden.visible = dusk > .01; nearDoor.intensity = dusk * 9 * flicker; inGarden.intensity = dusk * 6 * flicker;
       chochin.rotation.z = Math.sin(time * 1.3) * .03 * (.4 + (settings.wind ?? .5)); chochin.rotation.x = Math.cos(time * 1.07) * .02;
     },
   };

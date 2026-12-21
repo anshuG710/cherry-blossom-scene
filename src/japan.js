@@ -13,7 +13,7 @@ function merged(scene, parts, material, shadow = true) {
 
 // Paper lanterns strung on sagging ropes between posts along both riverbanks; they glow from dusk.
 function makeLanternStrings(scene) {
-  const posts = [], rope = [], red = [], cream = [], caps = [];
+  const posts = [], rope = [], red = [], cream = [], caps = [], lamps = [];
   // Washi over hoops of split bamboo: every rib catches a little light.
   const hoops = 8, profile = [[.07, -.185]];
   for (let i = 0; i <= hoops * 2; i++) { const t = i / (hoops * 2); profile.push([.075 + .085 * Math.sin(Math.PI * (.08 + .84 * t)) ** .75 - (i % 2 ? .006 : 0), -.18 + .36 * t]); }
@@ -38,6 +38,7 @@ function makeLanternStrings(scene) {
           ((k + Math.round(z)) % 2 ? red : cream).push(paper.clone().rotateY(k + z).translate(p.x, p.y, p.z));
           for (const dy of [-.19, .19]) caps.push(band.clone().translate(p.x, p.y + dy, p.z));
           caps.push(tassel.clone().translate(p.x, p.y - .2, p.z));
+          lamps.push({ x: p.x, y: p.y, z: p.z, power: .5, reach: 3.4, tall: 1.1, color: (k + Math.round(z)) % 2 ? [1, .24, .10] : [1, .66, .34] });
         });
       }
       previous = top;
@@ -50,7 +51,7 @@ function makeLanternStrings(scene) {
   const redPaper = new THREE.MeshStandardMaterial({ color: '#b92f22', emissive: '#ff4a22', emissiveIntensity: .1, roughness: .8 });
   const creamPaper = new THREE.MeshStandardMaterial({ color: '#e8dabd', emissive: '#ffbd70', emissiveIntensity: .1, roughness: .8 });
   merged(scene, red, redPaper, false); merged(scene, cream, creamPaper, false);
-  return { update(dusk, time) {
+  return { lamps, update(dusk, time) {
     const flicker = 1 + Math.sin(time * 2.3) * .03;
     redPaper.emissiveIntensity = (.04 + dusk * 1.5) * flicker;
     creamPaper.emissiveIntensity = (.03 + dusk * 1.35) * flicker;
@@ -128,5 +129,5 @@ export function makeJapan(scene) {
   const strings = makeLanternStrings(scene);
   makeTorii(scene);
   const windows = makePagoda(scene);
-  return { update(day, time) { const dusk = THREE.MathUtils.smoothstep(day, .5, .88); strings.update(dusk, time); windows.emissiveIntensity = dusk * .8; } };
+  return { lamps: strings.lamps, update(day, time) { const dusk = THREE.MathUtils.smoothstep(day, .5, .88); strings.update(dusk, time); windows.emissiveIntensity = dusk * .8; } };
 }

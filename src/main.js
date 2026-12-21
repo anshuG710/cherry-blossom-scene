@@ -5,7 +5,7 @@ import './features.js';
 import './chat.js';
 import { loadAssets } from './assets.js';
 import { useScans } from './materials.js';
-import { shared, addAtmosphere } from './shared.js';
+import { shared, addAtmosphere, paintLamps } from './shared.js';
 import { makePost } from './post.js';
 import { makeSky } from './sky.js';
 import { makeLand } from './land.js';
@@ -74,6 +74,9 @@ const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:
 const fishing=makeFishing(scene,listener,ecosystem);
 // Yozakura: after dark a warm lamp at its foot lights the old cherry from below.
 const blossomLight=new THREE.PointLight('#ffc9a0',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);scene.add(blossomLight);
+// One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
+paintLamps([...scenery.lamps,...japan.lamps,...house.lamps]);
+const spareLights=[];scene.traverse(object=>{if(object.isPointLight&&object!==blossomLight&&!object.userData.keep)spareLights.push(object);});for(const light of spareLights)light.removeFromParent();
 const post=makePost(renderer,scene,camera);
 addAtmosphere(scene);
 const adaptive=adaptiveQuality(qualityStart);
@@ -98,7 +101,7 @@ applyQuality(qualityStart);
 // ── Light and weather ──
 const clouded=new THREE.Color();
 function light(){
- const cover=weather.rain>=weather.mist?{name:'rain',amount:weather.rain*.95}:{name:'mist',amount:weather.mist*.9};
+ const cover=weather.rain>=weather.mist?{name:'rain',amount:weather.rain}:{name:'mist',amount:weather.mist};
  const state=sky.set(settings.day,cover.amount>.002?cover:undefined),night=state.night;
  sun.color.copy(state.sunColor);sun.intensity=state.intensity;
  sun.position.copy(state.direction).multiplyScalar(130).add(sun.target.position);
@@ -209,7 +212,7 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4),settings.river);
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
- const lamps=lampTime();house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);japan.update(lamps,elapsed,wind);
+ const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);japan.update(lamps,elapsed,wind);
  if(listenerActive){
   listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
   if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),smooth=t*t*t*(t*(t*6-15)+10);
@@ -243,7 +246,7 @@ if(capture){
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},
   async step(seconds=.4,dt=.05){await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw();},
-  sky(name){return assets.loadSky(name);},info(){draw();return {calls:renderer.info.render.calls,triangles:renderer.info.render.triangles,textures:renderer.info.memory.textures,programs:renderer.info.programs.length};}};
+  sky(name){return assets.loadSky(name);},info(){const i=renderer.info;i.autoReset=false;i.reset();advance(.02);draw();const seen={calls:i.render.calls,triangles:i.render.triangles};i.autoReset=true;return {...seen,textures:i.memory.textures,programs:i.programs.length};}};
 }
 if(!query.has('step'))frame();else{advance(.05);draw();}
 requestAnimationFrame(()=>$('loading').classList.add('done'));

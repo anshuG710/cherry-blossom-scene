@@ -204,7 +204,7 @@ export function makeCherries(scene, assets, places, tier) {
   const trees = places.map((place, k) => {
     const tree = table.trees[k], data = readTree(assets.data.cherry, tree), root = new THREE.Group();
     root.position.set(place.x, place.y, place.z); root.scale.setScalar(place.scale); root.rotation.y = place.turn; scene.add(root);
-    const trunk = new THREE.Mesh(barkGeometry(data, tree, tier ? .0035 : .008), bark.material);
+    const trunk = new THREE.Mesh(barkGeometry(data, tree, [.012, .0065, .0035][tier] * (k ? 2.4 : 1)), bark.material);
     trunk.customDepthMaterial = bark.depth; trunk.castShadow = trunk.receiveShadow = true; trunk.name = 'cherry bark'; root.add(trunk);
     const { material, depth, own } = blossomMaterials(tree, atlas), count = data.cluster.length / 4;
     const shareable = { cluster: new THREE.InstancedBufferAttribute(data.cluster, 4, true), aim: new THREE.InstancedBufferAttribute(data.aim, 4, true), flex: new THREE.InstancedBufferAttribute(data.flex, 2, true) };

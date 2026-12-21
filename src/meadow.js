@@ -81,6 +81,13 @@ function rockGeometry(buffer, r) {
   g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(buffer, r.uv, r.vertices * 2), 2, true));
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, r.index, r.indices), 1)); return g;
 }
+// Pebble-sized stones do not need every facet: weld vertices that share a coarse cell.
+function coarse(g, cells = 5) {
+  const p = g.attributes.position, seen = new Map(), to = [], index = [];
+  for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * cells)).join(); if (!seen.has(key)) seen.set(key, i); to.push(seen.get(key)); }
+  for (let i = 0; i < g.index.count; i += 3) { const [a, b, c] = [0, 1, 2].map(k => to[g.index.getX(i + k)]); if (a !== b && b !== c && a !== c) index.push(a, b, c); }
+  const out = new THREE.BufferGeometry(); for (const name in g.attributes) out.setAttribute(name, g.attributes[name]); out.setIndex(index); return out;
+}
 export function rockMaterial(assets) {
   const material = new THREE.MeshStandardMaterial({ map: assets.color.rocks, normalMap: assets.normal.rocks, roughness: 1 });
   material.normalScale.setScalar(1.2); material.onBeforeCompile = packedNormals; material.userData.shaderKey = 'scan';
@@ -95,18 +102,18 @@ export function rockMaterial(assets) {
 }
 
 export function makeMeadow(scene, assets, tier, land) {
-  const near = bladeField({ count: [26000, 70000, 125000][tier], tile: 34, segments: tier ? 4 : 3, width: .0115, height: .44, fade: [12, 19] });
-  const far = bladeField({ count: [18000, 44000, 88000][tier], tile: 128, segments: 2, width: .026, height: .50, blades: 3, fade: [46, 66, 13] });
+  const near = bladeField({ count: [20000, 56000, 104000][tier], tile: 34, segments: tier ? 4 : 3, width: .0115, height: .44, fade: [12, 19] });
+  const far = bladeField({ count: [13000, 36000, 74000][tier], tile: 128, segments: 2, width: .026, height: .50, blades: 3, fade: [46, 66, 13] });
   near.name = 'near grass'; far.name = 'far grass'; scene.add(near, far);
 
   // ── Wildflowers: nanohana (rapeseed), daisies, lilac orychophragmus and pink clover, in drifts ──
   const color = new THREE.Color(), dummy = new THREE.Object3D();
   const tinted = (g, c, root = c) => { if (g.index) g = g.toNonIndexed(); const p = g.attributes.position, a = new Float32Array(p.count * 3), low = new THREE.Color(root); for (let i = 0; i < p.count; i++) { color.set(c).lerp(low, 1 - Math.min(1, p.getY(i) / .55)); color.toArray(a, i * 3); } g.setAttribute('color', new THREE.Float32BufferAttribute(a, 3)); g.deleteAttribute('uv'); return g; };
   const petal = (length, width, cup, sides) => {
-    const parts = []; for (let k = 0; k < sides; k++) { const g = new THREE.PlaneGeometry(width, length, 1, 2); g.translate(0, length / 2, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / length; p.setX(i, p.getX(i) * (t < .1 ? .3 : t > .9 ? .62 : 1)); p.setZ(i, cup * t * t * length); } g.rotateX(Math.PI / 2 - .25).rotateY(k / sides * Math.PI * 2); parts.push(g); }
+    const parts = []; for (let k = 0; k < sides; k++) { const g = new THREE.PlaneGeometry(width, length, 1, sides > 5 ? 2 : 1); g.translate(0, length / 2, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / length; p.setX(i, p.getX(i) * (t < .1 ? .3 : t > .9 ? .62 : 1)); p.setZ(i, cup * t * t * length); } g.rotateX(Math.PI / 2 - .25).rotateY(k / sides * Math.PI * 2); parts.push(g); }
     return mergeGeometries(parts);
   };
-  const stalk = (h, bend = 0) => { const g = new THREE.CylinderGeometry(.0035, .006, h, 3, 2).translate(0, h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + bend * (p.getY(i) / h) ** 2); return g; };
+  const stalk = (h, bend = 0) => { const g = new THREE.CylinderGeometry(.0035, .006, h, 3, 2, true).translate(0, h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + bend * (p.getY(i) / h) ** 2); return g; };
   const leafAt = (y, a, l) => { const g = new THREE.PlaneGeometry(.022, l, 1, 2).translate(0, l / 2, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / l; p.setX(i, p.getX(i) * (1 - t * .9)); p.setZ(i, t * t * l * .5); } return g.rotateX(.7).rotateY(a).translate(0, y, 0); };
   function plant(kind) {
     const green = '#43602a', dark = '#1f3212', parts = [];
@@ -142,9 +149,9 @@ export function makeMeadow(scene, assets, tier, land) {
   });
 
   // ── Scanned rocks along the banks, in the shallows and scattered through the meadow ──
-  const rocks = rockMaterial(assets), shapes = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), beds = shapes.map(() => []), stones = [];
+  const rocks = rockMaterial(assets), shapes = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), small = shapes.map(g => coarse(g)), beds = [...shapes, ...small].map(() => []), stones = [];
   const place = (x, z, s, sink, y = ground(x, z)) => {
-    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); beds[k].push(dummy.matrix.clone());
+    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone());
   };
   const many = [210, 420, 640][tier];
   for (let i = 0; i < many; i++) {                             // boulders gather in groups at the bends
@@ -153,7 +160,7 @@ export function makeMeadow(scene, assets, tier, land) {
   }
   for (let i = 0; i < 34; i++) { const z = range(-62, 40), side = i % 2 ? 1 : -1, r = range(.24, .62); if (Math.abs(z - 9) < 3) continue; const x = riverX(z) + side * riverWidth(z) * range(.6, .92); place(x, z, r, .30, .12); stones.push({ x, z, r }); }
   for (let i = 0; i < 46; i++) { const x = range(-44, 46), z = range(-60, 40); if (Math.abs(x - riverX(z)) < riverWidth(z) + 3 || land.plan.grass(x, z) < .9) continue; place(x, z, range(.18, .62), .36); }
-  const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = mesh.receiveShadow = true; mesh.name = 'rocks'; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
+  const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
 
   const forward = new THREE.Vector3();
   return { near, far, flowers, rocks: rockMeshes, stones, rockMaterial: rocks, shapes,

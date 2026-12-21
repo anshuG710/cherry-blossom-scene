@@ -7,6 +7,7 @@ export const shared = {
   uSunDir: { value: new THREE.Vector3(-.4, .3, -.8).normalize() }, uSunColor: { value: new THREE.Color(1, 1, 1) },
   uHaze: { value: new THREE.Color('#b9c4d6') }, uGlow: { value: new THREE.Color('#ffd9b0') },
   uAir: { value: new THREE.Vector4(.0016, .0, .16, 1) },      // haze density, mist density, mist falloff, glow amount
+  uLampMap: { value: null }, uLamps: { value: 0 },             // every lantern in the valley, painted into one map
 };
 
 // The same moving wind field as weather.js, for vertex shaders.
@@ -35,6 +36,31 @@ vec3 applyHaze(vec3 c,vec3 toPoint){
  return mix(air,c,clear*exp(-min(mist,12.)));
 }
 `;
+// Lantern light without a light source per lantern: a plan of the valley holds the warmth each one spills around
+// it (colour in rgb, lamp height in a). Its slope tells which way the light comes from.
+const LAMPS = { size: 256, span: 128, x: -64, z: -84 };
+export function paintLamps(lamps) {
+  const { size: S, span, x: x0, z: z0 } = LAMPS, k = S / span, sum = new Float32Array(S * S * 4), out = new Uint16Array(S * S * 4), half = THREE.DataUtils.toHalfFloat;
+  for (const lamp of lamps) {
+    const { x, y, z, power = 1, reach = 7, tall = 2.2, color = [1, .62, .30] } = lamp, X = (x - x0) * k, Z = (z - z0) * k, r = reach * k;
+    for (let j = Math.max(0, Math.floor(Z - r)); j <= Math.min(S - 1, Z + r); j++) for (let i = Math.max(0, Math.floor(X - r)); i <= Math.min(S - 1, X + r); i++) {
+      const d2 = ((i + .5 - X) ** 2 + (j + .5 - Z) ** 2) / (k * k), edge = 1 - d2 / (reach * reach); if (edge <= 0) continue;
+      const e = power * edge * edge / (1 + d2 / (tall * tall)) ** 1.5, n = (j * S + i) * 4; for (let c = 0; c < 3; c++) sum[n + c] += e * color[c]; sum[n + 3] += e; out[n + 3] = 0; heights[n >> 2] = (heights[n >> 2] ?? 0) + e * y;
+    }
+  }
+  for (let n = 0; n < S * S; n++) { for (let c = 0; c < 3; c++) out[n * 4 + c] = half(sum[n * 4 + c]); out[n * 4 + 3] = half(sum[n * 4 + 3] ? heights[n] / sum[n * 4 + 3] : 0); }
+  const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map; heights.length = 0; return map;
+}
+const heights = [];
+const lampGLSL = `
+uniform sampler2D uLampMap;uniform float uLamps;
+vec3 lampLight(vec3 p,vec3 n){
+ vec2 q=(p.xz-vec2(${LAMPS.x.toFixed(1)},${LAMPS.z.toFixed(1)}))/${LAMPS.span.toFixed(1)};if(q.x<.004||q.y<.004||q.x>.996||q.y>.996)return vec3(0.);
+ vec4 c=texture2D(uLampMap,q);if(c.r<.0005)return vec3(0.);
+ float gx=texture2D(uLampMap,q+vec2(.006,0.)).r-texture2D(uLampMap,q-vec2(.006,0.)).r,gz=texture2D(uLampMap,q+vec2(0.,.006)).r-texture2D(uLampMap,q-vec2(0.,.006)).r;
+ float above=c.a-p.y;vec3 way=normalize(vec3(gx,c.r*(.35+.35*clamp(above,-1.,1.)),gz)+1e-5);
+ return c.rgb*(.25+.75*clamp(dot(n,way)*.6+.4,0.,1.))*exp(-pow(max(0.,-above),2.)*.16-pow(max(0.,above-2.6),2.)*.1)*uLamps;}
+`;
 const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir'];
 const patched = new WeakSet();
 
@@ -60,6 +86,11 @@ export function addAtmosphere(root) {
       patched.add(material);
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
+      const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
+      if (lit) extend(material, 'lamps', pick(['uLampMap', 'uLamps']), shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${lampGLSL}`)
+          .replace('#include <opaque_fragment>', 'if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));\n#include <opaque_fragment>');
+      });
       extend(material, 'haze', pick(hazeUniforms), shader => {
         shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;')
           .replace('#include <fog_vertex>', 'vHaze=mvPosition.xyz;');
