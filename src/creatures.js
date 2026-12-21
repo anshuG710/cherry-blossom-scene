@@ -72,7 +72,11 @@ export function personMaterial(shirt) {
         float fine=fwidth(vRest.y)+fwidth(vRest.x),twill=mix(.5,sin((vRest.x+vRest.y+vRest.z*.6)*820.)*.5+.5,smoothstep(.0045,.0015,fine));stitch=mix(.6,stitch,smoothstep(.016,.006,fine));
         if(isDenim>.5)base=mix(base,base*1.9+.02,.5*smoothstep(.35,.8,vnoise(vRest.xy*vec2(13.,5.)+vRest.z*8.))+.25*smoothstep(.06,.02,abs(vRest.y-.59)))*(.75+.4*twill);
         float strand=vnoise(vec2(around*46.,vRest.y*9.))*.6+vnoise(vec2(around*120.,vRest.y*16.))*.4;if(isHair>.5)base*=.55+1.1*strand;
-        if(isSkin>.5)base*=.93+.12*vnoise(vRest.xy*160.);
+        if(isSkin>.5){base*=.93+.12*vnoise(vRest.xy*160.);
+          // The mouth is drawn here, because the skin mesh is too coarse to hold a clean lip line.
+          vec2 mouth=vec2(abs(vRest.x),vRest.y-1.7802);float front=step(.07,vRest.z)*step(1.7,vRest.y),line=mouth.y-mouth.x*mouth.x*7.;
+          base*=mix(vec3(1.),vec3(.88,.56,.56),front*.8*smoothstep(1.25,.75,length((mouth-vec2(0.,-.0006))/vec2(.0215,.0090))));
+          base*=1.-.55*front*smoothstep(.0020,.0004,abs(line))*smoothstep(.0245,.0170,mouth.x);}
         diffuseColor.rgb=base*(1.-.3*uWet*(1.-isSkin));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=isSkin>.5?.52:isHair>.5?.46:.93;')
       .replace('#include <normal_fragment_maps>', `if(torso>.5)normal=normalize(normal+vec3(cos(knit.x+sin(knit.y)*.9),cos(knit.y),0.)*.16*smoothstep(.02,.004,fwidth(vRest.y)));

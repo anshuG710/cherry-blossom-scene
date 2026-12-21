@@ -11,7 +11,7 @@ const PELVIS = 0, CHEST = 1, NECK = 2, HEAD = 3, side = s => s < 0 ? 0 : 1;
 export function makeListener(bench, look = {}) {
   const root = new THREE.Group(); root.visible = false; bench.add(root);
   const { root: figure, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure);
-  const black = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: .38, metalness: .35 }), pad = new THREE.MeshStandardMaterial({ color: '#3a332e', roughness: .85 }), trim = new THREE.MeshStandardMaterial({ color: '#b9b2a4', roughness: .3, metalness: .7 });
+  const black = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: .38, metalness: .35 }), pad = new THREE.MeshStandardMaterial({ color: '#3a332e', roughness: .85 }), trim = new THREE.MeshStandardMaterial({ color: '#4d4a46', roughness: .42, metalness: .35 });
   const headphones = new THREE.Group(); root.add(headphones);
   const add = (geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; headphones.add(m); return m; };
   const band = new THREE.TorusGeometry(.112, .008, 8, 36, Math.PI); band.scale(1, 1.36, 1.5); add(band, black);
