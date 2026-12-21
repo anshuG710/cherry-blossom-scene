@@ -74,7 +74,7 @@ listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();walking.set(true);}});
 const fishing=makeFishing(scene,listener,ecosystem);
 // Yozakura: after dark a warm lamp at its foot lights the old cherry from below.
-const blossomLight=new THREE.PointLight('#ffc9a0',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);scene.add(blossomLight);
+const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);scene.add(blossomLight);
 // One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
 paintLamps([...scenery.lamps,...japan.lamps,...house.lamps]);
 const spareLights=[];scene.traverse(object=>{if(object.isPointLight&&object!==blossomLight&&!object.userData.keep)spareLights.push(object);});for(const light of spareLights)light.removeFromParent();
@@ -115,7 +115,7 @@ function light(){
  post.settings.rays=(1-cover.amount*.8)*(.10+settings.fog*.5)*(1-night*.8);post.settings.vignette=.26+night*.10;
  renderer.toneMappingExposure=state.exposure;
  nightSky.set(night*(1-cover.amount),state.direction);
- blossomLight.intensity=THREE.MathUtils.smoothstep(settings.day,.78,.95)*(26+settings.bloom*30);
+ blossomLight.intensity=THREE.MathUtils.smoothstep(settings.day,.78,.95)*(20+settings.bloom*24);
  clouded.copy(state.ambient).lerp(state.sunColor,.12);
  shadowsDue=true;
 }

@@ -109,7 +109,8 @@ function valleyMaterial(assets) {
         float lum=dot(grass,vec3(.3,.6,.1));grass=mix(vec3(lum),grass,.45)*mix(vec3(.80,1.36,.30),vec3(1.16,1.38,.36),dry)*(.86+.34*broad)*mix(.92,1.08,smoothstep(20.,90.,eye));
         litter*=vec3(1.05,1.02,.86);dirt*=vec3(1.10,1.0,.86);
         // Beyond the drawn blades, clumps and their shade keep the meadow from reading as bare earth.
-        float clumps=vnoise(p*3.1)*.45+vnoise(TURN*p*7.3)*.35+vnoise(p*15.)*.20;float farther=smoothstep(10.,40.,eye);grass*=mix(1.,.42+1.12*clumps,farther*.85);
+        float grainy=max(length(dFdx(p)),length(dFdy(p))),f3=smoothstep(.55,.14,grainy),f7=smoothstep(.24,.06,grainy);                   // detail finer than a pixel melts into its average
+        float clumps=.5+(vnoise(p*1.05+11.)-.5)*.55+(vnoise(p*3.1)-.5)*.45*f3+(vnoise(TURN*p*7.3)-.5)*.40*f7;float farther=smoothstep(10.,40.,eye);grass*=mix(vec3(1.),vec3(.80,.91,.69)*(.56+.88*clumps),farther*.9);
         float worn=smoothstep(.30,.62,plan.g+(fine-.5)*.34+(mid-.5)*.2);
         float leafy=smoothstep(.55,.75,mid*.6+broad*.35+(1.-plan.r)*.55)*.75*(1.-worn);
         float edge=bank-1.15-(mid-.5)*1.7-(fine-.5)*.5;float gravel=smoothstep(.55,-.35,edge);
@@ -129,7 +130,7 @@ function valleyMaterial(assets) {
       .replace('#include <normal_fragment_maps>', `{
         vec3 up=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);vec2 t=splatNormal.xy*mix(1.15,.55,smoothstep(12.,55.,eye))*(1.-puddle);
         t+=dropRings(vWorld.xz)*puddle*.35*smoothstep(26.,8.,eye);
-        t+=(vec2(vnoise(vWorld.xz*7.3+9.),vnoise(vWorld.xz*7.3+31.))-.5)*smoothstep(14.,45.,eye)*.9;vec3 lie=inverseTransformDirection(normal,viewMatrix);lie.xz*=mix(1.,.55,smoothstep(8.,45.,eye));
+        float wide=max(length(dFdx(vWorld.xz)),length(dFdy(vWorld.xz)));t*=mix(.35,1.,smoothstep(.30,.05,wide));t+=((vec2(vnoise(vWorld.xz*1.3+9.),vnoise(vWorld.xz*1.3+31.))-.5)*.34+(vec2(vnoise(vWorld.xz*7.3+9.),vnoise(vWorld.xz*7.3+31.))-.5)*.6*smoothstep(.22,.05,wide))*smoothstep(14.,45.,eye);vec3 lie=inverseTransformDirection(normal,viewMatrix);lie.xz*=mix(1.,.55,smoothstep(8.,45.,eye));
         vec3 worldN=normalize(lie*mix(vec3(1.),vec3(.15,1.,.15),puddle)+vec3(t.x,0.,-t.y));normal=normalize((viewMatrix*vec4(worldN,0.)).xyz);}`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=mix(.72,1.,smoothstep(.10,.42,dot(diffuseColor.rgb,vec3(.4,.5,.1))));');
   });
