@@ -1,6 +1,14 @@
 # Safe Place
 
-A procedural, real-time Three.js cherry blossom valley. No image or video backdrop is used.
+A real-time cherry blossom valley in the browser, made with Three.js. You can orbit it, walk through it, sit on a bench and listen to music.
+
+Visit: https://anshug710.github.io/cherry-blossom-scene/
+
+![The valley at golden hour](docs/after-valley.jpg)
+
+| Midday | Night | Rain |
+| --- | --- | --- |
+| ![Midday](docs/noon.jpg) | ![Night](docs/night.jpg) | ![Rain](docs/rain.jpg) |
 
 ## Run
 
@@ -9,65 +17,123 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. `npm run build` creates the production bundle in `dist`; `npm run preview` serves it.
-or visit site -  https://anshug710.github.io/cherry-blossom-scene/
+Open the local URL printed by Vite. `npm run build` creates the production bundle in `dist`, and `npm run preview` serves it. `npm test` runs the checks. WebGL2 and hardware acceleration are required.
+
 ## Controls
 
-Drag to orbit a full 360°; scroll or pinch to zoom. The bottom panel adjusts wind, petals, river flow, daylight, fog and bloom. Cinematic camera slowly rotates through a continuous 360° orbit; manual camera interaction disables it. Reset camera eases back to the opening composition.
+| What | How |
+| --- | --- |
+| Look around | Drag to orbit, scroll or pinch to zoom |
+| Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
+| Weather | Clear, mist, petal storm or rain |
+| Photo mode | The camera button or `P`; `Esc` leaves |
+| Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera and Reset camera |
+| Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
+| Walk | Press **Listen** first; once the visitor is seated, **Walk around** appears. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
+| Fish, Benches | Appear next to **Walk around**: cast a line in the river, or choose a bench and listen with someone else |
+| Review, Chat | The buttons at the top of the page |
 
-## Implementation
+**Photo mode** hides the page, and adds zoom, soft focus (tap what should be sharp) and a thirds grid. It saves a PNG up to 3200 pixels wide, or opens the share sheet on a phone.
 
-- `src/landscape.js`: seeded terrain, eroded mountains, tapered curved branches, instanced five-petal blossoms, grass, plants, stones, petals, moving clouds and planar water reflections.
-- `src/details.js`: notched and cupped blossom petals, pollen stamens, petal veins, textured cherry bark, and depth-aware water shading with shallow gravel and caustics.
-- `src/main.js`: lighting, sky, post-processing, camera constraints, animation and controls.
-- `src/style.css`: responsive overlay and controls.
+**Nature sounds** start with the first click or tap: river, wind, leaves, rain, insects, and birds and frogs that change with the hour. They are made in code with Web Audio, become quieter under music, and can be turned off with the leaf button. The choice is remembered.
 
-Mobile starts with fewer blossoms, grass blades and petals, and smaller reflection and shadow maps. Sustained slow rendering reduces resolution, grass density and shadow resolution. Fog and feathered light shafts approximate atmospheric scattering; bloom and planar reflections provide the cinematic treatment without expensive volumetric ray marching. WebGL2 and hardware acceleration are required. Google Fonts is optional; local serif/sans-serif fallbacks are included.
+**Reviews** are saved only in the visitor's own browser. **Chat** and shared listening use Supabase, set up in `src/chat.js`.
 
-The water uses real planar reflections with a procedural riverbed approximation for shallow-water transmission, not full screen-space refraction. Stone wakes and small surface waves follow the river speed control. Mobile uses simpler blossom geometry; desktop blossoms retain modeled pollen stamens.
+## How it is made
 
-Wind rotates through all directions with shared local gusts across the canopy, grass and airborne petals. Petals settle on the bank for 24 seconds before fading and recycling, or float downstream on the river. Time of day now spans golden hour, midday, sunset, blue hour and night. Night adds moonlight, stars and fireflies; bloom intensity controls emission on attached flowers only.
+| File | What it does |
+| --- | --- |
+| `src/main.js` | Renderer, light, camera, quality levels and the frame loop |
+| `src/sky.js` | Photographed skies, crossfaded by hour and weather; they also light the scene |
+| `src/post.js` | Contact shadows, bloom, sun shafts, soft focus, film-like tone and grain |
+| `src/land.js`, `src/meadow.js` | Ground, distant mountains and forest, grass, reeds and wildflowers |
+| `src/cherry.js`, `src/petals.js` | The two old cherry trees, falling and landed petals |
+| `src/river.js` | Water with real reflections, a visible bed, ripples and rain rings |
+| `src/weather.js` | Rain, mist, petal storm and wet surfaces |
+| `src/creatures.js`, `src/ecosystem.js` | Deer, koi and cranes |
+| `src/listener.js` | The visitor who walks, sits and listens |
+| `src/house.js`, `src/farmhouse.js`, `src/japan.js`, `src/bridge.js`, `src/bench.js`, `src/joinery.js` | Buildings, gate, pagoda, bridge and benches, built from jointed timber |
+| `src/lanterns.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, and fireflies |
+| `src/ambience.js` | Nature sounds |
+| `src/controls.js` | Dock, weather and hour buttons, photo mode |
+| `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |
 
-## Graphics pass
+Wind is shared: the same gust moves the branches, the grass and the petals. Rain darkens and wets the ground, the wood and the stone.
 
-- **Sky:** a zenith-to-horizon gradient, a warm band beside the sun, a Mie glow and a sun disc. Domain-warped clouds drift with the wind and are lit from the sun's side; each time of day has its own palette for the sky and clouds.
-- **Atmosphere:** fog takes the horizon's colour, so distant ridges and peaks fade into the sky.
-- **Grade:** local contrast, a soft S-curve, vibrance, cool shadows and warm highlights, a vignette and fine grain. It runs on Balanced and High.
-- **Blossoms:** deeper pinks, with shading baked in per flower: flowers inside or under the crown are darker, and each cluster is lighter on its outer side.
-- **Meadow:** curved, tapered grass blades that darken toward the root, reeds along the river, and wildflower patches (rapeseed yellow, daisies, lilac, pink) that sway with the wind.
-- **Depth:** forested ridges with instanced conifers, and bluer water.
-- **Japanese landmarks:** paper-lantern strings along both banks (lit from dusk), a torii and a five-storey pagoda (`src/japan.js`).
+### Quality levels
 
-Add `?quality=eco|balanced|high` to the URL to pin a quality tier (adaptive switching is then off). This is useful for screenshots and comparisons.
+The starting level depends on the device. If frames stay slow, the scene lowers resolution, grass, blossoms and shadows by itself, and recovers when there is room. Add `?quality=eco`, `?quality=balanced` or `?quality=high` to the address to fix a level.
 
-## Music and reviews
+| Level | Resolution | Shadows | Film effects |
+| --- | --- | --- | --- |
+| Eco | up to 0.75× | no | no |
+| Balanced | up to 1× | yes | no |
+| High | up to 1.5× | yes | yes |
 
-The Listen panel plays an original, procedurally generated ambient melody using Web Audio after the visitor presses play. It has pause and volume controls and can also loop an audio file chosen from the visitor's device; files are never uploaded. The review card saves one editable star rating and note in browser local storage, with a remove option. These are device-local reviews, not submissions to a server or a shared public review feed.
+These are budgets, not a frame-rate promise.
 
-## Living room listening sequence
+### Rebuilding the art
 
-Click Listen to enter the house's living hall. The avatar sits on the sofa and the player appears on the physical TV, with play/pause, previous/next, shuffle, seeking and volume. Return outside, close the TV player, or reset the camera to leave and stop playback. The exterior is cut away for the interior camera so the screen stays visible on narrow displays. A browser that blocks delayed playback may require pressing Play on the TV.
+Everything the site needs is already in `src/assets/real`. The scripts that made it are in `scripts/realism`; each one starts with what it needs and how to run it.
 
-## Explore on foot
+| Script | Makes |
+| --- | --- |
+| `build-textures.py`, `build-skies.py`, `build-rocks.py` | Web-sized versions of the scans listed below |
+| `render-impostors.py`, `pack-impostors.py` | Distant trees, photographed from eight sides |
+| `render-blossoms.py` | Cherry flowers, petals and leaves (modelled, no photographs) |
+| `build-cherry.py` | The two old trees, grown branch by branch |
+| `build-mountains.py`, `erode.c` | Mountains and Mount Fuji, shaped by simulated rivers |
+| `build-creatures.py` | The deer and the visitor, sculpted in code; no real person or animal was scanned |
 
-Choose **Walk around**, then use WASD / arrow keys, click or tap clear ground, or hold the on-screen direction buttons. Drag to orbit the follow camera; scroll or pinch to zoom. Click destinations route around the house and tree trunks and across the wooden bridge. Riverbanks, bridge rails and the exterior house boundary constrain movement. Movement pauses while entering text, opening a dialog, or leaving the tab. Use Listen to enter the living room; free walking is outdoors.
-
-Both blossom trees use the same wind, lighting, glow and petal simulation. The far-bank tree has a narrower, taller, asymmetrical crown. The arched bridge includes individual wood-grained planks, railings, supports and fasteners; the living room includes woven cushions, a rug, wooden flooring, a coffee table, a book, a cup, a plant and a floor lamp.
-
-## Adaptive rendering
-
-Exterior lanterns use shared detailed geometry with curved arms, domed caps, cage ribs and rounded lamp globes. Bridge, bench, house and interior timber share seamless color, relief and roughness maps; terrain and river stones use world-aligned surface relief. A neutral sky environment supplies soft reflections, fabric has a subtle sheen, and distant trees use irregular broadleaf crowns.
-
-To recreate the art in Blender, run `blender --background --python scripts/build-blender-assets.py` from this directory. It writes runtime meshes and surface maps to `src/assets/blender`, an editable `scene-assets.blend`, and a studio preview. The web fallback is `python scripts/bake-surfaces.py` (requires Pillow), followed by `node scripts/build-web-assets.mjs`. Runtime art is bundled locally and does not need Blender to run.
-
-Device CPU/memory hints and input capabilities choose the starting budget. Sustained slow frames reduce render resolution, shadow cost, reflection frequency, blossom density, grass and petals. Stable recovery can restore quality up to the starting budget. Eco bypasses post-processing; Balanced includes color grading and High adds bloom. Nearby blossoms use detailed geometry on High, while distant flowers use fewer than half the triangles and skip flower shadows. Lantern halos work at every quality level. Reflections refresh more frequently while the camera moves to avoid stale viewpoints. Pixel count is capped on large displays, and background tabs skip simulation/rendering. The footer reports the current budget and measured FPS. These are best-effort budgets, not an FPS guarantee; the scene still requires WebGL2. `npm test` covers bridge routing, collisions, lantern lighting, blossom detail budgets and quality adaptation in addition to the environment simulation.
-
-Petal intensity controls both the number of airborne petals and their descent rate. Landed petals have a separate bounded pool, so accumulation no longer reduces the continuing fall. Ground petals remain visible for up to 100 seconds before recycling.
+The older `scripts/build-blender-assets.py`, `scripts/bake-surfaces.py` and `scripts/build-web-assets.mjs` still make the files in `src/assets/blender`. The site now takes only the garden lantern from there (`lantern.json`, a part of `geometry.json`).
 
 ## Share a single HTML file
 
-Run `npm run export:html` to create `share/Safe Place.html`. Send this file as a document and open it in a WebGL2-capable browser. The scene, styles, and ambient music are embedded; offline system fonts replace Google Fonts. A song selected from your device is not included in the export. Phone document previews may not execute JavaScript; hosting the website is preferable for a universally accessible phone link.
+`npm run export:html` creates `share/Safe Place.html` with everything inside, songs included (about 70 MB). Open it in a WebGL2-capable browser. Phone document previews may not run it, so the website link is better for phones.
 
-## Living environment
+## Credits
 
-Lightweight physical approximations coordinate spring-damped branches, shared wind, ripples, cloud drift, cooler-hour mist, and a wind-driven lantern pendulum. The lantern brightens at dusk. Six fish on mobile (ten on desktop) swim below the reflective surface within the riverbanks, with reduced nighttime activity. Two birds flap and glide through the wind and settle into the canopy at night. These are artistic behavior models, not a scientific ecosystem simulation. Local audio playback has no streaming-service fee; the current chooser accepts one audio file, not service playlists.
+All scanned materials are from [Poly Haven](https://polyhaven.com) and are [CC0](https://polyhaven.com/license) (public domain, free for any use). Thank you to the people who made them.
+
+**Skies**
+
+| Used for | Source | By |
+| --- | --- | --- |
+| Golden hour | [Belfast Sunset (Pure Sky)](https://polyhaven.com/a/belfast_sunset_puresky) | Greg Zaal, Dimitrios Savva, Jarod Guest |
+| Midday | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest |
+| Sunset | [Citrus Orchard Road (Pure Sky)](https://polyhaven.com/a/citrus_orchard_road_puresky) | Dimitrios Savva, Jarod Guest |
+| Blue hour | [Qwantani Dusk 2 (Pure Sky)](https://polyhaven.com/a/qwantani_dusk_2_puresky) | Greg Zaal, Jarod Guest |
+| Night | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky) | Greg Zaal, Jarod Guest |
+| Rain | [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky) | Greg Zaal |
+| Mist | [Kloofendal Misty Morning (Pure Sky)](https://polyhaven.com/a/kloofendal_misty_morning_puresky) | Greg Zaal |
+
+**Surfaces**
+
+| Used for | Source | By |
+| --- | --- | --- |
+| Cherry bark | [Sakura Bark](https://polyhaven.com/a/sakura_bark) | Charlotte Baglioni |
+| Meadow | [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni |
+| Turf | [Forest Ground 01](https://polyhaven.com/a/forrest_ground_01) | Rob Tuytel |
+| Soil and paths | [Forest Ground 04](https://polyhaven.com/a/forest_ground_04) | Rob Tuytel, Rico Cilliers |
+| River bed | [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar |
+| River bank | [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Rob Tuytel, Rico Cilliers |
+| Mountain rock | [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02) | Rob Tuytel |
+| Snow | [Snow 02](https://polyhaven.com/a/snow_02) | Rob Tuytel |
+| Old timber | [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva |
+| Cypress timber | [Hinoki Planks](https://polyhaven.com/a/hinoki_planks) | Charlotte Baglioni |
+| Wall boards | [Japanese Wooden Wall](https://polyhaven.com/a/japanese_wooden_wall) | Charlotte Baglioni |
+| Roof tiles | [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) | Rob Tuytel |
+| Thatch | [Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled) | Rob Tuytel, Dimitrios Savva |
+| Stone footings | [Dry Riverbed Rock](https://polyhaven.com/a/dry_riverbed_rock) | Amal Kumar |
+
+**Trees and rocks**
+
+| Used for | Source | By |
+| --- | --- | --- |
+| Conifers | [Fir Tree 01](https://polyhaven.com/a/fir_tree_01), [Pine Tree 01](https://polyhaven.com/a/pine_tree_01), [Fir Sapling Medium](https://polyhaven.com/a/fir_sapling_medium) | Rob Tuytel, Rico Cilliers |
+| Broadleaf trees and distant cherries | [Island Tree 01](https://polyhaven.com/a/island_tree_01), [Jacaranda Tree](https://polyhaven.com/a/jacaranda_tree) | Rob Tuytel, Rico Cilliers |
+| | [Tree Small 02](https://polyhaven.com/a/tree_small_02) | Rico Cilliers |
+| | [Searsia Lucida](https://polyhaven.com/a/searsia_lucida) | James Ray Cock, Jenelle van Heerden |
+| Mossy rocks | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01), [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen |
+
+The songs in `src/assets` belong to their own artists and labels; they are not covered by CC0.
