@@ -119,7 +119,7 @@ void main(){vec3 n=normalize(vN),V=normalize(cameraPosition-vW);if(dot(n,V)<0.)n
 const dice = seed => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 export function makeCloseup(scene, cherries) {
-  const lite = build.lite, REACH = lite ? 2.2 : 2.4, FINE = lite ? [.5, 1] : [.9, 1.5], MOST = lite ? [100, 320, 900, 620, 170] : [360, 900, 2200, 1300, 380];
+  const lite = build.lite, REACH = lite ? 2.2 : 2.4, FINE = lite ? [.5, 1] : [.9, 1.5], MOST = lite ? [100, 320, 1300, 800, 220] : [360, 900, 2200, 1300, 380];
   const uniforms = { ...leafUniforms(), uClose: shared.uClose, uSight: shared.uSight, ample: { value: lite ? .7 : .1 } }, V = () => new THREE.Vector3();
   const shader = (name, vertexShader, fragmentShader) => new THREE.ShaderMaterial({ name, vertexShader, fragmentShader, uniforms, side: THREE.DoubleSide });
   const petals = shader('close blossom', flowerVertex(), flowerFragment()), wood = shader('close twigs', twigVertex(), twigFragment()), green = shader('young leaves', leafVertex(), leafFragment());
