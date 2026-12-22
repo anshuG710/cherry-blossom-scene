@@ -275,13 +275,13 @@ function advance(rawDt){
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
  ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera});
 }
-let stepDue=false;
+let stepDue=false,warmth=0;
 function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))return;const rawDt=clock.getDelta();if(document.hidden)return;
  advance(rawDt);if(stepDue){stepDue=false;applyStep(pacer.step);}draw();
  if(elapsed-lastPresence>.5){lastPresence=elapsed;listener.root.getWorldPosition(visitorPosition);window.dispatchEvent(new CustomEvent('anshu:scene-state',{detail:{visible:avatarUnlocked,seated:listenerActive&&!listenShot,bench:seatIndex,offset:seatOffset,x:visitorPosition.x,y:visitorPosition.y,z:visitorPosition.z,angle:listener.root.rotation.y,walking:walking.enabled}}));}
  if(lite){
-  if(elapsed<4)return;                                         // let the first seconds settle before judging the phone
-  const before=pacer.step,sample=pacer.sample(rawDt);if(sample){stepDue=sample.step!==before;$('quality').textContent=`Smooth · ${Math.round(sample.fps)} fps`;}return;
+  if((warmth+=rawDt)<3)return;                                 // let the first seconds settle before judging the phone
+  const before=pacer.step,sample=pacer.sample(rawDt);if(sample){stepDue=sample.step!==before;$('quality').textContent=`Light · ${Math.round(sample.fps)} fps`;}return;
  }
  const sample=adaptive.sample(rawDt);if(sample){if(forcedQuality<0&&sample.level!==qualityIndex)applyQuality(sample.level);$('quality').textContent=`${qualityLevels[qualityIndex].name} · ${Math.round(sample.fps)} fps`;}
 }
@@ -297,7 +297,7 @@ if(capture){
 }
 if(lite){
  // Get every shader ready behind the loading screen; compiled one by one they would stutter through the first seconds.
- advance(.05);await renderer.compileAsync(scene,camera);draw();river.refresh();shadowsRest=0;
+ advance(.05);if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(scene,camera);else renderer.compile(scene,camera);draw();river.refresh();shadowsRest=0;
 }
 if(!query.has('step'))frame(performance.now());else{advance(.05);draw();}
 requestAnimationFrame(()=>$('loading').classList.add('done'));

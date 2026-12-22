@@ -62,13 +62,26 @@ Wind is shared: the same gust moves the branches, the grass and the petals. Rain
 
 ### Quality levels
 
-The starting level depends on the device. If frames stay slow, the scene lowers resolution, grass, blossoms and shadows by itself, and recovers when there is room. Add `?quality=eco`, `?quality=balanced` or `?quality=high` to the address to fix a level.
+Phones, tablets and weaker computers get the **light build**. Everything else gets the full one.
 
 | Level | Resolution | Shadows | Film effects |
 | --- | --- | --- | --- |
-| Eco | up to 0.75× | no | no |
+| Light build | 0.75× to 2×, whatever the device can hold | yes | no |
 | Balanced | up to 1× | yes | no |
 | High | up to 1.5× | yes | yes |
+
+**The light build** (`build.lite` in `src/performance.js`, helpers in `src/lite.js`) shows the same valley for about a quarter of the work:
+
+- Smaller pictures: about 47 MB of graphics memory.
+- Blossoms, grass and distant trees are lit once per corner instead of once per pixel.
+- Everything that stands still is gathered into a few draws.
+- The river mirrors a simplified valley, on every fourth frame.
+- The sun's shadows are drawn only when the light changes.
+- Panels are tinted instead of frosted.
+
+It aims for 60 frames a second and lowers sharpness, then grass and petals, until the phone keeps up. If that is still not enough, it settles on an even 30. When there is room it recovers.
+
+In the full build, frames that stay slow lower the level instead. Add `?quality=eco` (light build), `?quality=balanced` or `?quality=high` to the address to fix a level.
 
 These are budgets, not a frame-rate promise.
 
@@ -79,6 +92,7 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 | Script | Makes |
 | --- | --- |
 | `build-textures.py`, `build-skies.py`, `build-rocks.py` | Web-sized versions of the scans listed below |
+| `build-lite.py` | The smaller set for the light build, and each sky reduced to nine numbers of light |
 | `render-impostors.py`, `pack-impostors.py` | Distant trees, photographed from eight sides |
 | `render-blossoms.py` | Cherry flowers, petals and leaves (modelled, no photographs) |
 | `build-cherry.py` | The two old trees, grown branch by branch |

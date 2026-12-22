@@ -6,7 +6,7 @@ for(const [,id] of benchScript.matchAll(/\$\('([^']+)'\)/g)){
   assert.ok(pageHtml.includes(`id="${id}"`),`Bench initialization requires #${id} in index.html.`);
 }
 import { bridge, bridgeHeight, canWalk, clearWalk, walkingPath } from '../src/navigation.js';
-import { initialQuality, adaptiveQuality } from '../src/performance.js';
+import { initialQuality, adaptiveQuality, litePacer, liteSteps, framePacer } from '../src/performance.js';
 import * as THREE from 'three';
 import { makeScenery } from '../src/scenery.js';
 import { assetGeometry } from '../src/materials.js';
@@ -67,4 +67,17 @@ for(let i=0;i<1000;i++)result=quality.sample(1/60)||result;
 assert.equal(result.level,1,'Recovery requires multiple stable windows.');
 quality.reset();
 assert.equal(quality.sample(.02),null);
-console.log('Bridge routing, collision boundaries and adaptive quality checks passed.');
+// Phones: `spare` is how many milliseconds one frame takes at the sharpest step.
+const settle=(spare,seconds=120)=>{
+  const pacer=litePacer(2);let at=0;
+  for(let time=0;time<seconds;){const {ratio,density}=liteSteps[pacer.step],work=spare*(.25+.75*ratio*ratio/4*(.6+.4*density)),beat=1/pacer.goal,dt=Math.ceil(work/1000/beat-1e-6)*beat;time+=dt;pacer.sample(dt);at=pacer.step;}
+  return {step:at,goal:pacer.goal};
+};
+assert.deepEqual(settle(9),{step:0,goal:60},'A strong phone rises to the sharpest step.');
+const middling=settle(28);assert.equal(middling.goal,60);assert.ok(middling.step>0,'A middling phone gives up sharpness to stay at 60.');
+assert.equal(settle(70).goal,30,'A weak phone settles on an even 30.');
+assert.deepEqual(settle(900,40),{step:liteSteps.length-1,goal:30},'A crawling device goes straight to the lightest step.');
+const hiccup=litePacer(2);for(let i=0;i<200;i++)hiccup.sample(i===90?.8:1/60);assert.ok(hiccup.step<=2,'A single hiccup changes nothing.');
+const pace=framePacer();let drawn=0;for(let i=0;i<120;i++)if(pace(i*1000/120,60))drawn++;
+assert.equal(drawn,60,'A 120 Hz screen is drawn 60 times a second.');
+console.log('Bridge routing, collision boundaries, adaptive quality and phone pacing checks passed.');

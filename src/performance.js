@@ -39,14 +39,20 @@ export const liteSteps = [
  */
 export function litePacer(start = 2, limit = 0) {
   const last = liteSteps.length - 1;
-  let step = Math.max(start, limit), goal = 60, ceiling = limit, good = 0, rest = 0, seconds = 0, frames = 0, late = 0, retry = 60, cool = 90;
+  let step = Math.max(start, limit), goal = 60, ceiling = limit, good = 0, rest = 0, seconds = 0, frames = 0, late = 0, retry = 60, cool = 90, stalls = 0;
   const clear = () => { seconds = frames = late = 0; };
   const state = fps => ({ step, goal, fps });
   return {
     get step() { return step; }, get goal() { return goal; },
     reset() { clear(); good = 0; },
     sample(dt) {
-      if (dt <= 0 || dt > .5) { clear(); return null; }
+      if (dt <= 0 || dt > 5) { clear(); return null; }
+      if (dt > .5) {                                           // one long pause is a hiccup, three in a row are a crawl
+        clear(); if (++stalls < 3) return null;
+        stalls = good = rest = 0; if (step < last) step = ceiling = last; else goal = 30;
+        return state(1 / dt);
+      }
+      stalls = 0;
       seconds += dt; frames++; if (dt > (goal === 60 ? .0245 : .042)) late++;
       if (seconds < 1.5) return null;
       const fps = frames / seconds, uneven = late / frames; rest += seconds; clear();
