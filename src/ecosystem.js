@@ -93,7 +93,7 @@ export function makeEcosystem(scene, bench, mobile) {
   const lamp = new THREE.PointLight('#ffc078',0,16,2);if(!build.lite){lamp.userData.keep=true;lantern.add(lamp);}
   if(build.lite)fuse(hanging);
   const wind={};let sway=0,velocity=0,fishClock=0,lastTime=0;
-  return { catchFish(target){
+  return { deer:deer.map(one=>one.root),catchFish(target){
     const available=fish.filter(f=>!f.caughtUntil||f.caughtUntil<=lastTime).sort((a,b)=>a.position.distanceToSquared(target)-b.position.distanceToSquared(target));
     if(!available.length)return null;available[0].caughtUntil=lastTime+45;return {name:'River trout',length:Math.round(18+Math.random()*18)};
   }, update(dt,time,settings) {

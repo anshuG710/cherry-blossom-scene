@@ -6,15 +6,18 @@ import { scan } from './materials.js';
 
 // The skeletons were grown offline by space colonisation (scripts/realism/build-cherry.py).
 // Here each one becomes a tapered bark mesh plus instanced sprays of blossom that share its sway.
-const swayGLSL = `
+// Within arm's reach the air is calmer, or a flower would swing out of view as you lean in to look.
+export const swayGLSL = `
+uniform vec4 uClose;
 vec3 sway(vec3 world,float flex,float phase){
  vec3 w=windAt(world.xz);float strength=length(w.xz)+.02;
  float slow=sin(uTime*1.15+phase*6.283),quick=sin(uTime*3.1+phase*23.+world.y*.9);
  vec3 d=w*(.62+.38*slow)*.42+vec3(-w.z,0.,w.x)*slow*.13;
  d+=vec3(quick,.55*sin(uTime*2.6+phase*31.),cos(uTime*2.8+phase*17.))*.035*strength;
- d.y-=dot(d.xz,d.xz)*.35;return d*flex;}
+ d.y-=dot(d.xz,d.xz)*.35;return d*flex*mix(.12,1.,smoothstep(.2,uClose.w*2.+1.,distance(world,uClose.xyz)));}
 `;
-const uniforms = () => ({ uTime: shared.uTime, uWind: shared.uWind, uSight: shared.uSight });
+const uniforms = () => ({ uTime: shared.uTime, uWind: shared.uWind, uSight: shared.uSight, uClose: shared.uClose });
+const never = { value: new THREE.Vector4(0, -1e4, 0, 0) };      // shadows keep every spray, however near the camera is
 
 function readTree(buffer, tree) {
   const view = (Type, [offset, count]) => new Type(buffer, offset, count);
@@ -44,13 +47,13 @@ function bump(x, y, z) {                                     // cheap value nois
 function barkGeometry(data, tree, thinnest) {
   const { at, radius, parent, shade, count } = data, heir = new Int32Array(count).fill(-1);
   for (let i = 1; i < count; i++) if (heir[parent[i]] < 0 || radius[i] > radius[heir[parent[i]]]) heir[parent[i]] = i;
-  const position = [], uv = [], extra = [], index = [], rings = [];
+  const position = [], uv = [], extra = [], index = [], rings = [], drawn = new Uint8Array(count);
   const v = () => new THREE.Vector3(), tangent = v(), normal = v(), side = v(), previous = v(), q = new THREE.Quaternion(), point = v();
   for (let start = 0; start < count; start++) {
     if (start && heir[parent[start]] === start) continue;
     let ids = start ? [parent[start]] : []; for (let i = start; i >= 0; i = heir[i]) ids.push(i);
     let r = ids.map(i => radius[i]); if (start) r[0] = Math.min(r[0] * .85, r[1] * 1.25);
-    const thick = Math.max(...r); if (thick < thinnest || ids.length < 2) continue;
+    const thick = Math.max(...r); if (thick < thinnest || ids.length < 2) continue; for (const i of ids) drawn[i] = 1;
     let pts = ids.map(i => new THREE.Vector3().fromArray(at, i * 3)), lead = ids.map(i => shade[i * 2 + 1] / 255 * 1.2);
     if (thick > (made.lite ? .14 : .05) && pts.length > 3) {                      // smooth the kinks of the grown skeleton on visible limbs
       const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal'), n = (pts.length - 1) * 2, P = [], R = [], D = [];
@@ -97,7 +100,7 @@ function barkGeometry(data, tree, thinnest) {
     const a = rings[i], b = rings[i + 1]; point.set(n.getX(a) + n.getX(b), n.getY(a) + n.getY(b), n.getZ(a) + n.getZ(b)).normalize();
     n.setXYZ(a, point.x, point.y, point.z); n.setXYZ(b, point.x, point.y, point.z);
   }
-  return g;
+  g.userData.drawn = drawn; return g;
 }
 
 // One spray: flowers facing outward around a short spur, a few buds and a bronze young leaf.
@@ -121,7 +124,7 @@ uniform vec3 boxLow;uniform vec3 boxSize;uniform vec3 crownCentre;uniform vec3 c
 varying vec2 vCell;varying vec4 vBloom;varying vec3 vCrown;
 vec3 sprayPosition;vec3 sprayNormal;
 void placeSpray(mat4 toWorld){
- vec3 origin=boxLow+cluster.xyz*boxSize;float size=cluster.w*1.3;
+ vec3 origin=boxLow+cluster.xyz*boxSize;float size=cluster.w*1.3*smoothstep(uClose.w*.72,uClose.w+1e-3,distance((toWorld*vec4(origin,1.)).xyz,uClose.xyz));
  vec3 dir=normalize(aim.xyz+vec3(1e-4));float depth=aim.w*1.2;
  vec2 h=hash22(cluster.xy*917.+cluster.z*331.);
  vec3 side=normalize(cross(dir,abs(dir.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))),up=cross(side,dir);
@@ -170,7 +173,7 @@ function blossomMaterials(tree, atlas) {
         reflectedLight.indirectDiffuse*=crownAO*vec3(1.07,1.,.90);reflectedLight.indirectSpecular*=crownAO*.6;reflectedLight.directDiffuse*=mix(.62,1.,crownAO);`);
   });
   translucent(material, 1.7, '#ffc4d2');
-  const depth = new THREE.ShaderMaterial({ uniforms: { ...own, flowerSize: { value: .13 } }, side: THREE.DoubleSide,
+  const depth = new THREE.ShaderMaterial({ uniforms: { ...own, uClose: never, flowerSize: { value: .13 } }, side: THREE.DoubleSide,
     vertexShader: `#include <common>\n${windGLSL}${hashGLSL}${swayGLSL}${sprayGLSL}void main(){placeSpray(modelMatrix);gl_Position=projectionMatrix*modelViewMatrix*vec4(sprayPosition,1.);}`,
     fragmentShader: `#include <common>\n#include <packing>\nuniform sampler2D atlas;varying vec2 vCell;varying vec4 vBloom;void main(){if(texture2D(atlas,vCell).a<.5)discard;gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}` });
   return { material, depth, own };
@@ -185,7 +188,11 @@ void placeSpray(mat4 toWorld){
  vec3 origin=boxLow+cluster.xyz*boxSize;h=hash22(cluster.xy*917.+cluster.z*331.);
  vec3 away=normalize(aim.xyz+vec3(1e-4)),dir=normalize(away+(vec3(h,hash21(h*71.))-.5)*1.1);
  vec3 a=normalize(cross(dir,abs(dir.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))),b=cross(a,dir);float roll=h.x*6.283;vec3 side=a*cos(roll)+b*sin(roll),up=b*cos(roll)-a*sin(roll);
- vec3 fx=corner.z<.5?side:dir,fy=up,off=(fx*corner.x+fy*corner.y)*cluster.w*1.3*flowerSize;
+ vec3 at=(toWorld*vec4(origin,1.)).xyz,see=normalize((cameraPosition-at)*mat3(toWorld)),fx=corner.z<.5?side:dir,fy=up;
+ // Seen from nearby, a card on edge is a smear: turn both toward the eye and fold away the one that shows less of its face.
+ float close=1.-smoothstep(5.,11.,distance(at,cameraPosition)),mine=abs(dot(see,corner.z<.5?dir:side)),best=max(abs(dot(see,dir)),abs(dot(see,side)));
+ fx=normalize(fx-see*dot(fx,see)*.8*close);fy=normalize(fy-see*dot(fy,see)*.8*close);
+ vec3 off=(fx*corner.x+fy*corner.y)*cluster.w*1.3*flowerSize*mix(1.,smoothstep(.30,.75,mine/max(best,.01)),close)*smoothstep(uClose.w*.72,uClose.w+1e-3,distance(at,uClose.xyz));
  vec3 p=origin+off+(corner.z<.5?dir:side)*(dot(corner.xy,corner.xy)-1.)*cluster.w*-.10,world=(toWorld*vec4(p,1.)).xyz;
  if(uSight.w>0.){vec3 line=uSight.xyz-cameraPosition,gone=world-cameraPosition;float along=clamp(dot(gone,line)/dot(line,line),0.,1.),gap=length(gone-line*along);p=mix(p,origin,uSight.w*(1.-smoothstep(1.1,2.1,gap+along*along*.7))*step(along,.98));world=(toWorld*vec4(p,1.)).xyz;}
  sprayWorld=world+sway(world,flex.x,flex.y);crownAt=(origin-crownCentre)/crownSize;
@@ -194,7 +201,7 @@ void placeSpray(mat4 toWorld){
 }
 `;
 function clusterMaterials(tree, atlas) {
-  const own = { ...leafUniforms(), uSight: shared.uSight, boxLow: { value: new THREE.Vector3(...tree.low) }, boxSize: { value: new THREE.Vector3(...tree.size) }, crownCentre: { value: new THREE.Vector3(...tree.centre) }, crownSize: { value: new THREE.Vector3(...tree.dims) }, flowerSize: { value: .52 }, atlas: { value: atlas } };
+  const own = { ...leafUniforms(), uSight: shared.uSight, uClose: shared.uClose, boxLow: { value: new THREE.Vector3(...tree.low) }, boxSize: { value: new THREE.Vector3(...tree.size) }, crownCentre: { value: new THREE.Vector3(...tree.centre) }, crownSize: { value: new THREE.Vector3(...tree.dims) }, flowerSize: { value: .52 }, atlas: { value: atlas } };
   const material = new THREE.ShaderMaterial({ name: 'blossom clusters', uniforms: own, side: THREE.DoubleSide, alphaToCoverage: true,
     vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${leafGLSL()}${clusterGLSL}
       void main(){placeSpray(modelMatrix);float depth=aim.w*1.2,crownAO=mix(.40,1.,smoothstep(.15,1.02,depth))*mix(.72,1.,smoothstep(-.75,.35,crownAt.y));
@@ -202,7 +209,7 @@ function clusterMaterials(tree, atlas) {
         vLight*=mix(vec3(1.18,1.13,1.10),vec3(1.16,.96,.99),clamp(h.x*.62+clamp(1.1-depth,0.,1.)*.5-.12,0.,1.));gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
     fragmentShader: `uniform sampler2D atlas;varying vec2 vCell;varying vec3 vLight;varying vec3 vAdd;
       void main(){vec4 t=texture2D(atlas,vCell);float cover=clamp((t.a-.36)/max(fwidth(t.a),.14)+.5,0.,1.);if(cover<.06)discard;gl_FragColor=vec4(t.rgb*vLight+vAdd,cover);${leafEnd}}` });
-  const depth = new THREE.ShaderMaterial({ uniforms: own, side: THREE.DoubleSide, vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${clusterGLSL}void main(){placeSpray(modelMatrix);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
+  const depth = new THREE.ShaderMaterial({ uniforms: { ...own, uClose: never }, side: THREE.DoubleSide, vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${clusterGLSL}void main(){placeSpray(modelMatrix);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
     fragmentShader: '#include <packing>\nuniform sampler2D atlas;varying vec2 vCell;void main(){if(texture2D(atlas,vCell).a<.5)discard;gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}' });
   return { material, depth, own };
 }
@@ -213,11 +220,12 @@ const liteBark = `
   float moss=smoothstep(.25,.85,patchy.r*.75+up.y*.5+up.z*-.2)*smoothstep(5.5,.4,vBark.y);
   vec3 fineBark=texture2D(map,vMapUv*2.7+.31).rgb;float grey=dot(diffuseColor.rgb,vec3(.3,.6,.1)),pore=dot(fineBark,vec3(.3,.6,.1));
   diffuseColor.rgb*=clamp(pow(grey/.135,1.5),.22,2.6)*clamp(pow(pore/.15,1.25),.3,2.2)*(.66+.6*patchy.r);
-  vec2 lent=vec2(vMapUv.x*7.,vMapUv.y*26.+1.4*patchy.g);lent.x+=hash21(vec2(floor(lent.y),3.))*9.;float dash=step(.52,hash21(floor(lent)))*smoothstep(.5,.28,abs(fract(lent.x)-.5))*smoothstep(.30,.10,abs(fract(lent.y)-.5));
-  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.215,.165),dash*.5*smoothstep(.02,.004,fwidth(vMapUv.y)));grey=dot(diffuseColor.rgb,vec3(.3,.6,.1));
+  vec2 lent=vec2(vMapUv.x*7.,vMapUv.y*26.+1.4*patchy.g);lent.x+=hash21(vec2(floor(lent.y),3.))*9.;float dash=lenticel(lent,pore);
+  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.215,.165),dash*.6*smoothstep(.02,.004,fwidth(vMapUv.y)));grey=dot(diffuseColor.rgb,vec3(.3,.6,.1));
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.37,.30)*(.5+1.6*grey),smoothstep(.60,.80,texture2D(uNoise,(vBark.xy*23.+vBark.z*19.)/64.).r*.6+patchy.g*.4)*smoothstep(.10,.30,grey)*.45);
   diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.10,.028)*(.7+3.*diffuseColor.g),moss*.62);diffuseColor.rgb*=1.-.42*uWet;`;
 
+const lenticelGLSL = `float lenticel(vec2 at,float pore){vec2 cell=floor(at),q=(fract(at)-.5)*vec2(2.1,4.6);q.y+=.5*sin(q.x*2.3+cell.x*5.);float span=.55+.45*hash21(cell+7.);return step(.52,hash21(cell))*smoothstep(1.,.45,length(vec2(q.x/span,q.y))+1.1-pore*6.);}`;
 function barkMaterials() {
   const material = scan('bark', { color: '#d9c9c0', roughness: 1.05, normal: 2.1 });
   const vertex = shader => {
@@ -227,7 +235,7 @@ function barkMaterials() {
   };
   extend(material, 'bark', { ...uniforms(), uWet: shared.uWet, uNoise: shared.uNoise }, shader => {
     vertex(shader);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vLimb;varying vec3 vBark;uniform float uWet;${hashGLSL}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vLimb;varying vec3 vBark;uniform float uWet;${hashGLSL}${lenticelGLSL}`)
       .replace('#include <color_fragment>', made.lite ? liteBark : `
         vec3 up=inverseTransformDirection(normalize(vNormal),viewMatrix);
         float moss=smoothstep(.25,.85,vnoise(vBark.xz*3.+vBark.y*1.3)*.75+up.y*.5+up.z*-.2)*smoothstep(5.5,.4,vBark.y);
@@ -236,8 +244,8 @@ function barkMaterials() {
         diffuseColor.rgb*=clamp(pow(grey/.135,1.5),.22,2.6)*clamp(pow(pore/.15,1.25),.3,2.2)*(.66+.6*vnoise(vBark.xy*2.3+vBark.z*1.7));
         // Cherry bark carries short pale lenticels that run around the limb, broken and uneven.
         float turnAt=vMapUv.x*7.,ringAt=vMapUv.y*26.+1.4*vnoise(vec2(vMapUv.x*3.,vMapUv.y*5.));vec2 lent=vec2(turnAt+hash21(vec2(floor(ringAt),3.))*9.,ringAt);
-        float dash=step(.52,hash21(floor(lent)))*smoothstep(.5,.28,abs(fract(lent.x)-.5))*smoothstep(.30,.10,abs(fract(lent.y)-.5));
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.215,.165),dash*.5*smoothstep(.02,.004,fwidth(vMapUv.y)));grey=dot(diffuseColor.rgb,vec3(.3,.6,.1));
+        float dash=lenticel(lent,pore);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.30,.215,.165),dash*.6*smoothstep(.02,.004,fwidth(vMapUv.y)));grey=dot(diffuseColor.rgb,vec3(.3,.6,.1));
         float lichen=smoothstep(.60,.80,vnoise(vBark.xy*23.+vBark.z*19.)*.6+vnoise(vBark.xy*4.+vBark.z*3.)*.4)*smoothstep(.10,.30,grey);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.34,.37,.30)*(.5+1.6*grey),lichen*.45);
         diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.075,.10,.028)*(.7+3.*diffuseColor.g),moss*.62);
@@ -277,7 +285,7 @@ export function makeCherries(scene, assets, places, tier) {
     blossoms.onAfterShadow = () => { apply(); };
     function apply() { for (const g of lods) g.instanceCount = Math.max(1, Math.floor(count * state.density * state.bloom)); }
     const local = new THREE.Vector3();
-    return { root, trunk, blossoms, tree, count, state, apply, material,
+    return { root, trunk, blossoms, tree, data, drawn: trunk.geometry.userData.drawn, count, state, apply, material,
       setDensity(value) { state.density = value; material.userData.size ??= 1; apply(); },
       mirror(on) { if (on) { blossoms.geometry = lods[0]; lods[0].instanceCount = Math.floor(count * (made.lite ? .55 : .4) * state.density); } else { blossoms.geometry = state.lod || lods[0]; apply(); } },
       detail(camera, allow) { const d = camera.position.distanceTo(local.set(...tree.centre).applyMatrix4(root.matrixWorld)); state.lod = allow && lods[1] && d < 19 ? lods[1] : lods[0]; blossoms.geometry = state.lod; },

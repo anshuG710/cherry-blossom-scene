@@ -23,7 +23,8 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 
 | What | How |
 | --- | --- |
-| Look around | Drag to orbit, scroll or pinch to zoom |
+| Look around | Drag to orbit |
+| Look closely | Scroll or pinch on anything: the camera travels there, close enough to count the stamens of a single blossom. Zoom out to return |
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
 | Photo mode | The camera button or `P`; `Esc` leaves |
@@ -48,6 +49,8 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/post.js` | Contact shadows, bloom, sun shafts, soft focus, film-like tone and grain |
 | `src/land.js`, `src/meadow.js` | Ground, distant mountains and forest, grass, reeds and wildflowers |
 | `src/cherry.js`, `src/petals.js` | The two old cherry trees, falling and landed petals |
+| `src/zoom.js`, `src/solids.js` | Zoom toward whatever is under the pointer or the fingers |
+| `src/closeup.js` | Blossom within arm's reach: modelled petals, stamens, stalks and twigs |
 | `src/river.js` | Water with real reflections, a visible bed, ripples and rain rings |
 | `src/weather.js` | Rain, mist, petal storm and wet surfaces |
 | `src/creatures.js`, `src/ecosystem.js` | Deer, koi and cranes |
@@ -78,6 +81,8 @@ Phones, tablets and weaker computers get the **light build**. Everything else ge
 - The river mirrors a simplified valley, on every fourth frame.
 - The sun's shadows are drawn only when the light changes.
 - Panels are tinted instead of frosted.
+
+In both builds the blossoms are pictures until the camera is about two metres away. There they give way to modelled flowers, and only the ones in view are drawn.
 
 It aims for 60 frames a second and lowers sharpness, then grass and petals, until the phone keeps up. If that is still not enough, it settles on an even 30. When there is room it recovers.
 

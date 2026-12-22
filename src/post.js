@@ -27,7 +27,7 @@ export function makePost(renderer, scene, camera) {
      vec3 n=normalize(cross(dFdx(p),dFdy(p)));float spin=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
      float R=.55+z*.022,scale=R*reach/z,sum=0.;
      for(int i=0;i<12;i++){float a=(float(i)+.5)/12.,t=a*17.3+spin;vec2 o=vec2(cos(t),sin(t)*lens.x/lens.y)*scale*a;vec3 v=viewAt(vUv+o)-p;float vv=dot(v,v),vn=dot(v,n)-.005-.0016*z-.085*sqrt(vv);sum+=max(0.,vn)/(vv+.03)*max(0.,1.-vv/(R*R));}
-     float ao=clamp(1.-sum*R*.50,0.,1.);gl_FragColor=vec4(mix(ao,1.,smoothstep(34.,92.,z)),0.,0.,1.);}`, { depth, lens, range2, reach: { value: 1 } });
+     float ao=clamp(1.-sum*R*.50,0.,1.);gl_FragColor=vec4(mix(ao,1.,max(smoothstep(34.,92.,z),smoothstep(3.6,1.2,z))),0.,0.,1.);}`, { depth, lens, range2, reach: { value: 1 } });
   const down = pass(`varying vec2 vUv;uniform sampler2D map;uniform vec2 texel;uniform float first;
     vec3 tap(vec2 o){vec3 c=min(texture2D(map,vUv+o*texel).rgb,vec3(40.));if(first>.5){float l=max(c.r,max(c.g,c.b));c*=smoothstep(.75,2.4,l)/(1.+l*.12);}return c;}
     void main(){vec3 c=tap(vec2(0.))*.125;c+=(tap(vec2(-1.,-1.))+tap(vec2(1.,-1.))+tap(vec2(-1.,1.))+tap(vec2(1.,1.)))*.125;

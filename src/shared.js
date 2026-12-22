@@ -14,6 +14,7 @@ export const shared = {
   uUplight: { value: new THREE.Vector4(0, 0, 0, 0) },           // light build: the lamp at the old cherry's foot, x y z and strength
   uSun: { value: new THREE.Color() }, uSky: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) },   // light build: sunlight, and skylight as nine numbers
   uView: { value: 900 },                                       // light build: how many pixels tall the picture is
+  uClose: { value: new THREE.Vector4(0, -1e4, 0, 0) },          // the camera, and how near blossom turns from pictures into flowers (closeup.js)
   uShade: { value: null }, uShadeAt: { value: new THREE.Matrix4() },                                           // light build: the sun's shadow map
 };
 
@@ -125,7 +126,7 @@ export function matte({ roughness, metalness, ...rest }) {
 }
 // Leaves, petals and blades are far smaller than the light that falls on them, so the light build works their light out
 // once per corner. What is left for each pixel is one look at a picture.
-export const leafGLSL = () => `
+export const lightGLSL = () => `
 uniform vec3 uSun;uniform vec3 uSky[9];uniform highp sampler2D uShade;uniform mat4 uShadeAt;varying vec3 vLight;varying vec3 vAdd;
 ${hazeGLSL}${lampLiteGLSL}
 #include <packing>
@@ -134,6 +135,8 @@ vec3 skyAt(vec3 n){return max(vec3(0.),uSky[0]*.282095+(uSky[1]*n.y+uSky[2]*n.z+
 float shadeTap(vec2 q,float z){return step(z,unpackRGBAToDepth(texture2D(uShade,q)));}
 float shadeAt(vec3 p){vec4 c=uShadeAt*vec4(p,1.);vec3 q=c.xyz/c.w;if(q.x<.01||q.y<.01||q.x>.99||q.y>.99||q.z>1.)return 1.;q.z-=.0012;
  return .25*(shadeTap(q.xy+vec2(-.0011,.0004),q.z)+shadeTap(q.xy+vec2(.0011,-.0004),q.z)+shadeTap(q.xy+vec2(.0004,.0011),q.z)+shadeTap(q.xy+vec2(-.0004,-.0011),q.z));}
+`;
+export const leafGLSL = () => `${lightGLSL()}
 /** Light on a thin surface at p facing n. through: what glows through it; open: how much sky it sees; lit: sunlight that gets there. */
 void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
  vec3 look=p-cameraPosition;float facing=dot(n,uSunDir);

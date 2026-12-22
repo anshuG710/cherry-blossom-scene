@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { walkHeight, clearWalk, walkingPath } from './navigation.js';
 
-export function makeWalking({scene,camera,controls,canvas,avatar,onStart}) {
+export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove}) {
   let enabled=false,available=false,path=[],phase=0,pointer=null,arrive=null;
   const stick=new THREE.Vector2(),joystick=document.getElementById('joystick'),knob=document.getElementById('joystick-knob');let stickPointer=null;
   const touches=new Set();
@@ -48,10 +48,10 @@ export function makeWalking({scene,camera,controls,canvas,avatar,onStart}) {
     get pending(){return !!arrive;},
     setAvailable(on){available=on;document.getElementById('walk-pad').hidden=!on;if(!on)clear();},
     set(on){enabled=on;clear();document.body.classList.toggle('walking',on);document.getElementById('walk-toggle').setAttribute('aria-pressed',String(on));
-      if(on){status.textContent='WASD / arrows / joystick · tap ground to walk · drag to look';controls.minDistance=4;controls.maxDistance=18;controls.maxPolarAngle=Math.PI*.46;
+      if(on){status.textContent='WASD / arrows / joystick · tap ground to walk · drag to look';controls.maxDistance=18;
         // Start behind the avatar, so forward on the joystick or W walks the way it faces.
         const facing=avatar.root.rotation.y;controls.target.copy(avatar.root.position).add(new THREE.Vector3(0,1.1,0));camera.position.copy(controls.target).add(new THREE.Vector3(-Math.sin(facing)*5.6,2.0,-Math.cos(facing)*5.6));controls.update();}
-      else status.textContent='';
+      else{status.textContent='';controls.maxDistance=85;}
     },
     update(dt){
       if(!enabled)return;
@@ -64,7 +64,7 @@ export function makeWalking({scene,camera,controls,canvas,avatar,onStart}) {
       const distance=Math.min(move.length(),dt*3.2);move.normalize().multiplyScalar(distance);
       const next={x:p.x+move.x,z:p.z+move.z};
       const moving=distance>0&&clearWalk(p,next);
-      if(moving){delta.copy(p);p.set(next.x,walkHeight(next.x,next.z),next.z);delta.subVectors(p,delta);camera.position.add(delta);controls.target.add(delta);
+      if(moving){delta.copy(p);p.set(next.x,walkHeight(next.x,next.z),next.z);delta.subVectors(p,delta);camera.position.add(delta);controls.target.add(delta);onMove(dt);
         const angle=Math.atan2(move.x,move.z);avatar.root.rotation.y+=Math.atan2(Math.sin(angle-avatar.root.rotation.y),Math.cos(angle-avatar.root.rotation.y))*Math.min(1,dt*12);phase+=dt;
       }else if(distance>0){path=[];marker.visible=false;status.textContent='Use the bridge to cross; keep clear of walls and trees.';}
       avatar.walk(phase,moving);

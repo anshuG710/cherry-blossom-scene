@@ -140,11 +140,11 @@ export function makeSky(scene, renderer, assets) {
     uniforms.disc.value.copy(state.sunColor).multiplyScalar(visible * (1 - amount) * .9);
     const key = [from, to, mix.toFixed(2), weather.name, amount.toFixed(2), need.every(n => assets.sky[n])].join();
     if (key !== lastKey) { lastKey = key; dirty = true; }
-    // Light build: the same sky as nine numbers, measured beforehand (build-lite.py), instead of a filtered picture.
-    if (build.lite) for (let i = 0; i < 9; i++) {
+    // The same sky as nine numbers, measured beforehand (build-lite.py): lights the whole light build, and close-up blossom everywhere.
+    for (let i = 0; i < 9; i++) {
       const v = shared.uSky.value[i].set(0, 0, 0), g = uniforms.below.value, k = skylight.below[i]; v.set(g.r * k, g.g * k, g.b * k);
       v.addScaledVector(work.fromArray(skylight[from][i]), w.x).addScaledVector(work.fromArray(skylight[to][i]), w.y); if (C) v.addScaledVector(work.fromArray(skylight[weather.name][i]), w.z);
-      nine.sh.coefficients[i].copy(v.multiplyScalar(state.env));
+      v.multiplyScalar(state.env); if (build.lite) nine.sh.coefficients[i].copy(v);
     }
     return state;
   }
