@@ -1,6 +1,6 @@
 /* ── Chat panel ──────────────────────────────────────────────────────── */
 .chat-card{
-  position:fixed;right:40px;top:99px;width:370px;z-index:5;
+  position:fixed;right:var(--edge);top:84px;width:370px;z-index:5;
   display:flex;flex-direction:column;
   max-height:calc(100dvh - 120px);
 }
@@ -31,7 +31,7 @@
 #chat-name-step{animation:stepIn .28s ease both}
 #chat-name-step[hidden]{display:none!important}
 .chat-name-heading{
-  font-family:'Italiana',Georgia,serif;
+  font-weight:400;  font-family:'Italiana',Georgia,serif;
   font-size:30px;line-height:1.2;margin:0 0 6px;
 }
 .chat-name-intro{color:#c4cdc0;line-height:1.7;font-size:13px;margin:8px 0 18px}

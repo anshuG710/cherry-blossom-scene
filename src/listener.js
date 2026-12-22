@@ -1,86 +1,87 @@
 import * as THREE from 'three';
+import { creature, personMaterial } from './creatures.js';
 
-// A small articulated character, modeled in the same soft style as the valley.
+const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
+const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const SEAT = .60;                                              // hip height when seated on bench.js's slats
+// Joint order in creatures.json.
+const PELVIS = 0, CHEST = 1, NECK = 2, HEAD = 3, side = s => s < 0 ? 0 : 1;
+
+/** The visitor: sits, puts headphones on, listens, stands up and walks. Limbs are solved so that lengths never stretch. */
 export function makeListener(bench, look = {}) {
   const root = new THREE.Group(); root.visible = false; bench.add(root);
-  const skin = new THREE.MeshStandardMaterial({color:'#c99377',roughness:.85});
-  const shirt = new THREE.MeshStandardMaterial({color:look.shirt||'#9fae95',roughness:1});
-  const pants = new THREE.MeshStandardMaterial({color:'#344558',roughness:.95});
-  const hair = new THREE.MeshStandardMaterial({color:'#302725',roughness:1});
-  const shoes = new THREE.MeshStandardMaterial({color:'#e4dac7',roughness:.8});
-  const black = new THREE.MeshStandardMaterial({color:'#242a30',roughness:.45,metalness:.25});
-  function ellipsoid(parent,material,x,y,z,sx,sy,sz){
-    const m=new THREE.Mesh(new THREE.SphereGeometry(1,18,12),material);
-    m.position.set(x,y,z);m.scale.set(sx,sy,sz);m.castShadow=m.receiveShadow=true;parent.add(m);return m;
+  const { root: figure, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure);
+  const black = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: .38, metalness: .35 }), pad = new THREE.MeshStandardMaterial({ color: '#3a332e', roughness: .85 }), trim = new THREE.MeshStandardMaterial({ color: '#4d4a46', roughness: .42, metalness: .35 });
+  const headphones = new THREE.Group(); root.add(headphones);
+  const add = (geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; headphones.add(m); return m; };
+  const band = new THREE.TorusGeometry(.112, .008, 8, 36, Math.PI); band.scale(1, 1.36, 1.5); add(band, black);
+  const lining = new THREE.TorusGeometry(.105, .009, 6, 24, Math.PI * .6); lining.rotateZ(Math.PI * .2).scale(1, 1.36, 1.7); add(lining, pad);
+  for (const s of [-1, 1]) {
+    const cup = new THREE.CylinderGeometry(.037, .041, .026, 26).rotateZ(Math.PI / 2).scale(1, 1.18, 1), ring = new THREE.TorusGeometry(.030, .0125, 8, 22).rotateY(Math.PI / 2).scale(1, 1.18, 1), cap = new THREE.CylinderGeometry(.026, .026, .003, 22).rotateZ(Math.PI / 2).scale(1, 1.18, 1);
+    add(cup, black, s * .117, -.004, 0); add(ring, pad, s * .100, -.004, 0); add(cap, trim, s * .1315, -.004, 0);
   }
-  const pelvis=ellipsoid(root,pants,0,1,0,.23,.16,.16);
-  const torso=ellipsoid(root,shirt,0,1.34,0,.29,.36,.18);
-  const head=new THREE.Group();root.add(head);
-  ellipsoid(head,skin,0,0,0,.185,.23,.17);
-  ellipsoid(head,hair,0,.1,-.025,.19,.16,.175);
-  ellipsoid(head,skin,0,-.015,.165,.038,.049,.044);
-  for(const side of [-1,1]){
-    ellipsoid(head,skin,side*.183,-.018,0,.04,.065,.04);
-    ellipsoid(head,black,side*.067,.019,.151,.016,.012,.009);
-    ellipsoid(head,hair,side*.067,.065,.147,.04,.01,.009);
+  const worn = V(0, 1.842, .0).sub(rest[HEAD]);
+
+  const qA = new THREE.Quaternion(), qTorso = new THREE.Quaternion(), qHead = new THREE.Quaternion(), qPelvis = new THREE.Quaternion(), e = new THREE.Euler(), v1 = V(0, 0, 0), v2 = V(0, 0, 0), mid = V(0, 0, 0), aim = V(0, 0, 0), hip = V(0, 0, 0);
+  const from = (i, j) => rest[j].clone().sub(rest[i]).normalize(), legDirs = [-1, 1].map(s => [from(4 + side(s), 6 + side(s)), from(6 + side(s), 8 + side(s))]), armDirs = [-1, 1].map(s => [from(10 + side(s), 12 + side(s)), from(12 + side(s), 14 + side(s))]);
+  const span = (i, j) => rest[i].distanceTo(rest[j]), thigh = span(4, 6), shin = span(6, 8), upper = span(10, 12), fore = span(12, 14);
+  /** Two-bone reach from `a` towards `b`, bending towards `pole`; returns the reachable end point. */
+  function reach(a, b, l1, l2, pole, first, second, dirs) {
+    v1.subVectors(b, a); let d = v1.length(); const most = (l1 + l2) * .999; if (d > most) { v1.multiplyScalar(most / d); d = most; } aim.copy(a).add(v1); v1.normalize();
+    const along = clamp((d * d + l1 * l1 - l2 * l2) / (2 * d), -l1, l1), out = Math.sqrt(Math.max(0, l1 * l1 - along * along));
+    v2.copy(pole).addScaledVector(v1, -pole.dot(v1)).normalize(); mid.copy(a).addScaledVector(v1, along).addScaledVector(v2, out);
+    bones[first].position.copy(a); bones[first].quaternion.setFromUnitVectors(dirs[0], v2.subVectors(mid, a).normalize());
+    bones[second].position.copy(mid); bones[second].quaternion.setFromUnitVectors(dirs[1], v2.subVectors(aim, mid).normalize());
+    return aim;
   }
-  const neck=ellipsoid(root,skin,0,1.65,0,.075,.11,.07);
-  const headphones=new THREE.Group();root.add(headphones);
-  const arc=new THREE.Mesh(new THREE.TorusGeometry(.225,.021,8,28,Math.PI),black);
-  headphones.add(arc);
-  for(const side of [-1,1]){
-    ellipsoid(headphones,black,side*.222,-.028,0,.047,.09,.075);
-    ellipsoid(headphones,shoes,side*.25,-.028,0,.01,.055,.05);
+  const turn = (q, x = 0, y = 0, z = 0) => q.setFromEuler(e.set(x, y, z));
+  const onTorso = i => v2.subVectors(rest[i], rest[CHEST]).applyQuaternion(qTorso).add(hip).clone();
+  function trunk(breath, nod, tilt = 0) {
+    bones[PELVIS].position.copy(hip); bones[PELVIS].quaternion.copy(qPelvis); bones[CHEST].position.copy(hip); bones[CHEST].quaternion.copy(qTorso); bones[CHEST].scale.set(1 + breath * .4, 1, 1 + breath);
+    bones[NECK].position.copy(onTorso(NECK)); bones[NECK].quaternion.copy(qTorso).slerp(qHead, .5);
+    v2.subVectors(rest[HEAD], rest[NECK]).applyQuaternion(bones[NECK].quaternion); bones[HEAD].position.copy(bones[NECK].position).add(v2); bones[HEAD].quaternion.copy(qHead).multiply(turn(qA, nod, 0, tilt));
   }
-  const limbs=[];
-  function limb(material,radius){
-    const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(radius,1,4,10),material);
-    mesh.castShadow=true;root.add(mesh);limbs.push(mesh);return mesh;
+  const pole = V(0, 0, 0), goal = V(0, 0, 0), start = V(0, 0, 0);
+  function leg(s, ankle, pitch, open = 0) {
+    const i = side(s); start.subVectors(rest[4 + i], rest[PELVIS]).applyQuaternion(qPelvis).add(hip);
+    const end = reach(start, ankle, thigh, shin, pole.set(s * open, .15, 1), 4 + i, 6 + i, legDirs[i]); bones[8 + i].position.copy(end); turn(bones[8 + i].quaternion, pitch, s * .10, 0);
   }
-  const legs=[-1,1].map(side=>({side,thigh:limb(pants,.105),shin:limb(pants,.08),foot:ellipsoid(root,shoes,0,0,0,.10,.07,.21)}));
-  const arms=[-1,1].map(side=>({side,upper:limb(shirt,.075),fore:limb(skin,.057),hand:ellipsoid(root,skin,0,0,0,.055,.075,.04)}));
-  const up=new THREE.Vector3(0,1,0),a=new THREE.Vector3(),b=new THREE.Vector3();
-  function bone(mesh,start,end,radius){a.fromArray(start);b.fromArray(end);mesh.position.copy(a).add(b).multiplyScalar(.5);const length=a.distanceTo(b);mesh.quaternion.setFromUnitVectors(up,b.sub(a).normalize());mesh.scale.y=length/(1+radius*2);}
-  const smooth=(x)=>{x=THREE.MathUtils.clamp(x,0,1);return x*x*(3-2*x);};
-  function update(seconds,playing=false){
-    headphones.visible=true;
-    const sit=smooth((seconds-1.1)/1.6),wear=smooth((seconds-2.9)/1.5),lower=smooth((seconds-4.4)/.7);
-    root.position.z=THREE.MathUtils.lerp(.8,0,sit);
-    const hipY=THREE.MathUtils.lerp(1.10,1.0,sit),lean=Math.sin(sit*Math.PI)*.12;
-    pelvis.position.y=hipY;torso.position.set(0,hipY+.31,lean);torso.rotation.x=lean;
-    head.position.set(0,hipY+.77,lean*.3);head.rotation.x=playing?Math.sin(seconds*1.5)*.025:0;
-    neck.position.set(0,hipY+.63,0);
-    for(const leg of legs){const x=leg.side*.145,kneeY=THREE.MathUtils.lerp(.57,.80,sit),kneeZ=.04+sit*.46;
-      bone(leg.thigh,[x,hipY,0],[x,kneeY,kneeZ],.105);
-      bone(leg.shin,[x,kneeY,kneeZ],[x,.16,kneeZ+.09],.08);
-      leg.foot.position.set(x,.105,kneeZ+.19);
+  function arm(s, wrist, out, hand) {
+    const i = side(s), end = reach(onTorso(10 + i), wrist, upper, fore, pole.set(s * out, -.35, -1), 10 + i, 12 + i, armDirs[i]); bones[14 + i].position.copy(end); bones[14 + i].quaternion.copy(hand);
+  }
+
+  function update(seconds, playing = false) {
+    headphones.visible = true;
+    const sit = smooth((seconds - 1.1) / 1.6), wear = smooth((seconds - 2.9) / 1.5), lower = smooth((seconds - 4.4) / .8), lean = Math.sin(sit * Math.PI);
+    root.position.z = lerp(.62, 0, sit);
+    const beat = playing ? 1 : .25, sway = Math.sin(seconds * .9) * .035 * beat, breath = Math.sin(seconds * 1.55) * .011;
+    hip.set(sway * .2 * sit, lerp(1.045, SEAT, sit), lerp(0, -.185, sit)); turn(qPelvis, -.12 * sit, 0, 0);
+    turn(qTorso, .62 * lean - .17 * sit * (1 - lean), sway * .4 * sit, sway * .6 * sit); turn(qHead, .16 * sit * (1 - lean) + .2 * lean, sway * 1.2 * sit, sway * sit);
+    trunk(breath, playing ? Math.sin(seconds * 2.9) * .022 : 0, 0);
+    for (const s of [-1, 1]) leg(s, goal.set(s * lerp(.115, .150, sit), .128, lerp(0, .335 + (s > 0 ? .06 : -.02), sit)), 0, .25 * sit);
+    // Lift the headphones from the lap to the ears, then let the hands settle on the thighs.
+    v1.copy(worn).applyQuaternion(bones[HEAD].quaternion).add(bones[HEAD].position); goal.set(0, hip.y + .22, hip.z + .33); const arcUp = Math.sin(wear * Math.PI) * .10;
+    headphones.position.lerpVectors(goal, v1, wear); headphones.position.z += arcUp; headphones.quaternion.copy(bones[HEAD].quaternion).slerp(turn(qA, -1.25, 0, 0), 1 - wear);
+    const hold = headphones.position.clone();
+    for (const s of [-1, 1]) {
+      const held = V(s * .155, hold.y - .055, hold.z - .01), lap = V(s * .125, hip.y + .125, hip.z + .30 + (s > 0 ? .03 : 0)), wrist = held.lerp(lap, lower), hang = V(s * .275, hip.y - .12, hip.z + .05);
+      const ready = smooth(seconds / 1.0); wrist.lerp(hang, (1 - ready) * (1 - sit)); const hand = turn(new THREE.Quaternion(), lerp(-2.5 * wear, -1.38, lower) * Math.max(ready, sit), 0, s * lerp(.1, -.18, lower));
+      arm(s, wrist, lerp(1.1, .75, lower), hand);
     }
-    const headphonesY=THREE.MathUtils.lerp(hipY+.12,hipY+.84,wear),headphonesZ=THREE.MathUtils.lerp(.40,0,wear);
-    headphones.position.set(0,headphonesY,headphonesZ);headphones.rotation.x=(1-wear)*-.7;
-    for(const arm of arms){const side=arm.side;
-      const handY=THREE.MathUtils.lerp(headphonesY-.035,hipY+.03,lower),handZ=THREE.MathUtils.lerp(headphonesZ,.35,lower);
-      const elbowY=THREE.MathUtils.lerp(hipY+.04,hipY+.39,wear*(1-lower));
-      bone(arm.upper,[side*.255,hipY+.5,lean],[side*.34,elbowY,.20],.075);
-      bone(arm.fore,[side*.34,elbowY,.20],[side*.24,handY,handZ],.057);
-      arm.hand.position.set(side*.24,handY,handZ);
+  }
+  let stride = 0; const api = { root, update, walk, onStep: null };
+  function walk(seconds, moving) {
+    const count = Math.floor(seconds * 8.4 / Math.PI + .1); if (moving && count !== stride) api.onStep?.(); stride = count;
+    headphones.visible = false;
+    const phase = seconds * 8.4, pace = moving ? 1 : 0, swing = Math.sin(phase) * pace, idle = performance.now() * .001;
+    hip.set(Math.sin(phase) * .012 * pace, lerp(1.045, 1.012 - Math.abs(Math.sin(phase)) * .030 + .012, pace), 0); turn(qPelvis, 0, -swing * .10, Math.cos(phase) * .03 * pace);
+    turn(qTorso, .055 * pace, swing * .12, 0); turn(qHead, .01 + (moving ? 0 : Math.sin(idle * .6) * .02), moving ? 0 : Math.sin(idle * .37) * .16, 0); trunk(Math.sin(idle * 1.5) * .009, 0);
+    for (const s of [-1, 1]) {
+      const a = phase + (s < 0 ? 0 : Math.PI), z = Math.sin(a) * .36 * pace, forward = Math.max(0, Math.cos(a)) * pace, back = Math.max(0, -Math.sin(a)) * pace;
+      leg(s, goal.set(s * lerp(.115, .085, pace), .128 + forward * .135 + back * .075, z - .02 * pace), (back * .62 - Math.max(0, Math.sin(a)) * .30 * pace) * (1 - .4 * forward));
+      const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s)); arm(s, V(shoulder.x + s * .062, shoulder.y - .60 + Math.max(0, w) * .10, shoulder.z + .055 + w * .27), .35, turn(new THREE.Quaternion(), -w * .55 - .1 * pace, 0, 0));
     }
   }
   update(0);
-  function walk(seconds, moving) {
-    headphones.visible=false;
-    const stride=moving?Math.sin(seconds*9):0, bob=moving?Math.abs(Math.sin(seconds*9))*.035:0;
-    pelvis.position.y=1.05+bob;torso.position.set(0,1.36+bob,0);torso.rotation.x=moving?.04:0;
-    head.position.set(0,1.82+bob,0);head.rotation.x=0;neck.position.set(0,1.68+bob,0);
-    for(const leg of legs){const x=leg.side*.145,s=stride*leg.side;
-      bone(leg.thigh,[x,1.05+bob,0],[x,.59, s*.22],.105);
-      bone(leg.shin,[x,.59,s*.22],[x,.15+Math.max(0,s)*.14,s*.4],.08);
-      leg.foot.position.set(x,.08+Math.max(0,s)*.14,.1+s*.4);
-    }
-    for(const arm of arms){const x=arm.side*.3,s=-stride*arm.side;
-      bone(arm.upper,[x,1.55+bob,0],[x,.99+bob,s*.16],.075);
-      bone(arm.fore,[x,.99+bob,s*.16],[x,.76+bob,s*.3],.057);
-      arm.hand.position.set(x,.74+bob,s*.3);
-    }
-  }
-  return {root,update,walk};
+  return api;
 }

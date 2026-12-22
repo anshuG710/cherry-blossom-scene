@@ -1,41 +1,39 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { bridge, bridgeHeight } from './navigation.js';
-import { woodMaterial } from './materials.js';
+import { ground } from './landscape.js';
+import { timber, slab, turned, sweep, kit, buildingMaterials, between } from './joinery.js';
 
+/** An arched timber footbridge: worn deck boards, curved rails between capped posts, log piers. */
 export function makeBridge(scene) {
-  const wood = woodMaterial('#d0b08b');
-  const planks = [], rails = [], bolts = [];
-  const length = bridge.halfLength * 2, count = Math.ceil(length / .38);
-  const left = bridge.x - bridge.halfLength;
-  function box(list, w,h,d,x,y,z) { const g = new THREE.BoxGeometry(w,h,d); g.translate(x,y,z); list.push(g); }
+  const k = kit(), length = bridge.halfLength * 2, left = bridge.x - bridge.halfLength, count = Math.ceil(length / .24), W = bridge.halfWidth;
+  const slopeAt = x => Math.atan2(bridgeHeight(x + .1) - bridgeHeight(x - .1), .2);
   for (let i = 0; i < count; i++) {
-    const x = left + (i + .5) * length / count, y = bridgeHeight(x);
-    box(planks, length/count-.014, .16, bridge.halfWidth*2, x,y-.08,bridge.z);
-    for (const side of [-1,1]) box(bolts,.04,.008,.04,x,y+.006,bridge.z+side*1.35);
+    const x = left + (i + .5) * length / count;
+    k.add('deck', timber(length / count - .012, .06, W * 2 + between(-.03, .03), { bevel: .008, tone: between(.72, 1.12) }), x, bridgeHeight(x) - .03 + between(-.004, .004), bridge.z + between(-.012, .012), 0, 0, slopeAt(x));
+    for (const side of [-1, 1]) k.add('iron', turned([[.016, 0], [.013, .007], [0, .009]], 6), x, bridgeHeight(x) + .001, bridge.z + side * (W - .3));
   }
-  for (const side of [-1,1]) {
-    const z = bridge.z + side * bridge.halfWidth;
-    for (let i=0;i<=12;i++) {
-      const x=left+i*length/12, y=bridgeHeight(x);
-      box(rails,.13,1.14,.13,x,y+.49,z);
-      box(rails,.19,.08,.19,x,y+1.08,z);
-      if (i<12) for (const height of [.45,1]) {
-        const end=left+(i+1)*length/12, endY=bridgeHeight(end);
-        const g=new THREE.BoxGeometry(Math.hypot(end-x,endY-y),.095,.11);
-        g.rotateZ(Math.atan2(endY-y,end-x)); g.translate((x+end)/2,(y+endY)/2+height,z); rails.push(g);
-      }
-    }
-    for (const fraction of [.2,.5,.8]) {
-      const x=left+length*fraction, h=bridgeHeight(x);
-      box(rails,.28,h+.6,.28,x,(h-.6)/2,z);
+  const arch = (z, lift, from = 0, to = 1, n = 28) => Array.from({ length: n + 1 }, (_, i) => { const x = left + length * (from + (to - from) * i / n); return [x, bridgeHeight(x) + lift, z]; });
+  const bar = (w, h) => [[-w, -h], [w, -h], [w, h], [-w, h]];
+  for (const side of [-1, 1]) {
+    const z = bridge.z + side * W;
+    k.add('wood', sweep(bar(.09, .16), arch(bridge.z + side * (W - .22), -.22), { tile: 1.5, tone: .9 }));       // girders under the deck
+    k.add('wood', sweep(bar(.05, .07), arch(z, .03), { tile: 1.5 }));                                            // kerb
+    k.add('wood', sweep(bar(.028, .045), arch(z, .42, .01, .99), { tile: 1.5 })); k.add('wood', sweep([[-.05, -.03], [.05, -.03], [.06, .01], [.03, .035], [-.03, .035], [-.06, .01]], arch(z, .86, -.015, 1.015), { tile: 1.5, tone: 1.05 }));
+    for (let i = 0; i <= 8; i++) {
+      const x = left + i * length / 8, y = bridgeHeight(x), main = i % 4 === 0;
+      k.add('wood', main ? turned([[.095, -.45], [.09, .98], [0, .985]], 14) : timber(.085, .98, .085), x, main ? y : y + .4, z);
+      // Giboshi: the bronze onion caps that keep rain out of the main posts.
+      if (main) k.add('bronze', turned([[.098, -.09], [.102, -.02], [.1, .0], [.075, .015], [.07, .05], [.1, .1], [.108, .15], [.085, .205], [.035, .25], [.012, .30], [0, .31]], 16), x, y + .98, z);
+      if (i < 8) for (const f of [1 / 3, 2 / 3]) { const xx = x + f * length / 8; k.add('wood', timber(.045, .38, .045), xx, bridgeHeight(xx) + .22, z); }
     }
   }
-  function combined(parts, material) {
-    const mesh=new THREE.Mesh(mergeGeometries(parts),material); parts.forEach(g=>g.dispose());
-    mesh.castShadow=mesh.receiveShadow=true; scene.add(mesh); return mesh;
+  for (const f of [.24, .5, .76]) {                                                                              // piers and their cross-ties
+    const x = left + length * f, h = bridgeHeight(x);
+    for (const side of [-1, 1]) k.add('wood', turned([[.15, -1.4], [.14, h - .3], [0, h - .3]], 12), x, 0, bridge.z + side * (W - .28), 0, side * -.05);
+    k.add('wood', timber(.16, .2, W * 2 + .3), x, h - .42, bridge.z); k.add('wood', timber(.09, .12, W * 2), x, h - .95, bridge.z);
   }
-  const deck=combined(planks,wood); deck.userData.walkSurface=true;
-  combined(rails,wood); combined(bolts,new THREE.MeshStandardMaterial({color:'#403b34',metalness:.7,roughness:.5}));
+  for (const s of [-1, 1]) { const x = bridge.x + s * (bridge.halfLength + .1); k.add('stone', slab(1.1, 1.1, W * 2 + .7, .95), x, ground(x, bridge.z) - .44, bridge.z); }
+  const shelf = buildingMaterials(), root = new THREE.Group(); root.name = 'bridge'; scene.add(root);
+  const { deck } = k.build(root, { ...shelf, deck: shelf.grey, iron: shelf.black }); deck.userData.walkSurface = true;
   return deck;
 }

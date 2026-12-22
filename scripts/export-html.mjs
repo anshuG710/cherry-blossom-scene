@@ -5,7 +5,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises';
 const result = await build({
   entryPoints: ['src/main.js'], bundle: true, minify: true,
   format: 'iife', target: 'es2020', outfile: 'app.js', write: false,
-  loader: { '.png': 'dataurl', '.jpg': 'dataurl', '.svg': 'dataurl', '.mp3': 'dataurl' },
+  loader: { '.png': 'dataurl', '.jpg': 'dataurl', '.svg': 'dataurl', '.webp': 'dataurl', '.bin': 'dataurl', '.mp3': 'dataurl' },
   // The single-file export is a classic script, so provide Vite's env values explicitly.
   define: { 'import.meta.env': JSON.stringify({
     VITE_SUPABASE_URL: process.env.VITE_SUPABASE_URL || '',
