@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { build } from './performance.js';
 
 // Uniforms every shader in the valley reads by reference: update once, seen everywhere.
 export const shared = {
@@ -9,6 +10,12 @@ export const shared = {
   uHaze: { value: new THREE.Color('#b9c4d6') }, uGlow: { value: new THREE.Color('#ffd9b0') },
   uAir: { value: new THREE.Vector4(.0016, .0, .16, 1) },      // haze density, mist density, mist falloff, glow amount
   uLampMap: { value: null }, uLamps: { value: 0 },             // every lantern in the valley, painted into one map
+  uNoise: { value: null },                                      // light build: the value noise below, baked once
+  uUplight: { value: new THREE.Vector4(0, 0, 0, 0) },           // light build: the lamp at the old cherry's foot, x y z and strength
+  uSun: { value: new THREE.Color() }, uSky: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) },   // light build: sunlight, and skylight as nine numbers
+  uView: { value: 900 },                                       // light build: how many pixels tall the picture is
+  uClose: { value: new THREE.Vector4(0, -1e4, 0, 0) },          // the camera, and how near blossom turns from pictures into flowers (closeup.js)
+  uShade: { value: null }, uShadeAt: { value: new THREE.Matrix4() },                                           // light build: the sun's shadow map
 };
 
 // The same moving wind field as weather.js, for vertex shaders.
@@ -53,6 +60,14 @@ export function paintLamps(lamps) {
   const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map; heights.length = 0; return map;
 }
 const heights = [];
+const lampLiteGLSL = `
+uniform sampler2D uLampMap;uniform float uLamps;uniform vec4 uUplight;
+vec3 lampLight(vec3 p,vec3 n){
+ vec3 sum=vec3(0.),up=uUplight.xyz-p;float d=length(up);if(uUplight.w>.01&&d<24.){float open=1.-pow(d/24.,4.);sum=vec3(1.,.77,.62)*uUplight.w*open*open*pow(max(d,.4),-1.6)*max(0.,dot(n,up/d)*.75+.25)*.318;}
+ vec2 q=(p.xz-vec2(${LAMPS.x.toFixed(1)},${LAMPS.z.toFixed(1)}))/${LAMPS.span.toFixed(1)};if(q.x<.004||q.y<.004||q.x>.996||q.y>.996)return sum;
+ vec4 c=texture2D(uLampMap,q);float above=c.a-p.y,low=max(0.,-above),high=max(0.,above-2.6);
+ return sum+c.rgb*(.55+.35*n.y)*exp(-low*low*.16-high*high*.1)*uLamps;}
+`;
 const lampGLSL = `
 uniform sampler2D uLampMap;uniform float uLamps;
 vec3 lampLight(vec3 p,vec3 n){
@@ -62,6 +77,75 @@ vec3 lampLight(vec3 p,vec3 n){
  float above=c.a-p.y;vec3 way=normalize(vec3(gx,c.r*(.35+.35*clamp(above,-1.,1.)),gz)+1e-5);
  return c.rgb*(.25+.75*clamp(dot(n,way)*.6+.4,0.,1.))*exp(-pow(max(0.,-above),2.)*.16-pow(max(0.,above-2.6),2.)*.1)*uLamps;}
 `;
+// ── The light build's cheaper shading ───────────────────────────────────────
+// Noise is looked up instead of computed; ambient light and soft reflections come from nine numbers (see sky.js)
+// instead of a filtered cube map; shadows take four samples; lanterns take one.
+const NOISE = /float vnoise\(vec2 p\)\{[^\n]*\n/;
+/** Four scales of value noise in one tile: r repeats every 64 cells, g 128, b 32, a 16. */
+export function bakeNoise() {
+  const S = 256, data = new Uint8Array(S * S * 4), f = t => t * t * (3 - 2 * t); let seed = 9127;
+  [64, 128, 32, 16].forEach((cells, channel) => {
+    const at = new Uint8Array(cells * cells), k = S / cells; for (let i = 0; i < at.length; i++) { seed = (1664525 * seed + 1013904223) >>> 0; at[i] = seed >>> 24; }
+    const cell = (x, y) => at[(y % cells) * cells + x % cells];
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      const X = x / k, Y = y / k, i = Math.floor(X), j = Math.floor(Y), u = f(X - i), v = f(Y - j);
+      data[(y * S + x) * 4 + channel] = (cell(i, j) * (1 - u) + cell(i + 1, j) * u) * (1 - v) + (cell(i, j + 1) * (1 - u) + cell(i + 1, j + 1) * u) * v;
+    }
+  });
+  const map = new THREE.DataTexture(data, S, S); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.needsUpdate = true;
+  return shared.uNoise.value = map;
+}
+/** Swap the computed noise in a piece of GLSL for the baked one. */
+export const bakedNoise = glsl => glsl.replace(NOISE, 'uniform sampler2D uNoise;float vnoise(vec2 p){return texture2D(uNoise,(p+.125)/64.).r;}\n');
+const SOFT_SHADOW = `float getShadow(sampler2D shadowMap,vec2 shadowMapSize,float shadowIntensity,float shadowBias,float shadowRadius,vec4 shadowCoord){
+ shadowCoord.xyz/=shadowCoord.w;shadowCoord.z+=shadowBias;vec2 q=shadowCoord.xy;
+ if(q.x<=0.||q.x>=1.||q.y<=0.||q.y>=1.||shadowCoord.z>1.)return 1.;
+ vec2 at=q*shadowMapSize-.5,f=fract(at),texel=1./shadowMapSize,uv=(floor(at)+.5)*texel;
+ float a=texture2DCompare(shadowMap,uv,shadowCoord.z),b=texture2DCompare(shadowMap,uv+vec2(texel.x,0.),shadowCoord.z),c=texture2DCompare(shadowMap,uv+vec2(0.,texel.y),shadowCoord.z),d=texture2DCompare(shadowMap,uv+texel,shadowCoord.z);
+ return mix(1.,mix(mix(a,b,f.x),mix(c,d,f.x),f.y),shadowIntensity);}
+`;
+export function lighten(shader) {
+  let f = shader.fragmentShader;
+  if (NOISE.test(f)) { shader.uniforms.uNoise = shared.uNoise; f = bakedNoise(f); }
+  if (f.includes('#include <shadowmap_pars_fragment>')) {
+    const chunk = THREE.ShaderChunk.shadowmap_pars_fragment, from = chunk.indexOf('float getShadow('), to = chunk.indexOf('vec2 cubeToUV(', from);
+    f = f.replace('#include <shadowmap_pars_fragment>', () => chunk.slice(0, from) + SOFT_SHADOW + chunk.slice(to));
+  }
+  f = f.replace('#include <lights_lambert_fragment>', 'diffuseColor.rgb+=.03;\n#include <lights_lambert_fragment>');   // the pale sheen every rough surface has
+  // What the sky would mirror in each surface, taken from the same nine numbers that light it.
+  if (f.includes('#include <lights_physical_fragment>')) f = f.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+    #ifdef USE_LIGHT_PROBES
+    {vec3 bounce=inverseTransformDirection(reflect(-geometryViewDir,normal),viewMatrix);
+     reflectedLight.indirectSpecular+=max(vec3(0.),shGetIrradianceAt(bounce,lightProbe))*RECIPROCAL_PI*EnvironmentBRDF(normal,geometryViewDir,material.specularColor,material.specularF90,material.roughness);}
+    #endif`);
+  shader.fragmentShader = f;
+}
+/** Matte surfaces: the full build shades them physically, the light build with plain diffuse light. */
+export function matte({ roughness, metalness, ...rest }) {
+  return build.lite ? new THREE.MeshLambertMaterial(rest) : new THREE.MeshStandardMaterial({ roughness: roughness ?? 1, metalness: metalness ?? 0, ...rest });
+}
+// Leaves, petals and blades are far smaller than the light that falls on them, so the light build works their light out
+// once per corner. What is left for each pixel is one look at a picture.
+export const lightGLSL = () => `
+uniform vec3 uSun;uniform vec3 uSky[9];uniform highp sampler2D uShade;uniform mat4 uShadeAt;varying vec3 vLight;varying vec3 vAdd;
+${hazeGLSL}${lampLiteGLSL}
+#include <packing>
+const float SHEEN=.03;                                          // what even a rough surface throws back uncoloured
+vec3 skyAt(vec3 n){return max(vec3(0.),uSky[0]*.282095+(uSky[1]*n.y+uSky[2]*n.z+uSky[3]*n.x)*.325735+(uSky[4]*n.x*n.y+uSky[5]*n.y*n.z+uSky[7]*n.x*n.z)*.273137+uSky[6]*(.236544*n.z*n.z-.078848)+uSky[8]*.136569*(n.x*n.x-n.y*n.y));}
+float shadeTap(vec2 q,float z){return step(z,unpackRGBAToDepth(texture2D(uShade,q)));}
+float shadeAt(vec3 p){vec4 c=uShadeAt*vec4(p,1.);vec3 q=c.xyz/c.w;if(q.x<.01||q.y<.01||q.x>.99||q.y>.99||q.z>1.)return 1.;q.z-=.0012;
+ return .25*(shadeTap(q.xy+vec2(-.0011,.0004),q.z)+shadeTap(q.xy+vec2(.0011,-.0004),q.z)+shadeTap(q.xy+vec2(.0004,.0011),q.z)+shadeTap(q.xy+vec2(-.0004,-.0011),q.z));}
+`;
+export const leafGLSL = () => `${lightGLSL()}
+/** Light on a thin surface at p facing n. through: what glows through it; open: how much sky it sees; lit: sunlight that gets there. */
+void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
+ vec3 look=p-cameraPosition;float facing=dot(n,uSunDir);
+ float soft=max(0.,(facing+.35)/1.35)*.82,glow=max(0.,.35-facing*.65)*(.45+.9*pow(max(0.,dot(normalize(look),uSunDir)),4.));
+ vec3 sky=skyAt(n)*open,c=uSun*.31831*(soft+through*glow)*lit+sky;if(uLamps>.001)c+=lampLight(p,n);
+ vec3 air=applyHaze(vec3(0.),look),clear=applyHaze(vec3(1.),look)-air;vLight=c*clear;vAdd=air+(uSun*.31831*soft*lit+sky)*clear*SHEEN;}
+`;
+export const leafUniforms = () => pick([...hazeUniforms, 'uLampMap', 'uLamps', 'uUplight', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise']);
+export const leafEnd = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir'];
 const patched = new WeakSet();
 
@@ -88,8 +172,8 @@ export function addAtmosphere(root) {
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
       const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
-      if (lit) extend(material, 'lamps', pick(['uLampMap', 'uLamps']), shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${lampGLSL}`)
+      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight'] : ['uLampMap', 'uLamps']), shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL : lampGLSL}`)
           .replace('#include <opaque_fragment>', 'if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));\n#include <opaque_fragment>');
       });
       extend(material, 'haze', pick(hazeUniforms), shader => {
@@ -98,6 +182,7 @@ export function addAtmosphere(root) {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;' + (shader.fragmentShader.includes('uniform vec3 uSunDir;') ? hazeGLSL.replace('uniform vec3 uSunDir;', '') : hazeGLSL))
           .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,(vec4(vHaze,0.)*viewMatrix).xyz);\n#include <tonemapping_fragment>')
           .replace('#include <fog_fragment>', '');
+        if (build.lite && lit) lighten(shader);
       });
       material.needsUpdate = true;
     }
@@ -110,8 +195,9 @@ export const hazeFor = () => pick(hazeUniforms);
 export function translucent(material, amount, tint = '#ffffff') {
   const uniforms = { uThrough: { value: new THREE.Color(tint).multiplyScalar(amount) } };
   return extend(material, 'translucent', uniforms, shader => {
+    const chunk = material.isMeshLambertMaterial ? 'lights_lambert_pars_fragment' : 'lights_physical_pars_fragment';
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uThrough;')
-      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace(
+      .replace(`#include <${chunk}>`, THREE.ShaderChunk[chunk].replace(
         'reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
         `float facingSun=dot(geometryNormal,directLight.direction);
          vec3 soft=directLight.color*(max(0.,(facingSun+.35)/1.35)*.82);

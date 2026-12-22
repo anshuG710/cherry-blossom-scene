@@ -86,7 +86,7 @@ export function makeHouse(scene, ground) {
   // Paper lantern by the entrance and a stone lantern in the garden: the only two real lights here.
   const chochin = new THREE.Group(), ribs = []; for (let i = 0; i <= 18; i++) { const t = i / 18; ribs.push([.02 + .15 * Math.sin(Math.PI * (.12 + .76 * t)) ** .7 + (i % 2 ? .006 : 0), t * .46]); }
   const lk = kit(); lk.add('lamp', turned(ribs, 18, 1)); lk.add('black', turned([[.09, -.03], [.095, .02], [.06, .025]], 14)); lk.add('black', turned([[.06, .44], [.095, .445], [.09, .49], [0, .5]], 14)); lk.add('wood', timber(.012, .16, .012), 0, .56, 0); lk.build(chochin, materials, { shadow: false });
-  chochin.position.set(door + 1.12, 2.02, 3.75); house.add(chochin);
+  chochin.userData.moves = true; chochin.position.set(door + 1.12, 2.02, 3.75); house.add(chochin);
 
   // ── Garden ──
   const gx = hx + Math.sin(.3) * 5.8, gz = hz + Math.cos(.3) * 5.8, garden = kit();

@@ -152,3 +152,8 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
  .listening .music-card{bottom:16px!important;top:auto!important;max-height:40dvh!important}
 }
 @media(max-height:500px){.explore-tools{top:72px}#walk-pad{bottom:16px}}
+
+/* ── Phones and slow machines ──
+   Frosted glass blurs the moving valley behind it again for every frame; tinted glass looks close and costs nothing. */
+@media(pointer:coarse){:root{--glass:rgba(26,35,35,.66);--sheet:rgba(24,33,32,.93)}*,*:before,*:after,::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}}
+.lite{--glass:rgba(26,35,35,.66);--sheet:rgba(24,33,32,.93)}.lite *,.lite ::backdrop{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}

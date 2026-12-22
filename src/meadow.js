@@ -3,8 +3,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { hutPlaces } from './places.js';
 import table from './assets/real/rocks.json';
-import { shared, extend, translucent, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL } from './shared.js';
+import { shared, extend, translucent, matte, bakedNoise, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL } from './shared.js';
 import { packedNormals } from './materials.js';
+import { build } from './performance.js';
 
 let seed = 51229;
 const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
@@ -12,25 +13,7 @@ const range = (a, b) => a + (b - a) * rand();
 
 // ── Grass ────────────────────────────────────────────────────────────────────
 // Blades live on a tile that wraps around the viewer: the meadow is endless, the cost is fixed.
-function bladeField({ count, tile, segments, width, height, blades = 1, fade }) {
-  const position = [], index = [];
-  for (let b = 0; b < blades; b++) {
-    const base = position.length / 3;
-    for (let i = 0; i <= segments; i++) { const t = i / segments; if (i === segments) position.push(0, 1, b); else position.push(-1, t, b, 1, t, b); }
-    for (let i = 0; i < segments; i++) { const a = base + i * 2; if (i === segments - 1) index.push(a, a + 1, a + 2); else index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-  }
-  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setIndex(index);
-  const spot = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) { spot[i * 4] = rand(); spot[i * 4 + 1] = rand(); spot[i * 4 + 2] = rand(); spot[i * 4 + 3] = rand(); }
-  g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4)); g.instanceCount = count;
-  const own = { focus: { value: new THREE.Vector2() }, tile: { value: tile }, blade: { value: new THREE.Vector4(width, height, fade[0], fade[1]) }, hole: { value: fade[2] || 0 }, uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet, uPress: shared.uPress, ...layout };
-  const material = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .55, side: THREE.DoubleSide });
-  extend(material, `blades${blades}`, own, shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 spot;uniform vec2 focus;uniform float tile;uniform vec4 blade;uniform float hole;uniform float uWet;uniform vec3 uPress[4];
-      varying float vUp;varying vec4 vLeaf;varying vec3 vGround;
-      ${hashGLSL}${windGLSL}${valleyGLSL}${layoutGLSL}`)
-      .replace('#include <beginnormal_vertex>', `
+const bladeGLSL = `
         vec2 root=(fract(spot.xy-focus/tile+.5)-.5)*tile+focus;
         float bank=bankAt(root);vec4 plan=layoutAt(root);
         float outside=smoothstep(60.,64.,abs(root.x))+smoothstep(-72.,-76.,root.y)+smoothstep(48.,52.,root.y);plan=mix(plan,vec4(1.,0.,0.,1.),clamp(outside,0.,1.));
@@ -55,7 +38,26 @@ function bladeField({ count, tile, segments, width, height, blades = 1, fade }) 
         vec3 bladeN=normalize(cross(across,slope));if(dot(bladeN,cameraPosition-bladePoint)<0.)bladeN=-bladeN;
         bladeN=normalize(bladeN+across*position.x*.55);
         vec3 objectNormal=normalize(mix(bladeN,groundNormal(root),.52+.25*smoothstep(8.,40.,away)));
-        vUp=t;vLeaf=vec4(spot.z,mid*.62+broad*.38,reed,r.x);vGround=vec3(plan.b,away,broad);`)
+        vUp=t;vLeaf=vec4(spot.z,mid*.62+broad*.38,reed,r.x);vGround=vec3(plan.b,away,broad);`;
+function bladeField({ count, tile, segments, width, height, blades = 1, fade }) {
+  const position = [], index = [];
+  for (let b = 0; b < blades; b++) {
+    const base = position.length / 3;
+    for (let i = 0; i <= segments; i++) { const t = i / segments; if (i === segments) position.push(0, 1, b); else position.push(-1, t, b, 1, t, b); }
+    for (let i = 0; i < segments; i++) { const a = base + i * 2; if (i === segments - 1) index.push(a, a + 1, a + 2); else index.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  }
+  const g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setIndex(index);
+  const spot = new Float32Array(count * 4);
+  for (let i = 0; i < count; i++) { spot[i * 4] = rand(); spot[i * 4 + 1] = rand(); spot[i * 4 + 2] = rand(); spot[i * 4 + 3] = rand(); }
+  g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4)); g.instanceCount = count;
+  const own = { focus: { value: new THREE.Vector2() }, tile: { value: tile }, blade: { value: new THREE.Vector4(width, height, fade[0], fade[1]) }, hole: { value: fade[2] || 0 }, uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet, uPress: shared.uPress, ...layout };
+  const material = build.lite ? liteBlades(own) : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .55, side: THREE.DoubleSide });
+  if (!build.lite) extend(material, `blades${blades}`, own, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
+      attribute vec4 spot;uniform vec2 focus;uniform float tile;uniform vec4 blade;uniform float hole;uniform float uWet;uniform vec3 uPress[4];
+      varying float vUp;varying vec4 vLeaf;varying vec3 vGround;
+      ${hashGLSL}${windGLSL}${valleyGLSL}${layoutGLSL}`)
+      .replace('#include <beginnormal_vertex>', bladeGLSL)
       .replace('#include <begin_vertex>', 'vec3 transformed=bladePoint;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;varying vec4 vLeaf;varying vec3 vGround;uniform float uWet;')
       .replace('#include <map_fragment>', `
@@ -68,9 +70,22 @@ function bladeField({ count, tile, segments, width, height, blades = 1, fade }) 
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
       .replace('#include <aomap_fragment>', 'float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));reflectedLight.indirectDiffuse*=rootAO;reflectedLight.directDiffuse*=mix(.5,1.,rootAO);reflectedLight.indirectSpecular*=rootAO*.5;reflectedLight.directSpecular*=rootAO*.6;');
   });
-  translucent(material, 1.5, '#d8f07a');
+  if (!build.lite) translucent(material, 1.5, '#d8f07a');
   const mesh = new THREE.Mesh(g, material); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(2);
   mesh.userData = { full: count, focus: own.focus.value, tile }; return mesh;
+}
+
+/** Light build: the same blades, coloured and lit once per corner. */
+function liteBlades(own) {
+  return new THREE.ShaderMaterial({ name: 'blades', side: THREE.DoubleSide, uniforms: { ...leafUniforms(), ...own }, vertexShader: `
+      attribute vec4 spot;uniform vec2 focus;uniform float tile;uniform vec4 blade;uniform float hole;uniform float uWet;uniform vec3 uPress[4];float vUp;vec4 vLeaf;vec3 vGround;
+      ${bakedNoise(hashGLSL)}${windGLSL}${valleyGLSL}${layoutGLSL}${leafGLSL()}
+      void main(){${bladeGLSL}
+        float dry=smoothstep(.3,.75,vLeaf.y);vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
+        fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7)*(.78+.5*vLeaf.w);fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
+        float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));vec4 s=uShadeAt*vec4(rootPoint+vec3(0.,.25,0.),1.);vec3 q=s.xyz/s.w;float lit=q.x>.01&&q.y>.01&&q.x<.99&&q.y<.99&&q.z<1.?shadeTap(q.xy,q.z-.0015):1.;
+        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.-.25*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
+    fragmentShader: `varying vec3 vLight;varying vec3 vAdd;void main(){gl_FragColor=vec4(vLight+vAdd,1.);${leafEnd}}` });
 }
 
 // ── Rocks ────────────────────────────────────────────────────────────────────
@@ -86,7 +101,9 @@ function coarse(g, cells = 5) {
   const p = g.attributes.position, seen = new Map(), to = [], index = [];
   for (let i = 0; i < p.count; i++) { const key = [p.getX(i), p.getY(i), p.getZ(i)].map(v => Math.round(v * cells)).join(); if (!seen.has(key)) seen.set(key, i); to.push(seen.get(key)); }
   for (let i = 0; i < g.index.count; i += 3) { const [a, b, c] = [0, 1, 2].map(k => to[g.index.getX(i + k)]); if (a !== b && b !== c && a !== c) index.push(a, b, c); }
-  const out = new THREE.BufferGeometry(); for (const name in g.attributes) out.setAttribute(name, g.attributes[name]); out.setIndex(index); return out;
+  const out = new THREE.BufferGeometry(); if (!build.lite) { for (const name in g.attributes) out.setAttribute(name, g.attributes[name]); out.setIndex(index); return out; }
+  const used = [...new Set(index)], place = new Map(used.map((v, i) => [v, i])); out.setIndex(index.map(v => place.get(v)));
+  for (const name in g.attributes) { const from = g.attributes[name]; out.setAttribute(name, new THREE.Float32BufferAttribute(used.flatMap(v => Array.from({ length: from.itemSize }, (_, k) => from.getComponent(v, k))), from.itemSize)); } return out;
 }
 export function rockMaterial(assets) {
   const material = new THREE.MeshStandardMaterial({ map: assets.color.rocks, normalMap: assets.normal.rocks, roughness: 1 });
@@ -102,11 +119,12 @@ export function rockMaterial(assets) {
 }
 
 export function makeMeadow(scene, assets, tier, land) {
-  const near = bladeField({ count: [20000, 44000, 104000][tier], tile: 34, segments: tier === 2 ? 4 : 3, width: .0115, height: .44, fade: [12, 19] });
-  const far = bladeField({ count: [13000, 27000, 74000][tier], tile: 128, segments: 2, width: .026, height: .50, blades: 3, fade: [46, 66, 13] });
+  const lite = build.lite;
+  const near = bladeField({ count: lite ? 15000 : [20000, 44000, 104000][tier], tile: lite ? 25 : 34, segments: lite ? 2 : tier === 2 ? 4 : 3, width: lite ? .0145 : .0115, height: .44, fade: lite ? [8.5, 12.4] : [12, 19] });
+  const far = bladeField({ count: lite ? 9000 : [13000, 27000, 74000][tier], tile: 128, segments: lite ? 1 : 2, width: lite ? .034 : .026, height: .50, blades: lite ? 4 : 3, fade: [46, 66, lite ? 8.5 : 13] });
   // Fine turf underfoot, only ever drawn within a few steps of the eye.
   const turf = bladeField({ count: [0, 12000, 30000][tier], tile: 13, segments: 2, width: .0072, height: .23, fade: [4.2, 6.2] });
-  near.name = 'near grass'; far.name = 'far grass'; turf.name = 'turf'; scene.add(near, far, turf);
+  if (lite) turf.visible = false; near.name = 'near grass'; far.name = 'far grass'; turf.name = 'turf'; scene.add(near, far, turf);
 
   // ── Wildflowers: nanohana (rapeseed), daisies, lilac orychophragmus and pink clover, in drifts ──
   const color = new THREE.Color(), dummy = new THREE.Object3D();
@@ -119,20 +137,20 @@ export function makeMeadow(scene, assets, tier, land) {
   const leafAt = (y, a, l) => { const g = new THREE.PlaneGeometry(.022, l, 1, 2).translate(0, l / 2, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / l; p.setX(i, p.getX(i) * (1 - t * .9)); p.setZ(i, t * t * l * .5); } return g.rotateX(.7).rotateY(a).translate(0, y, 0); };
   function plant(kind) {
     const green = '#43602a', dark = '#1f3212', parts = [];
-    if (kind === 'nanohana') { parts.push(tinted(stalk(.62), green, dark)); for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.08 + i * .11, i * 2.2, .15), '#4f7233', dark)); for (let i = 0; i < 9; i++) { const a = i * 2.4, r = .012 + i * .0042, y = .68 - i * .013; parts.push(tinted(petal(.017, .014, -.2, 4).translate(Math.cos(a) * r * 1.5, y, Math.sin(a) * r * 1.5), i < 2 ? '#c9c22c' : '#f2cb12')); } }
-    else if (kind === 'daisy') { parts.push(tinted(stalk(.34, .03), green, dark), tinted(petal(.03, .0085, .15, 13).rotateX(.22).translate(.03, .345, 0), '#f4f1e8'), tinted(new THREE.SphereGeometry(.0105, 6, 4).scale(1, .55, 1).translate(.03, .349, 0), '#e3a713')); for (let i = 0; i < 3; i++) parts.push(tinted(leafAt(.02, i * 2.1, .12), '#486b2f', dark)); }
+    if (kind === 'nanohana') { parts.push(tinted(stalk(.62), green, dark)); for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.08 + i * .11, i * 2.2, .15), '#4f7233', dark)); for (let i = 0; i < 9; i += lite ? 2 : 1) { const a = i * 2.4, r = .012 + i * .0042, y = .68 - i * .013; parts.push(tinted(petal(lite ? .024 : .017, lite ? .021 : .014, -.2, lite ? 3 : 4).translate(Math.cos(a) * r * 1.5, y, Math.sin(a) * r * 1.5), i < 2 ? '#c9c22c' : '#f2cb12')); } }
+    else if (kind === 'daisy') { parts.push(tinted(stalk(.34, .03), green, dark), tinted(petal(.03, lite ? .02 : .0085, .15, lite ? 5 : 13).rotateX(.22).translate(.03, .345, 0), '#f4f1e8'), tinted(new THREE.SphereGeometry(.0105, 6, 4).scale(1, .55, 1).translate(.03, .349, 0), '#e3a713')); for (let i = 0; i < 3; i++) parts.push(tinted(leafAt(.02, i * 2.1, .12), '#486b2f', dark)); }
     else if (kind === 'lilac') { parts.push(tinted(stalk(.42), '#56683c', dark)); for (let i = 0; i < 6; i++) { const a = i * 2.4; parts.push(tinted(petal(.023, .019, .1, 4).rotateX(.35).rotateY(a).translate(Math.cos(a) * .03, .44 - i * .02, Math.sin(a) * .03), i % 2 ? '#9d7cc9' : '#b397da')); } for (let i = 0; i < 3; i++) parts.push(tinted(leafAt(.06 + i * .08, i * 2.5, .11), '#4b6a34', dark)); }
-    else { parts.push(tinted(stalk(.24, .02), green, dark)); for (let i = 0; i < 12; i++) { const t = i / 12, a = i * 2.4, r = .016 * Math.sin(Math.PI * (t * .8 + .15)); parts.push(tinted(petal(.013, .0055, 0, 3).translate(.02 + Math.cos(a) * r, .235 + t * .028, Math.sin(a) * r), i % 3 ? '#d98aa9' : '#efc3d0')); } for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.03, i * 1.6, .08), '#3f662f', dark)); }
+    else { parts.push(tinted(stalk(.24, .02), green, dark)); for (let i = 0; i < 12; i += lite ? 3 : 1) { const t = i / 12, a = i * 2.4, r = .016 * Math.sin(Math.PI * (t * .8 + .15)); parts.push(tinted(petal(lite ? .02 : .013, lite ? .012 : .0055, 0, 3).translate(.02 + Math.cos(a) * r, .235 + t * .028, Math.sin(a) * r), i % 3 ? '#d98aa9' : '#efc3d0')); } for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.03, i * 1.6, .08), '#3f662f', dark)); }
     return mergeGeometries(parts);
   }
-  const flowerMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .7, side: THREE.DoubleSide });
+  const flowerMaterial = matte({ vertexColors: true, roughness: .7, side: THREE.DoubleSide });
   extend(flowerMaterial, 'flowers', { uTime: shared.uTime, uWind: shared.uWind }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${windGLSL}`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 base=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz;vec3 push=windAt(base.xz)*.34+vec3(sin(uTime*2.2+base.x*3.),0.,cos(uTime*1.9+base.z*3.))*.035*uWind;
       transformed+=transpose(mat3(instanceMatrix))*push*position.y*position.y*1.6;`);
   });
   translucent(flowerMaterial, .7, '#ffffff');
-  const kinds = [['nanohana', .44], ['daisy', .28], ['lilac', .16], ['clover', .12]], total = [1500, 2500, 6200][tier], patches = [];
+  const kinds = [['nanohana', .44], ['daisy', .28], ['lilac', .16], ['clover', .12]], total = lite ? 1000 : [1500, 2500, 6200][tier], patches = [];
   while (patches.length < 84) {
     const x = range(-42, 44), z = range(-48, 40), d = Math.abs(x - riverX(z)) - riverWidth(z);
     if (d < 1.8 || land.plan.grass(x, z) < .8 || hutPlaces.some(h => Math.hypot(x - h.x, z - h.z) < 5)) continue;
@@ -151,7 +169,7 @@ export function makeMeadow(scene, assets, tier, land) {
   });
 
   // ── Scanned rocks along the banks, in the shallows and scattered through the meadow ──
-  const rocks = rockMaterial(assets), shapes = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), small = shapes.map(g => coarse(g)), beds = [...shapes, ...small].map(() => []), stones = [];
+  const rocks = rockMaterial(assets), full = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), shapes = lite ? full.map(g => coarse(g, 4)) : full, small = full.map(g => coarse(g, lite ? 2 : 5)), beds = [...shapes, ...small].map(() => []), stones = [];
   const place = (x, z, s, sink, y = ground(x, z)) => {
     const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone());
   };
@@ -162,7 +180,7 @@ export function makeMeadow(scene, assets, tier, land) {
   }
   for (let i = 0; i < 34; i++) { const z = range(-62, 40), side = i % 2 ? 1 : -1, r = range(.24, .62); if (Math.abs(z - 9) < 3) continue; const x = riverX(z) + side * riverWidth(z) * range(.6, .92); place(x, z, r, .30, .12); stones.push({ x, z, r }); }
   for (let i = 0; i < 46; i++) { const x = range(-44, 46), z = range(-60, 40); if (Math.abs(x - riverX(z)) < riverWidth(z) + 3 || land.plan.grass(x, z) < .9) continue; place(x, z, range(.18, .62), .36); }
-  const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
+  const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.userData.still = list.length > 0; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
 
   const forward = new THREE.Vector3();
   return { near, far, flowers, rocks: rockMeshes, stones, rockMaterial: rocks, shapes,
@@ -172,6 +190,6 @@ export function makeMeadow(scene, assets, tier, land) {
       camera.getWorldDirection(forward); forward.y = 0; if (forward.lengthSq() > 1e-4) forward.normalize();
       near.userData.focus.set(camera.position.x + forward.x * 9, camera.position.z + forward.z * 9); far.userData.focus.set(camera.position.x + forward.x * 44, camera.position.z + forward.z * 44);
       turf.userData.focus.set(camera.position.x + forward.x * 4, camera.position.z + forward.z * 4);
-      near.visible = camera.position.y < 24; turf.visible = camera.position.y < 8;
+      near.visible = camera.position.y < 24; turf.visible = !lite && camera.position.y < 8;
     } };
 }

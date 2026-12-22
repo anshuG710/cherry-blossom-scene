@@ -39,15 +39,15 @@ export function makeControls({ settings, weather, camera, controls, canvas, post
   function hint(text, seconds = 4) { $('photo-hint').textContent = text; $('photo-hint').hidden = !text; clearTimeout(hintTimer); if (text) hintTimer = setTimeout(() => { $('photo-hint').hidden = true; }, seconds * 1000); }
   function openPhoto() {
     if (photo) return; collapse(true); closePicks();
-    photo = { fov: camera.fov, near: controls.minDistance, far: controls.maxDistance, polar: controls.maxPolarAngle, pan: controls.enablePan, blur: post.settings.blur };
+    photo = { fov: camera.fov, pan: controls.enablePan, blur: post.settings.blur };
     document.body.classList.add('photo'); document.body.classList.toggle('no-focus', !full()); $('photo-bar').hidden = false;
     lens.zoom = $('photo-zoom').value = Math.log(wide / camera.fov) / Math.log(wide / tele); lens.blur = $('photo-blur').value = 0; fill($('photo-zoom')); fill($('photo-blur'));
-    if (!walking.enabled) { controls.minDistance = Math.min(controls.minDistance, 1.5); controls.maxPolarAngle = Math.PI * .56; controls.enablePan = true; }
+    if (!walking.enabled) controls.enablePan = true;
     lens.focus = lens.aim = camera.position.distanceTo(controls.target); hint(full() ? 'Frame your view. Tap the scene to choose what is sharp.' : 'Frame your view, then press the shutter.');
   }
   function closePhoto() {
     if (!photo) return; document.body.classList.remove('photo'); $('photo-bar').hidden = true; $('photo-thirds').hidden = true; $('photo-grid').setAttribute('aria-pressed', 'false'); hint('');
-    camera.fov = photo.fov; camera.updateProjectionMatrix(); controls.minDistance = photo.near; controls.maxDistance = photo.far; controls.maxPolarAngle = photo.polar; controls.enablePan = photo.pan; post.settings.blur = photo.blur; photo = null; $('photo-open').focus({ preventScroll: true });
+    camera.fov = photo.fov; camera.updateProjectionMatrix(); controls.enablePan = photo.pan; post.settings.blur = photo.blur; photo = null; $('photo-open').focus({ preventScroll: true });
   }
   async function shoot() {
     if (busy || !photo) return; busy = true; $('photo-shutter').disabled = true;

@@ -5,7 +5,12 @@ import './features.js';
 import './chat.js';
 import { loadAssets } from './assets.js';
 import { useScans } from './materials.js';
-import { shared, addAtmosphere, paintLamps } from './shared.js';
+import { shared, addAtmosphere, paintLamps, bakeNoise } from './shared.js';
+import { gatherStill, mirrorWorld } from './lite.js';
+import { makeZoom } from './zoom.js';
+import { makeCloseup } from './closeup.js';
+import { makeSolids } from './solids.js';
+import { commonMaterials } from './joinery.js';
 import { makePost } from './post.js';
 import { makeSky } from './sky.js';
 import { makeLand } from './land.js';
@@ -24,7 +29,7 @@ import { makeHouse } from './house.js';
 import { makeBridge } from './bridge.js';
 import { makeWalking } from './walking.js';
 import { walkHeight } from './navigation.js';
-import { initialQuality, qualityLevels, adaptiveQuality } from './performance.js';
+import { initialQuality, qualityLevels, adaptiveQuality, build, liteSteps, litePacer, framePacer } from './performance.js';
 import { benchPlaces, secondTree } from './places.js';
 import { makeScenery } from './scenery.js';
 import { makeFishing } from './fishing.js';
@@ -38,22 +43,26 @@ const query=new URLSearchParams(location.search),capture=query.has('capture');
 const mobile=matchMedia('(max-width: 700px)').matches;
 const forcedQuality=['eco','balanced','high'].indexOf(query.get('quality'));
 const qualityStart=forcedQuality>=0?forcedQuality:initialQuality({cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer: coarse)').matches,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
+// Phones, tablets and slow machines get the light build: the same valley, made anew from far less (see performance.js).
+const lite=build.lite=forcedQuality<0?matchMedia('(pointer: coarse)').matches||qualityStart===0:forcedQuality===0;
+document.documentElement.classList.toggle('lite',lite);
 const settings={wind:.55,petals:.9,river:.8,day:.24,fog:.35,bloom:.3,cinematic:false};
 const weather={name:'clear',rain:0,mist:0,storm:0,wet:0};
 let renderer;
-try {renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});} catch(e){$('loading').innerHTML='<p>This landscape needs WebGL. Please enable hardware acceleration and reload.</p>';throw e;}
+// An opaque canvas: soft leaf edges can't let the page show through, and phones needn't blend it over the page.
+try {renderer=new THREE.WebGLRenderer({canvas,context:canvas.getContext('webgl2',{alpha:false,antialias:true,stencil:false,powerPreference:'high-performance'})??undefined});} catch(e){$('loading').innerHTML='<p>This landscape needs WebGL. Please enable hardware acceleration and reload.</p>';throw e;}
 renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 
 async function grow(){
 const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)));
-useScans(assets);useCreatures(assets.data.creatures);
+if(lite)bakeNoise();useScans(assets);useCreatures(assets.data.creatures);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?60:48,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
 const start=new THREE.Vector3(mobile?-10:-8,mobile?13:10.8,mobile?52:35),target=new THREE.Vector3(-4,6.5,-20);camera.position.copy(start);
-const controls=new OrbitControls(camera,canvas);controls.target.copy(target);controls.enableDamping=true;controls.dampingFactor=.045;controls.minDistance=29;controls.maxDistance=85;controls.minPolarAngle=.3;controls.maxPolarAngle=Math.PI*.475;controls.enablePan=false;controls.rotateSpeed=.45;controls.zoomSpeed=.65;controls.update();
+const controls=new OrbitControls(camera,canvas);controls.target.copy(target);controls.enableDamping=true;controls.dampingFactor=.045;controls.maxDistance=85;controls.minPolarAngle=.3;controls.maxPolarAngle=Math.PI*.475;controls.enablePan=false;controls.rotateSpeed=.45;controls.zoomSpeed=.65;controls.update();
 const sky=makeSky(scene,renderer,assets);
 const sun=new THREE.DirectionalLight('#ffffff',3);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-38,right:38,top:34,bottom:-34,near:1,far:260});sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;sun.shadow.radius=2.2;sun.target.position.set(0,2,-7);scene.add(sun,sun.target);
-const tier=qualityStart;
+const tier=lite?0:qualityStart;
 const land=makeLand(scene,assets,tier);
 const cherries=makeCherries(scene,assets,[{x:-2,y:ground(-2,-3)-.12,z:-3,scale:1.08,turn:0},{x:secondTree.x,y:ground(secondTree.x,secondTree.z)-.12,z:secondTree.z,scale:1,turn:1.7}],tier);
 scene.updateMatrixWorld(true);
@@ -71,18 +80,34 @@ const ecosystem=makeEcosystem(scene,bench,mobile);
 const nightSky=makeNight(scene);
 const house=makeHouse(scene,ground);
 listener.root.visible=false;
-const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();walking.set(true);}});
+const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const fishing=makeFishing(scene,listener,ecosystem);
 // Yozakura: after dark a warm lamp at its foot lights the old cherry from below.
-const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);scene.add(blossomLight);
+const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);if(!lite)scene.add(blossomLight);
 // One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
 paintLamps([...scenery.lamps,...japan.lamps,...house.lamps]);
 const spareLights=[];scene.traverse(object=>{if(object.isPointLight&&object!==blossomLight&&!object.userData.keep)spareLights.push(object);});for(const light of spareLights)light.removeFromParent();
 const post=makePost(renderer,scene,camera);
+let mirrored=null;
+if(lite){
+ const still=gatherStill(scene,commonMaterials());
+ mirrored=mirrorWorld({trees:cherries,asIs:[sky.dome,sky.nine,sun,land.hills,...land.woods,...cherries.map(tree=>tree.blossoms),scenery.haloes],
+  plainly:[...still.map(mesh=>[mesh,null]),...cherries.map(tree=>[tree.trunk,null]),...land.banks.map(mesh=>[mesh,new THREE.Color(.105,.135,.036)])]});
+ river.eye.layers.set(mirrored.layer);sun.shadow.mapSize.set(1536,1536);
+}
 addAtmosphere(scene);
 const adaptive=adaptiveQuality(qualityStart);
 let qualityIndex=qualityStart,renderFrame=0;
+const crispest=liteSteps.findLastIndex(step=>step.density===1&&step.ratio>=Math.min(2,devicePixelRatio)),pacer=litePacer(2,Math.max(0,crispest)),due=framePacer();
+const pixelCap=ratio=>Math.min(devicePixelRatio,ratio,Math.sqrt(2500000/(innerWidth*innerHeight)));
+/** One step up or down for phones: how sharp, how dense. Nothing here makes a shader compile again. */
+function applyStep(step){
+ const {ratio,density}=liteSteps[step],sharp=capture?+(query.get('ratio')||1):pixelCap(ratio);
+ if(renderer.getPixelRatio()!==sharp)renderer.setPixelRatio(sharp);shared.uView.value=innerHeight*sharp;
+ for(const tree of cherries)tree.setDensity(.6+.4*density);meadow.setDensity(density);land.setDensity(density);petals.state.density=density;
+}
 function applyQuality(index){
+ if(lite){qualityIndex=0;renderer.toneMapping=THREE.CustomToneMapping;return applyStep(pacer.step);}
  qualityIndex=index;const q=qualityLevels[index];
  const ratio=capture?+(query.get('ratio')||1):Math.min(devicePixelRatio,q.ratio,Math.sqrt(2500000/(innerWidth*innerHeight)));
  renderer.setPixelRatio(ratio);post.setSize(innerWidth,innerHeight,ratio);
@@ -101,6 +126,7 @@ applyQuality(qualityStart);
 
 // ── Light and weather ──
 const clouded=new THREE.Color();
+const eye={day:1,now:1};
 function light(){
  const cover=weather.rain>=weather.mist?{name:'rain',amount:weather.rain}:{name:'mist',amount:weather.mist};
  const state=sky.set(settings.day,cover.amount>.002?cover:undefined),night=state.night;
@@ -110,12 +136,14 @@ function light(){
  shared.uSunColor.value.copy(state.sunColor).multiplyScalar(Math.min(1.4,state.intensity*.28));
  shared.uAir.value.set(state.air*(.35+settings.fog*1.85),settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004,.15,(1-cover.amount)*.9);
  shared.uWind.value=settings.wind;
+ shared.uSun.value.copy(state.sunColor).multiplyScalar(state.intensity);
  river.uniforms.ambient.value.copy(state.ambient);
  post.settings.bloom=.02+settings.bloom*(.16+night*.12);post.settings.exposure=state.exposure;post.settings.night=night;post.settings.warmth=(1-cover.amount)*(1-night);
  post.settings.rays=(1-cover.amount*.8)*(.10+settings.fog*.5)*(1-night*.8);post.settings.vignette=.26+night*.10;
- renderer.toneMappingExposure=state.exposure;
+ renderer.toneMappingExposure=state.exposure;eye.day=eye.now=state.exposure;
  nightSky.set(night*(1-cover.amount),state.direction);
  blossomLight.intensity=THREE.MathUtils.smoothstep(settings.day,.78,.95)*(20+settings.bloom*24);
+ {const p=blossomLight.position;shared.uUplight.value.set(p.x,p.y,p.z,blossomLight.intensity);}
  clouded.copy(state.ambient).lerp(state.sunColor,.12);
  shadowsDue=true;
 }
@@ -128,10 +156,36 @@ const panel=makeControls({settings,weather,camera,controls,renderer,canvas,post,
  // A photo is one frame drawn larger than the screen, then the canvas goes back to its usual size.
  snapshot(){
   const usual=renderer.getPixelRatio(),fine=Math.max(usual,Math.min(3,(mobile?2200:3200)/Math.max(innerWidth,innerHeight)));
-  const size=ratio=>{renderer.setPixelRatio(ratio);post.setSize(innerWidth,innerHeight,ratio);};
+  const size=ratio=>{renderer.setPixelRatio(ratio);if(!lite)post.setSize(innerWidth,innerHeight,ratio);};
   if(fine>usual)size(fine);draw();
-  return new Promise(done=>canvas.toBlob(blob=>{if(fine>usual){size(usual);draw();}adaptive.reset();done(blob);},'image/png'));
- },full:()=>qualityLevels[qualityIndex].effects});
+  return new Promise(done=>canvas.toBlob(blob=>{if(fine>usual){size(usual);draw();}adaptive.reset();pacer.reset();done(blob);},'image/png'));
+ },full:()=>!lite&&qualityLevels[qualityIndex].effects});
+// ── Zoom ──
+const closeup=makeCloseup(scene,cherries),solids=makeSolids(),home={target:new THREE.Vector3(),far:0};
+scene.traverseVisible(object=>{if(object.isMesh&&!object.isSkinnedMesh&&!object.isInstancedMesh&&!object.material.isShaderMaterial&&!['hills','river bed','river bank'].includes(object.name)&&!object.geometry.isInstancedBufferGeometry)solids.add(object);});
+{const pack=()=>{if(solids.prepare())setTimeout(pack,40);};setTimeout(pack,capture?0:2500);}
+/** What a finger points at: the nearest of a flower, anything built or carved, and the ground. */
+function pick(caster){
+ const {ray}=caster,hits=[],flower=closeup.pick(ray);if(flower)hits.push({point:flower,near:.25});
+ const solid=solids.cast(ray);if(solid)hits.push({point:solid.point,near:solid.object.name==='cherry bark'?.5:1.1});
+ for(const [root,height] of [...ecosystem.deer.map(deer=>[deer,.8]),[listener.root,1.2]])if(root.visible){const p=root.getWorldPosition(new THREE.Vector3());p.y+=height;if(ray.distanceToPoint(p)<.7)hits.push({point:p,near:1.6});}
+ const p=new THREE.Vector3(),level=(x,z)=>Math.max(ground(x,z),.19);
+ for(let t=.5,last=0;t<150;t*=1.045){ray.at(t,p);if(p.y<level(p.x,p.z)){let low=last,high=t;for(let i=0;i<9;i++){const middle=(low+high)/2;ray.at(middle,p);p.y<level(p.x,p.z)?high=middle:low=middle;}hits.push({point:p.clone(),near:2});break;}last=t;}
+ if(!hits.length){const close=closeup.pick(ray,.12);if(close)hits.push({point:close,near:.25});}
+ const inside=hits.filter(hit=>hit.point.distanceTo(target)<120);
+ // A flower wins over the twig just in front of it.
+ const far=hit=>ray.origin.distanceTo(hit.point)-(hit.point===flower?.9:0);return inside.sort((a,b)=>far(a)-far(b))[0];
+}
+const zoom=makeZoom({camera,controls,canvas,pick,ready:()=>controls.enabled&&!listenShot&&!resetting,home(){
+ if(walking.enabled){home.target.copy(listener.root.position);home.target.y+=1.1;home.far=6;}else if(listenerActive){home.target.copy(shotTarget);home.far=shotPosition.distanceTo(shotTarget);}else{home.target.copy(target);home.far=start.distanceTo(target);}
+ return home;
+}});
+/** Far off, the camera stays above the valley; close to a branch it may look up from below. */
+function bounds(){
+ const near=zoom.closeness;controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(panel.photo?.56:walking.enabled?.46:.475,.74,near);
+ const floor=listenerActive?.35:panel.photo?.45:walking.enabled?THREE.MathUtils.lerp(1,.4,near):THREE.MathUtils.lerp(2.2,.5,near);
+ camera.position.y=Math.max(camera.position.y,Math.max(ground(camera.position.x,camera.position.z),.1)+floor);
+}
 const gusts=()=>settings.wind+weather.storm*Math.max(0,1.45-settings.wind)+weather.rain*.15;
 function cinematic(on){settings.cinematic=on;$('cinematic').setAttribute('aria-checked',String(on));controls.autoRotate=on;controls.autoRotateSpeed=.22;}
 $('cinematic').addEventListener('click',()=>cinematic(!settings.cinematic));controls.addEventListener('start',()=>{cinematic(false);document.body.classList.add('exploring');});
@@ -140,8 +194,8 @@ const shotPosition=new THREE.Vector3(),shotTarget=new THREE.Vector3();
 function returnToLandscape(){
  panel.closePhoto();walking.setAvailable?.(false);
  fishing.cancel();walking.set(false);$('walk-toggle').textContent='Walk around';$('avatar-tools').hidden=true;avatarUnlocked=false;
- listenShot=null;listenerActive=false;listener.root.visible=false;controls.enabled=false;controls.enableDamping=false;controls.maxDistance=85;controls.maxPolarAngle=Math.PI*.475;
- controls.minDistance=4;cinematic(false);document.body.classList.remove('exploring','listening');resetting=true;
+ listenShot=null;listenerActive=false;listener.root.visible=false;controls.enabled=false;controls.enableDamping=false;controls.maxDistance=85;
+ zoom.stop();cinematic(false);document.body.classList.remove('exploring','listening');resetting=true;
  window.dispatchEvent(new Event('anshu:listen-cancel'));
 }
 function stand(){
@@ -163,7 +217,7 @@ window.addEventListener('anshu:listen-exit',returnToLandscape);
 window.addEventListener('anshu:music-state',event=>{musicPlaying=event.detail.playing;});
 function sit(index=0,offset=0){
  if(listenShot)return;
- fishing.cancel();walking.set(false);resetting=false;cinematic(false);controls.enabled=false;controls.enableDamping=false;controls.minDistance=2;seatIndex=index;seatOffset=offset;
+ fishing.cancel();walking.set(false);resetting=false;cinematic(false);controls.enabled=false;controls.enableDamping=false;zoom.stop();seatIndex=index;seatOffset=offset;
  listenerActive=true;listenerSeconds=0;listener.root.visible=true;
  benches[index].add(listener.root);listener.root.position.set(offset,0,0);listener.root.rotation.set(0,0,0);
  scene.updateMatrixWorld(true);shotPosition.set(mobile?-4.2:-3.8,mobile?3.3:2.8,mobile?9:6.2);benches[index].localToWorld(shotPosition);shotTarget.set(0,.95,0);benches[index].localToWorld(shotTarget);
@@ -195,18 +249,31 @@ const remoteAvatars=new Map();
 window.addEventListener('anshu:peer-left',event=>{const remote=remoteAvatars.get(event.detail);if(remote){remote.root.removeFromParent();remote.root.traverse(o=>{o.geometry?.dispose();if(o.material)o.material.dispose();});remoteAvatars.delete(event.detail);}});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{$('fullscreen').title='Fullscreen is unavailable in this preview';}});
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen');});
-window.addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);applyQuality(qualityIndex);});
-document.addEventListener('visibilitychange',()=>adaptive.reset());
+function fit(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);applyQuality(qualityIndex);}
+// On phones the address bar and keyboard slide in and out: wait until they have settled.
+let settling=0;window.addEventListener('resize',()=>{if(!lite)return fit();clearTimeout(settling);settling=setTimeout(()=>{fit();draw();pacer.reset();},120);});
+document.addEventListener('visibilitychange',()=>{adaptive.reset();pacer.reset();});
 
 const clock=new THREE.Clock();let elapsed=0,lastPresence=0;const visitorPosition=new THREE.Vector3(),press=new THREE.Vector3(),windSample={};
 const ease=(name,goal,rate,dt)=>{const before=weather[name];weather[name]+=(goal-before)*(1-Math.exp(-dt*rate));if(Math.abs(goal-weather[name])<.002)weather[name]=goal;return weather[name]!==before;};
 function mirrorPrepare(){for(const tree of cherries)tree.mirror(true);}
 function mirrorFinish(){for(const tree of cherries)tree.mirror(false);}
+// The sun stands still between changes of light, so its shadows are drawn once and kept.
+let shadowsRest=0;
+/** Nose to petal: the river is a glimpse between flowers, its reflection can wait. */
+const amid=()=>closeup.kinds[1].mesh.visible;
+function drawLite(){
+ if(shadowsDue&&--shadowsRest<=0){renderer.shadowMap.needsUpdate=true;shadowsDue=false;shadowsRest=5;}
+ river.reflect(camera,amid()?16:4,mirrored.prepare,mirrored.finish);
+ renderer.setRenderTarget(null);renderer.render(scene,camera);shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;
+}
 function draw(){
+ if(lite)return drawLite();
  const every=qualityLevels[qualityIndex].reflectionEvery;
  if(shadowsDue||renderFrame%[6,3,2][qualityIndex]===0){renderer.shadowMap.needsUpdate=true;shadowsDue=false;}
- river.reflect(camera,every,mirrorPrepare,mirrorFinish);
+ river.reflect(camera,amid()?every*4:every,mirrorPrepare,mirrorFinish);
  if(qualityLevels[qualityIndex].effects)post.render(elapsed);else{renderer.setRenderTarget(null);renderer.render(scene,camera);}
+ shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;
 }
 function advance(rawDt){
  const dt=Math.min(rawDt,.05);elapsed+=dt;renderFrame++;
@@ -228,38 +295,55 @@ function advance(rawDt){
   if(listenerSeconds>=5.35){listenShot=null;avatarUnlocked=true;walking.setAvailable?.(true);$('avatar-tools').hidden=false;controls.enabled=true;controls.enableDamping=true;window.dispatchEvent(new Event('anshu:listen-ready'));}
   }
  }
- if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;controls.enableDamping=true;controls.minDistance=29;}}
- walking.update(dt);
+ if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;controls.enableDamping=true;}}
+ walking.update(dt);if(!frozen)zoom.update(dt);
  if(!listenShot&&!frozen)controls.update(dt);
- if(!listenerActive&&!frozen)camera.position.y=Math.max(camera.position.y,ground(camera.position.x,camera.position.z)+(panel.photo?.45:walking.enabled?1:2.2));
+ if(!listenShot&&!frozen)bounds();
+ {// Leaning in: room for petals right before the lens, and on the full build a soft background behind them.
+  const reach=camera.position.distanceTo(controls.target),macro=listenShot?0:1-THREE.MathUtils.smoothstep(reach,.45,1.9),lens=THREE.MathUtils.lerp(.2,.05,macro);
+  if(Math.abs(lens-camera.near)>.004){camera.near=lens;camera.updateProjectionMatrix();}
+  // The eye opens a little in the shade of the crown.
+  const wide=eye.day*(1+((lite?.2:.07)+.22*post.settings.night)*zoom.closeness*(listenShot?0:1));if(Math.abs(wide-eye.now)>.002){eye.now=wide;renderer.toneMappingExposure=post.settings.exposure=wide;}
+  if(!panel.photo){post.settings.blur=qualityLevels[qualityIndex].effects?macro*.3:0;post.settings.focus=reach;}
+ }
+ closeup.update(camera);
  // Grass gives way under whoever is walking.
  [listener,...remoteAvatars.values()].slice(0,4).forEach((visitor,i)=>{const on=visitor.root.visible;if(on)visitor.root.getWorldPosition(press);shared.uPress.value[i].set(on?press.x:0,on?press.z:0,on?1:0);});
- shared.uSight.value.w+=((walking.enabled&&!panel.photo?1:0)-shared.uSight.value.w)*Math.min(1,dt*4);if(walking.enabled){const p=listener.root.position;shared.uSight.value.set(p.x,p.y+1.4,p.z,shared.uSight.value.w);}
+ shared.uSight.value.w+=((walking.enabled&&!panel.photo&&controls.target.distanceTo(listener.root.position)<2.4?1:0)-shared.uSight.value.w)*Math.min(1,dt*4);if(walking.enabled){const p=listener.root.position;shared.uSight.value.set(p.x,p.y+1.4,p.z,shared.uSight.value.w);}
  meadow.update(camera);
- if(renderFrame%10===1)for(const tree of cherries)tree.detail(camera,qualityIndex===2);
+ if(!lite&&renderFrame%10===1)for(const tree of cherries)tree.detail(camera,qualityIndex===2);
  fishing.update(dt);panel.update(dt);
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
  ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera});
 }
-function frame(){requestAnimationFrame(frame);const rawDt=clock.getDelta();if(document.hidden)return;
- advance(rawDt);draw();
+let stepDue=false,warmth=0;
+function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))return;const rawDt=clock.getDelta();if(document.hidden)return;
+ advance(rawDt);if(stepDue){stepDue=false;applyStep(pacer.step);}draw();
  if(elapsed-lastPresence>.5){lastPresence=elapsed;listener.root.getWorldPosition(visitorPosition);window.dispatchEvent(new CustomEvent('anshu:scene-state',{detail:{visible:avatarUnlocked,seated:listenerActive&&!listenShot,bench:seatIndex,offset:seatOffset,x:visitorPosition.x,y:visitorPosition.y,z:visitorPosition.z,angle:listener.root.rotation.y,walking:walking.enabled}}));}
+ if(lite){
+  if((warmth+=rawDt)<3)return;                                 // let the first seconds settle before judging the phone
+  const before=pacer.step,sample=pacer.sample(rawDt);if(sample){stepDue=sample.step!==before;$('quality').textContent=`Light · ${Math.round(sample.fps)} fps`;}return;
+ }
  const sample=adaptive.sample(rawDt);if(sample){if(forcedQuality<0&&sample.level!==qualityIndex)applyQuality(sample.level);$('quality').textContent=`${qualityLevels[qualityIndex].name} · ${Math.round(sample.fps)} fps`;}
 }
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={lite,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},
   async step(seconds=.4,dt=.05){await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw();},
   sky(name){return assets.loadSky(name);},info(){const i=renderer.info;i.autoReset=false;i.reset();advance(.02);draw();const seen={calls:i.render.calls,triangles:i.render.triangles};i.autoReset=true;return {...seen,textures:i.memory.textures,programs:i.programs.length};}};
 }
-if(!query.has('step'))frame();else{advance(.05);draw();}
+if(lite){
+ // Get every shader ready behind the loading screen; compiled one by one they would stutter through the first seconds.
+ advance(.05);if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(scene,camera);else renderer.compile(scene,camera);draw();river.refresh();shadowsRest=0;
+}
+if(!query.has('step'))frame(performance.now());else{advance(.05);draw();}
 requestAnimationFrame(()=>$('loading').classList.add('done'));
 // The other hours arrive quietly once the first view is up.
-if(!capture)setTimeout(()=>sky.prefetch(['noon','sunset','dusk','night']),2500);
+if(!capture)if(lite)['noon','sunset','dusk','night'].forEach((name,i)=>setTimeout(()=>sky.prefetch([name]),4000+i*2500));else setTimeout(()=>sky.prefetch(['noon','sunset','dusk','night']),2500);
 }
 grow().catch(error=>{console.error(error);$('loading').innerHTML='<p>The valley could not be loaded. Please check your connection and reload.</p>';});
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').classList.remove('done');$('loading').innerHTML='<p>The landscape paused. Reload to return to the valley.</p>';});

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { scan, scanMap, packedNormals } from './materials.js';
 import { shared, extend, hashGLSL } from './shared.js';
+import { build } from './performance.js';
 
 // Shared carpentry for the house, huts, gate, bridge, pagoda and benches: bevelled timber cut from
 // scanned boards, tiled and thatched roofs built tile by tile, and a kit that merges it all by material.
@@ -19,6 +20,17 @@ const cut = { planks: { gaps: PLANKS, length: 1.5 }, hinoki: { gaps: HINOKI, len
 export function timber(w, h, d, { wood = 'planks', bevel = .008, tone = range(.8, 1.12) } = {}) {
   const half = [w / 2, h / 2, d / 2], long = w >= h && w >= d ? 0 : h >= d ? 1 : 2, b = Math.min(bevel, Math.min(...half) * .45);
   const position = [], normal = [], uv = [], index = [], ids = {}, { gaps, length, sideways } = cut[wood], shift = rand();
+  if (build.lite) {                                            // square-cut: a quarter of the triangles
+    for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
+      const u = (a + 1) % 3, v = (a + 2) % 3, along = u === long || a === long && half[u] > half[v] ? u : v, across = along === u ? v : u, board = Math.floor(rand() * (gaps.length - 1)), g0 = gaps[board] + .008, g1 = gaps[board + 1] - .008, first = position.length / 3;
+      for (const [p, q] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+        const c = [0, 0, 0], n = [0, 0, 0]; c[a] = s * half[a]; c[u] = p * half[u]; c[v] = q * half[v]; n[a] = s; position.push(...c); normal.push(...n);
+        const run = c[along] / length + shift + a * .37, wide = g0 + (g1 - g0) * (c[across] / (2 * half[across]) + .5); uv.push(...(sideways ? [run, wide] : [wide, run]));
+      }
+      s > 0 ? index.push(first, first + 1, first + 2, first, first + 2, first + 3) : index.push(first, first + 2, first + 1, first, first + 3, first + 2);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(normal, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); return shade(g, tone);
+  }
   for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
     const u = (a + 1) % 3, v = (a + 2) % 3, along = u === long || a === long && half[u] > half[v] ? u : v, across = along === u ? v : u;
     const board = Math.floor(rand() * (gaps.length - 1)), g0 = gaps[board] + .008, g1 = gaps[board + 1] - .008;
@@ -52,6 +64,7 @@ export function slab(w, h, d, tone = 1) {
 }
 /** Turned pieces: posts, finials, lantern bodies. `profile` is [radius, height] pairs from the bottom. */
 export function turned(profile, sides = 14, tone = range(.9, 1.08), smooth = true) {
+  if (build.lite && sides > 6) sides = Math.max(5, Math.round(sides * .55));
   // Outlines may be given from either end; surfaces must face outward.
   let area = 0; profile.forEach(([r, y], i) => { const [r2, y2] = profile[(i + 1) % profile.length]; area += r * y2 - r2 * y; }); if (area < 0) profile = [...profile].reverse();
   const g = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), sides), uv = g.attributes.uv, p = g.attributes.position;
@@ -85,6 +98,7 @@ export function sweep(section, points, { closed = true, tone = 1, tile = 1 } = {
  * `lift(x, t)` turns the corners up. Every column is laid as courses of overlapping tiles with a round cover tile.
  */
 export function tiledSlope({ half, at, lift = () => 0, tile = .27, course = .25, detail = 6, ends = true, cols }) {
+  if (build.lite) { tile *= 1.25; course *= 1.45; detail = 3; ends = false; }
   const position = [], color = [], uv = [], index = [], wide = half(1), n = cols ?? Math.max(2, Math.round(wide * 2 / tile)), w = wide * 2 / n;
   let length = 0; for (let i = 0; i < 24; i++) { const a = at(i / 24), b = at((i + 1) / 24); length += Math.hypot(a[0] - b[0], a[1] - b[1]); }
   const courses = Math.max(3, Math.round(length / course)), up = new THREE.Vector3(), across = [];
@@ -97,9 +111,9 @@ export function tiledSlope({ half, at, lift = () => 0, tile = .27, course = .25,
     const x0 = -wide + c * w, start = Math.max(top(x0 + w * .02), top(x0 + w * .98)); if (start > .985) continue;
     for (let k = Math.floor(start * courses); k < courses; k++) {
       const t0 = Math.max(start, k / courses), t1 = (k + 1) / courses; if (t1 - t0 < .002) continue;
-      const tone = .78 + .42 * rand() * rand() + (rand() < .05 ? .25 : 0), tilt = (rand() - .5) * .006, rows = [[t0, .006, tone * .72], [t0 + (t1 - t0) * .25, .012, tone], [t1, .032 + tilt, tone * 1.04], [t1, .0, tone * .22]], first = position.length / 3;
+      const tone = .78 + .42 * rand() * rand() + (rand() < .05 ? .25 : 0), tilt = (rand() - .5) * .006, all = [[t0, .006, tone * .72], [t0 + (t1 - t0) * .25, .012, tone], [t1, .032 + tilt, tone * 1.04], [t1, .0, tone * .22]], rows = build.lite ? [all[0], all[2], all[3]] : all, first = position.length / 3;
       for (const [t, h, light] of rows) for (const [s, bulge] of across) vertex(x0 + s * w, t, h + bulge, light, t * length);
-      for (let r = 0; r < 3; r++) for (let i = 0; i < detail; i++) { const a = first + r * (detail + 1) + i, b = a + detail + 1; index.push(a, b, a + 1, a + 1, b, b + 1); }
+      for (let r = 0; r < rows.length - 1; r++) for (let i = 0; i < detail; i++) { const a = first + r * (detail + 1) + i, b = a + detail + 1; index.push(a, b, a + 1, a + 1, b, b + 1); }
     }
     if (ends) {                                              // round end tiles along the eave
       const cx = x0 + w * .79, [y, z] = at(1), first = position.length / 3, r = Math.min(.062, w * .24), yy = y + lift(cx, 1) + .02;
@@ -128,7 +142,8 @@ export function soffit({ half, at, lift = () => 0, from = .4, drop = .07, step =
 }
 // A ridge of stacked flat tiles under a round cap.
 const RIDGE = (w, h) => [[-w, -.06], [-w, h * .22], [-w * .86, h * .24], [-w * .86, h * .48], [-w * .74, h * .5], [-w * .74, h * .72], [-w * .6, h * .74], [-w * .5, h * .92], [-w * .28, h * 1.06], [0, h * 1.1], [w * .28, h * 1.06], [w * .5, h * .92], [w * .6, h * .74], [w * .74, h * .72], [w * .74, h * .5], [w * .86, h * .48], [w * .86, h * .24], [w, h * .22], [w, -.06]].reverse();
-export const ridge = (points, w = .13, h = .3) => sweep(RIDGE(w, h), points, { tone: .92 });
+const PLAIN_RIDGE = (w, h) => [[-w, -.06], [-w * .86, h * .48], [-w * .5, h * .92], [0, h * 1.1], [w * .5, h * .92], [w * .86, h * .48], [w, -.06]].reverse();
+export const ridge = (points, w = .13, h = .3) => sweep((build.lite ? PLAIN_RIDGE : RIDGE)(w, h), points, { tone: .92 });
 
 /**
  * Hip-and-gable (irimoya) roof. Returns geometry grouped as { tile, wood, plaster }.
@@ -204,7 +219,7 @@ export function kit() {
       const meshes = {};
       for (const [name, parts] of piles) {
         const mesh = new THREE.Mesh(mergeGeometries(parts), materials[name]); parts.forEach(g => g.dispose());
-        mesh.name = name; mesh.castShadow = shadow; mesh.receiveShadow = true; parent.add(mesh); meshes[name] = mesh;
+        mesh.name = name; mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.userData.still = true; parent.add(mesh); meshes[name] = mesh;
       }
       return meshes;
     },
@@ -215,13 +230,14 @@ export function kit() {
 
 // Weather leaves its mark on everything that stands outside: rain streaks, damp feet, faded sun-side paint.
 function aged(material, key, { dirt = .4, streak = .3, tint = '#4a4334', foot = .5 } = {}) {
-  return extend(material, `aged-${key}`, { uWet: shared.uWet, uDirt: { value: new THREE.Color(tint) } }, shader => {
+  const [D, S, F] = build.lite ? ['uAge.x', 'uAge.y', 'uAge.z'] : [dirt, streak, foot].map(v => v.toFixed(2)); material.name ||= key;
+  return extend(material, build.lite ? 'aged' : `aged-${key}`, { uWet: shared.uWet, uDirt: { value: new THREE.Color(tint) }, uAge: { value: new THREE.Vector3(dirt, streak, foot) } }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;varying vec3 vFace;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace=position;vFace=normal;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace;varying vec3 vFace;uniform float uWet;uniform vec3 uDirt;${hashGLSL}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace;varying vec3 vFace;uniform float uWet;uniform vec3 uDirt;${build.lite ? 'uniform vec3 uAge;' : ''}${hashGLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 wall=vec2(vPlace.x+vPlace.z*1.31,vPlace.y);float blot=vnoise(wall*1.7)*.6+vnoise(wall*6.3)*.4,run=vnoise(vec2(wall.x*9.,wall.y*.55))*vnoise(vec2(wall.x*2.3,3.));
-        float grime=clamp(${dirt.toFixed(2)}*smoothstep(.45,.95,blot)+${streak.toFixed(2)}*smoothstep(.28,.7,run)+${foot.toFixed(2)}*smoothstep(1.1,.35,vPlace.y+blot*.3),0.,.85);
+        float grime=clamp(${D}*smoothstep(.45,.95,blot)+${S}*smoothstep(.28,.7,run)+${F}*smoothstep(1.1,.35,${build.lite ? 'uAge.z>0.?vPlace.y+blot*.3:9.' : 'vPlace.y+blot*.3'}),0.,.85);
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*uDirt*2.2,grime);diffuseColor.rgb*=1.-.35*uWet*max(.35,abs(vFace.y));`);
   });
 }
@@ -254,5 +270,11 @@ export function buildingMaterials() {
     rope: new THREE.MeshStandardMaterial({ color: '#8f7d55', roughness: 1, vertexColors: true }),
   };
   return shelf;
+}
+/** Light build: which material takes over when still things are gathered: plain paint, plaster, metal and rope share one. */
+export function commonMaterials() {
+  const s = buildingMaterials(), boards = s.wood.clone(), paint = aged(new THREE.MeshStandardMaterial({ roughness: .62, vertexColors: true, side: THREE.DoubleSide }), 'paint', { dirt: .3, streak: .25, foot: 0, tint: '#4c4632' });
+  Object.assign(boards, { onBeforeCompile: s.wood.onBeforeCompile, customProgramCacheKey: s.wood.customProgramCacheKey, name: 'boards' }); boards.color.set('#ffffff');
+  return m => m === s.wood || m === s.grey ? boards : m.isMeshStandardMaterial && !m.map && m.emissive.getHex() === 0 ? paint : m;
 }
 export { range as between, rand as chance };

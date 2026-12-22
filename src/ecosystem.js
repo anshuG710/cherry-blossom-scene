@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { build } from './performance.js';
+import { fuse, footShadow } from './lite.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { daylight, sampleWind } from './weather.js';
 import { clearWalk } from './navigation.js';
@@ -60,6 +62,7 @@ function craneMaterial() {
 }
 
 export function makeEcosystem(scene, bench, mobile) {
+  mobile ||= build.lite;
   const sphere = new THREE.SphereGeometry(1, 16, 10), pose = new THREE.Object3D(), away = new THREE.Matrix4().makeScale(0, 0, 0);
   function oval(parent, material, position, scale) {
     const mesh = new THREE.Mesh(sphere, material); mesh.position.set(...position); mesh.scale.set(...scale);
@@ -70,7 +73,7 @@ export function makeEcosystem(scene, bench, mobile) {
   const birds = mobile ? 4 : 7, cranes = flock(craneGeometry(), craneMaterial(), birds, 'beat', () => [0, 0]); cranes.name = 'cranes';
   // Deer wander a few steps, crop the grass, and now and then look up to listen.
   const coat = deerCoat(), chain = [-1, 0, 1, 0, 0, 0, 0, 3, 4, 5, 6, 0], homes = [[-13, 6], [-17, 1], [-12.5, -9.5], [20, -9], [25, -14], [-22, 9]].slice(0, mobile ? 3 : 6);
-  const deer = homes.map(([x, z], i) => { const one = creature('deer', coat, chain); one.root.name = 'Grazing deer'; const size = [1, .94, 1.04, .98, .80, .90][i]; one.root.scale.setScalar(size); scene.add(one.root);
+  const deer = homes.map(([x, z], i) => { const one = creature('deer', coat, chain); one.root.name = 'Grazing deer'; const size = [1, .94, 1.04, .98, .80, .90][i]; one.root.scale.setScalar(size); scene.add(one.root); if (build.lite) { one.mesh.castShadow = false; footShadow(one.root, .8, 1.5); }
     return { ...one, home: { x, z }, at: new THREE.Vector3(x, ground(x, z), z), angle: i * 1.7, goal: null, wait: 2 + i * 2.3, gait: 0, pace: 0, down: i % 3 ? 1 : 0, mood: i % 3 ? 'graze' : 'look', stride: i, size }; });
   const iron = new THREE.MeshStandardMaterial({color:'#36372f',metalness:.8,roughness:.38});
   const hook = new THREE.CatmullRomCurve3([new THREE.Vector3(1.9,0,-.65),new THREE.Vector3(1.9,2.8,-.65),new THREE.Vector3(1.8,3.7,-.65),new THREE.Vector3(.9,3.8,-.65),new THREE.Vector3(.65,3.48,-.65)]);
@@ -87,9 +90,10 @@ export function makeEcosystem(scene, bench, mobile) {
   }
   const glow = new THREE.MeshStandardMaterial({color:'#fff0bb',emissive:'#ffbf5e',emissiveIntensity:0,roughness:.6});
   oval(lantern,glow,[0,-.06,0],[.07,.16,.07]);
-  const lamp = new THREE.PointLight('#ffc078',0,16,2);lamp.userData.keep=true;lantern.add(lamp);
+  const lamp = new THREE.PointLight('#ffc078',0,16,2);if(!build.lite){lamp.userData.keep=true;lantern.add(lamp);}
+  if(build.lite)fuse(hanging);
   const wind={};let sway=0,velocity=0,fishClock=0,lastTime=0;
-  return { catchFish(target){
+  return { deer:deer.map(one=>one.root),catchFish(target){
     const available=fish.filter(f=>!f.caughtUntil||f.caughtUntil<=lastTime).sort((a,b)=>a.position.distanceToSquared(target)-b.position.distanceToSquared(target));
     if(!available.length)return null;available[0].caughtUntil=lastTime+45;return {name:'River trout',length:Math.round(18+Math.random()*18)};
   }, update(dt,time,settings) {
