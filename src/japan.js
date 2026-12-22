@@ -2,12 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { torii, pagoda } from './places.js';
+import { build } from './performance.js';
 import { timber, slab, turned, sweep, tiledSlope, soffit, ridge, kit, buildingMaterials } from './joinery.js';
 
 function merged(scene, parts, material, shadow = true) {
   const mesh = new THREE.Mesh(mergeGeometries(parts), material);
   parts.forEach(g => g.dispose());
-  mesh.castShadow = shadow; mesh.receiveShadow = true; scene.add(mesh);
+  mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.userData.still = true; scene.add(mesh);
   return mesh;
 }
 
@@ -15,7 +16,7 @@ function merged(scene, parts, material, shadow = true) {
 function makeLanternStrings(scene) {
   const posts = [], rope = [], red = [], cream = [], caps = [], lamps = [];
   // Washi over hoops of split bamboo: every rib catches a little light.
-  const hoops = 8, profile = [[.07, -.185]];
+  const hoops = build.lite ? 3 : 8, profile = [[.07, -.185]];
   for (let i = 0; i <= hoops * 2; i++) { const t = i / (hoops * 2); profile.push([.075 + .085 * Math.sin(Math.PI * (.08 + .84 * t)) ** .75 - (i % 2 ? .006 : 0), -.18 + .36 * t]); }
   const paper = turned([...profile, [.07, .185]], 12, 1), band = turned([[0, -.018], [.078, -.018], [.08, .018], [0, .018]], 10, 1), tassel = turned([[0, 0], [.012, -.02], [.02, -.16], [0, -.16]], 6, 1);
   for (const side of [-1, 1]) {
@@ -79,7 +80,7 @@ function makeTorii(scene) {
   const hang = t => 2.42 - .20 * Math.cos(t * Math.PI / 2) ** 1;
   for (const phase of [0, Math.PI]) {
     const points = []; for (let i = 0; i <= 150; i++) { const t = i / 75 - 1, r = .028 + .045 * (1 - t * t), a = i * .62 + phase; points.push(new THREE.Vector3(Math.cos(a) * r * .75, hang(t) + Math.sin(a) * r * .75, t * (span - .1))); }
-    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), 300, .05, 6), p = tube.attributes.position; k.add('rope', tube);
+    const tube = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), build.lite ? 120 : 300, .05, build.lite ? 3 : 6), p = tube.attributes.position; k.add('rope', tube);
   }
   const white = new THREE.MeshStandardMaterial({ color: '#efeae0', roughness: .9, side: THREE.DoubleSide, vertexColors: true });
   for (const t of [-.66, -.22, .22, .66]) {

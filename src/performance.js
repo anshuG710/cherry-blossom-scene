@@ -22,3 +22,51 @@ export function adaptiveQuality(initial) {
     }
   };
 }
+
+// ── The light build ──────────────────────────────────────────────────────────
+// Phones and slow machines get their own version of the valley: same places, same light, far less work.
+// main.js sets this before anything is built; every builder reads it.
+export const build = { lite: false };
+
+// What a phone may spend, richest first. Only sharpness and density move, so no shader is ever recompiled midway.
+export const liteSteps = [
+  { ratio: 2, density: 1 }, { ratio: 1.65, density: 1 }, { ratio: 1.35, density: 1 },
+  { ratio: 1.1, density: .85 }, { ratio: .9, density: .65 }, { ratio: .75, density: .5 },
+];
+/**
+ * Finds the richest step a phone can hold without stutter: 60 frames a second where it can, otherwise an even 30,
+ * which looks calmer than an uneven 40 and keeps the phone cooler. (Battery savers cap phones at 30 by themselves.)
+ */
+export function litePacer(start = 2, limit = 0) {
+  const last = liteSteps.length - 1;
+  let step = Math.max(start, limit), goal = 60, ceiling = limit, good = 0, rest = 0, seconds = 0, frames = 0, late = 0, retry = 60, cool = 90;
+  const clear = () => { seconds = frames = late = 0; };
+  const state = fps => ({ step, goal, fps });
+  return {
+    get step() { return step; }, get goal() { return goal; },
+    reset() { clear(); good = 0; },
+    sample(dt) {
+      if (dt <= 0 || dt > .5) { clear(); return null; }
+      seconds += dt; frames++; if (dt > (goal === 60 ? .0245 : .042)) late++;
+      if (seconds < 1.5) return null;
+      const fps = frames / seconds, uneven = late / frames; rest += seconds; clear();
+      const slow = goal === 60 ? fps < 43 || uneven > .3 : fps < 26, smooth = goal === 60 ? fps > 55 && uneven < .06 : fps > 28.5 && uneven < .06;
+      if (slow) {
+        good = 0; rest = 0;
+        if (step < last) { ceiling = Math.min(last, step + 1); step = Math.min(last, step + (fps < goal * .5 ? 2 : 1)); }
+        else if (goal === 60) { goal = 30; ceiling = limit; }
+      } else if (smooth) {
+        // A step that proved too heavy is left alone until the phone has had time to cool.
+        if (rest > cool && ceiling > limit) { ceiling--; rest = 0; cool *= 2; }
+        if (++good >= 3 && step > ceiling) { good = 0; step--; }
+        else if (goal === 30 && good * 1.5 > retry) { goal = 60; good = 0; retry *= 3; step = Math.max(step, last - 1); ceiling = limit; }
+      } else good = 0;
+      return state(fps);
+    },
+  };
+}
+/** Fast screens refresh up to 120 times a second; the valley does not need that, and the battery notices. */
+export function framePacer() {
+  let last = -1e9;
+  return (now, goal = 60) => { if (now - last < (goal === 60 ? 10.4 : 27)) return false; last = now; return true; };
+}

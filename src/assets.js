@@ -46,11 +46,47 @@ import thatch from './assets/real/thatch-color.webp';
 import thatchN from './assets/real/thatch-normal.webp';
 import masonry from './assets/real/masonry-color.webp';
 import masonryN from './assets/real/masonry-normal.webp';
+// The phone set (scripts/realism/build-lite.py): a fifth of the download, a tenth of the graphics memory.
+import smallSkyGolden from './assets/real/lite/sky-golden.webp';
+import smallSkyNoon from './assets/real/lite/sky-noon.webp';
+import smallSkySunset from './assets/real/lite/sky-sunset.webp';
+import smallSkyDusk from './assets/real/lite/sky-dusk.webp';
+import smallSkyNight from './assets/real/lite/sky-night.webp';
+import smallSkyRain from './assets/real/lite/sky-rain.webp';
+import smallSkyMist from './assets/real/lite/sky-mist.webp';
+import smallLandNormal from './assets/real/lite/land-normal.webp';
+import smallLandMask from './assets/real/lite/land-mask.webp';
+import smallBlossom from './assets/real/lite/blossom.webp';
+import smallSpray from './assets/real/lite/spray.webp';
+import smallConifers from './assets/real/lite/conifers-color.webp';
+import smallBroadleaf from './assets/real/lite/broadleaf-color.webp';
+import smallRocks from './assets/real/lite/rocks-color.webp';
+import smallRocksN from './assets/real/lite/rocks-normal.webp';
+import smallBark from './assets/real/lite/bark-color.webp';
+import smallBarkN from './assets/real/lite/bark-normal.webp';
+import smallThatchN from './assets/real/lite/thatch-normal.webp';
+import smallMeadow from './assets/real/lite/meadow-color.webp';
+import smallTurf from './assets/real/lite/turf-color.webp';
+import smallSoil from './assets/real/lite/soil-color.webp';
+import smallPebbles from './assets/real/lite/pebbles-color.webp';
+import smallShingle from './assets/real/lite/shingle-color.webp';
+import smallCliff from './assets/real/lite/cliff-color.webp';
+import smallPlanks from './assets/real/lite/planks-color.webp';
+import smallHinoki from './assets/real/lite/hinoki-color.webp';
+import smallCladding from './assets/real/lite/cladding-color.webp';
+import smallThatch from './assets/real/lite/thatch-color.webp';
+import smallMasonry from './assets/real/lite/masonry-color.webp';
+import { build } from './performance.js';
 
 const skies = { golden: skyGolden, noon: skyNoon, sunset: skySunset, dusk: skyDusk, night: skyNight, rain: skyRain, mist: skyMist };
 const color = { blossom, conifers, broadleaf, rocks, bark, meadow, turf, soil, pebbles, shingle, cliff, snow, planks, hinoki, cladding, tiles, thatch, masonry };
 const normal = { conifers: conifersN, broadleaf: broadleafN, rocks: rocksN, bark: barkN, meadow: meadowN, soil: soilN, pebbles: pebblesN, shingle: shingleN, cliff: cliffN, planks: planksN, hinoki: hinokiN, cladding: claddingN, tiles: tilesN, thatch: thatchN, masonry: masonryN };
-const once = new Set(['blossom', 'conifers', 'broadleaf', 'rocks']);
+const once = new Set(['blossom', 'spray', 'conifers', 'broadleaf', 'rocks']);
+const small = {
+  skies: { golden: smallSkyGolden, noon: smallSkyNoon, sunset: smallSkySunset, dusk: smallSkyDusk, night: smallSkyNight, rain: smallSkyRain, mist: smallSkyMist },
+  color: { blossom: smallBlossom, spray: smallSpray, conifers: smallConifers, broadleaf: smallBroadleaf, rocks: smallRocks, bark: smallBark, meadow: smallMeadow, turf: smallTurf, soil: smallSoil, pebbles: smallPebbles, shingle: smallShingle, cliff: smallCliff, planks: smallPlanks, hinoki: smallHinoki, cladding: smallCladding, thatch: smallThatch, masonry: smallMasonry },
+  normal: { rocks: smallRocksN, bark: smallBarkN, thatch: smallThatchN },
+};
 
 const bitmaps = new THREE.ImageBitmapLoader();
 // Straight alpha and no colour management: several maps carry data rather than colour.
@@ -68,15 +104,15 @@ const binary = async url => (await fetch(url)).arrayBuffer();
 
 /** Load what the first frame needs. `skyNames` picks the skies to wait for; the rest arrive through `sky()`. */
 export async function loadAssets(skyNames, anisotropy, onProgress) {
-  const out = { color: {}, normal: {}, sky: {}, data: {} }, jobs = [];
+  const out = { color: {}, normal: {}, sky: {}, data: {} }, jobs = [], set = build.lite ? small : { skies, color, normal };
   let done = 0;
   const job = (bag, key, promise) => jobs.push(promise.then(value => { bag[key] = value; onProgress?.(++done / jobs.length); }));
-  for (const [key, url] of Object.entries(color)) job(out.color, key, texture(url, { srgb: true, repeat: !once.has(key), anisotropy }));
-  for (const [key, url] of Object.entries(normal)) job(out.normal, key, texture(url, { repeat: !once.has(key), anisotropy: Math.min(4, anisotropy) }));
+  for (const [key, url] of Object.entries(set.color)) job(out.color, key, texture(url, { srgb: true, repeat: !once.has(key), anisotropy }));
+  for (const [key, url] of Object.entries(set.normal)) job(out.normal, key, texture(url, { repeat: !once.has(key), anisotropy: Math.min(4, anisotropy) }));
   const pending = {};
-  out.loadSky = key => pending[key] ||= texture(skies[key], { mips: false }).then(map => { map.wrapS = THREE.RepeatWrapping; return out.sky[key] = map; });
+  out.loadSky = key => pending[key] ||= texture(set.skies[key], { mips: false }).then(map => { map.wrapS = THREE.RepeatWrapping; return out.sky[key] = map; });
   for (const key of skyNames) job(out.sky, key, out.loadSky(key));
-  job(out.data, 'landNormal', texture(landNormal, { anisotropy })); job(out.data, 'landMask', texture(landMask));
+  job(out.data, 'landNormal', texture(build.lite ? smallLandNormal : landNormal, { anisotropy })); job(out.data, 'landMask', texture(build.lite ? smallLandMask : landMask));
   job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin));
   await Promise.all(jobs);
   return out;

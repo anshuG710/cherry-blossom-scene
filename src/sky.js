@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import table from './assets/real/skies.json';
+import skylight from './assets/real/lite/skylight.json';
 import { shared, hashGLSL } from './shared.js';
+import { build } from './performance.js';
 
 const rad = THREE.MathUtils.degToRad;
 // One photographed sky per moment. `azimuth` is measured from straight ahead (-z), positive to the right;
@@ -75,7 +77,8 @@ export function makeSky(scene, renderer, assets) {
       }`,
   });
   const dome = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 24), material);
-  dome.frustumCulled = false; dome.renderOrder = -10; dome.userData.keep = true; scene.add(dome);
+  dome.frustumCulled = false; dome.renderOrder = build.lite ? 5 : -10;                       // phones paint the sky last, and only where nothing hides it
+  dome.userData.keep = true; scene.add(dome);
 
   // Image-based light: the same sky over a bounce-coloured ground, prefiltered whenever the moment changes.
   const lightScene = new THREE.Scene();
@@ -86,7 +89,7 @@ export function makeSky(scene, renderer, assets) {
       void main(){vec3 d=normalize(vDir);vec3 up=min(skyColor(normalize(vec3(d.x,max(d.y,.03),d.z))),vec3(9.));
       gl_FragColor=vec4(mix(up,below,smoothstep(.02,-.18,d.y)),1.);}`,
   })); lightScene.add(probe);
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = build.lite ? null : new THREE.PMREMGenerator(renderer), nine = new THREE.LightProbe(); if (build.lite) scene.add(nine);
   let environment = null, dirty = true, lastKey = '', wait = 0;
   const state = { ready: false, sunColor: new THREE.Color(), intensity: 0, env: 1, exposure: 1, air: .002, direction: new THREE.Vector3(0, 1, 0), night: 0, ambient: new THREE.Color() };
   const tint = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), work = new THREE.Vector3();
@@ -137,15 +140,22 @@ export function makeSky(scene, renderer, assets) {
     uniforms.disc.value.copy(state.sunColor).multiplyScalar(visible * (1 - amount) * .9);
     const key = [from, to, mix.toFixed(2), weather.name, amount.toFixed(2), need.every(n => assets.sky[n])].join();
     if (key !== lastKey) { lastKey = key; dirty = true; }
+    // Light build: the same sky as nine numbers, measured beforehand (build-lite.py), instead of a filtered picture.
+    if (build.lite) for (let i = 0; i < 9; i++) {
+      const v = shared.uSky.value[i].set(0, 0, 0), g = uniforms.below.value, k = skylight.below[i]; v.set(g.r * k, g.g * k, g.b * k);
+      v.addScaledVector(work.fromArray(skylight[from][i]), w.x).addScaledVector(work.fromArray(skylight[to][i]), w.y); if (C) v.addScaledVector(work.fromArray(skylight[weather.name][i]), w.z);
+      nine.sh.coefficients[i].copy(v.multiplyScalar(state.env));
+    }
     return state;
   }
   function update(dt, wind) {
     uniforms.drift.value = (uniforms.drift.value + dt * (.00012 + wind * .00034)) % 1;
     wait -= dt;
+    if (!pmrem) { dirty = false; state.ready = true; }
     if (dirty && wait <= 0) {
       const old = environment; environment = pmrem.fromScene(lightScene, 0, .1, 100);
       scene.environment = environment.texture; old?.dispose(); dirty = false; wait = .22; state.ready = true;
     }
   }
-  return { set, update, state, uniforms, dome, material, refresh() { dirty = true; wait = 0; }, prefetch: names => names.forEach(name => assets.loadSky(name).catch(() => {})) };
+  return { set, update, state, uniforms, dome, material, nine, refresh() { dirty = true; wait = 0; }, prefetch: names => names.forEach(name => assets.loadSky(name).catch(() => {})) };
 }

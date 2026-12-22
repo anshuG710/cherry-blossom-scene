@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { creature, personMaterial } from './creatures.js';
+import { build } from './performance.js';
+import { fuse, footShadow } from './lite.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -10,7 +12,7 @@ const PELVIS = 0, CHEST = 1, NECK = 2, HEAD = 3, side = s => s < 0 ? 0 : 1;
 /** The visitor: sits, puts headphones on, listens, stands up and walks. Limbs are solved so that lengths never stretch. */
 export function makeListener(bench, look = {}) {
   const root = new THREE.Group(); root.visible = false; bench.add(root);
-  const { root: figure, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure);
+  const { root: figure, mesh: body, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure);
   const black = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: .38, metalness: .35 }), pad = new THREE.MeshStandardMaterial({ color: '#3a332e', roughness: .85 }), trim = new THREE.MeshStandardMaterial({ color: '#4d4a46', roughness: .42, metalness: .35 });
   const headphones = new THREE.Group(); root.add(headphones);
   const add = (geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; headphones.add(m); return m; };
@@ -20,6 +22,7 @@ export function makeListener(bench, look = {}) {
     const cup = new THREE.CylinderGeometry(.037, .041, .026, 26).rotateZ(Math.PI / 2).scale(1, 1.18, 1), ring = new THREE.TorusGeometry(.030, .0125, 8, 22).rotateY(Math.PI / 2).scale(1, 1.18, 1), cap = new THREE.CylinderGeometry(.026, .026, .003, 22).rotateZ(Math.PI / 2).scale(1, 1.18, 1);
     add(cup, black, s * .117, -.004, 0); add(ring, pad, s * .100, -.004, 0); add(cap, trim, s * .1315, -.004, 0);
   }
+  if (build.lite) { fuse(headphones); body.castShadow = false; for (const part of headphones.children) part.castShadow = false; footShadow(root, .95); }
   const worn = V(0, 1.842, .0).sub(rest[HEAD]);
 
   const qA = new THREE.Quaternion(), qTorso = new THREE.Quaternion(), qHead = new THREE.Quaternion(), qPelvis = new THREE.Quaternion(), e = new THREE.Euler(), v1 = V(0, 0, 0), v2 = V(0, 0, 0), mid = V(0, 0, 0), aim = V(0, 0, 0), hip = V(0, 0, 0);

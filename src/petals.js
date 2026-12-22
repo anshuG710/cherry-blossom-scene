@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ground, riverX, riverWidth, riverSlope } from './landscape.js';
 import { advancePetal } from './weather.js';
-import { shared, extend, translucent, hashGLSL, windGLSL, valleyGLSL } from './shared.js';
+import { shared, extend, translucent, matte, hashGLSL, windGLSL, valleyGLSL } from './shared.js';
+import { build } from './performance.js';
 
 let seed = 41729;
 const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
@@ -9,18 +10,18 @@ const range = (a, b) => a + (b - a) * rand();
 
 // The loose petal sits in the atlas at column 1 of the lower row.
 function petalGeometry(size) {
-  const g = new THREE.PlaneGeometry(size, size, 2, 3).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv;
+  const g = new THREE.PlaneGeometry(size, size, 2, build.lite ? 1 : 3).rotateX(-Math.PI / 2), p = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) { const x = p.getX(i) / size, z = p.getZ(i) / size; p.setY(i, size * (.55 * x * x + .32 * z * z - .06)); uv.setXY(i, .25 + (uv.getX(i) * .76 + .12) * .25, (uv.getY(i) * .80 + .10) * .5); }
   g.computeVertexNormals(); return g;
 }
 function petalMaterial(atlas) {
-  const material = new THREE.MeshStandardMaterial({ map: atlas, alphaTest: .4, roughness: .55, side: THREE.DoubleSide });
+  const material = matte({ map: atlas, alphaTest: .4, roughness: .55, side: THREE.DoubleSide });
   return translucent(material, 1, '#ffc6d4');
 }
 
 /** Petals that leave real branches, ride the wind, then settle on the grass or drift away downstream. */
 export function makePetals(scene, assets, trees, tier) {
-  const count = [700, 1600, 2600][tier], restingCount = [900, 2400, 4600][tier], material = petalMaterial(assets.color.blossom);
+  const count = build.lite ? 420 : [700, 1600, 2600][tier], restingCount = [900, 2400, 4600][tier], material = petalMaterial(assets.color.blossom);
   const geometry = petalGeometry(.075), flying = new THREE.InstancedMesh(geometry, material, count), resting = new THREE.InstancedMesh(geometry, material, restingCount);
   for (const mesh of [flying, resting]) { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(2); scene.add(mesh); }
   flying.name = 'falling petals'; resting.name = 'resting petals'; resting.count = 0;
@@ -28,7 +29,7 @@ export function makePetals(scene, assets, trees, tier) {
   function respawn(p, early = false) {
     trees[rand() < .68 ? 0 : 1].source(source, rand());
     Object.assign(p, { x: source.x, y: source.y - .1, z: source.z, age: 0, rest: 0, state: 'air', vx: 0, vy: 0, vz: 0, phase: range(0, 6.28), speed: range(.5, 1.35), size: range(.85, 1.35) });
-    (p.tint ||= new THREE.Color()).setRGB(1, range(.86, .98), range(.90, 1)); flying.setColorAt(p.index, p.tint);
+    (p.tint ||= new THREE.Color()).setRGB(1, range(.86, .98), range(.90, 1)); flying.setColorAt(p.index, p.tint); flying.instanceColor.needsUpdate = true;
     if (early) { p.y -= range(0, source.y - .5); p.x += range(-6, 6); p.z += range(-6, 6); p.y = Math.max(p.y, ground(p.x, p.z) + .3); }
   }
   for (let i = 0; i < count; i++) { const p = { index: i }; respawn(p, true); particles.push(p); }
@@ -49,7 +50,7 @@ export function makePetals(scene, assets, trees, tier) {
       if (air) d.rotation.set(Math.sin(time * p.speed * 2.1 + p.phase) * 1.2, time * .9 * p.speed + p.phase, Math.cos(time * 1.7 * p.speed + p.phase) * 1.1); else d.rotation.set(0, p.phase + time * .05, 0);
       d.scale.setScalar(p.size * (air ? 1 : Math.max(0, Math.min(1, (32 - p.rest) / 5)))); d.updateMatrix(); flying.setMatrixAt(i, d.matrix);
     }
-    flying.instanceMatrix.needsUpdate = true; if (flying.instanceColor) flying.instanceColor.needsUpdate = true;
+    flying.instanceMatrix.needsUpdate = true;
     for (let j = 0; j < resting.count; j++) if (time - born[j] > 150) { resting.setMatrixAt(j, zero); born[j] = Infinity; resting.instanceMatrix.needsUpdate = true; }
   } };
 }

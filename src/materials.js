@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { build } from './performance.js';
 import assets from './assets/blender/geometry.json' with { type: 'json' };
 
 const textures=new Map(),geometries=new Map();
@@ -66,7 +67,7 @@ export function packedNormals(shader) {
 export function scan(name, { color = '#ffffff', size = 1, roughness = 1, normal = 1, metalness = 0, ...rest } = {}) {
   const map = scanMap(name), normalMap = scanMap(name, 'normal');
   if (!map) return new THREE.MeshStandardMaterial({ color, roughness: Math.min(1, roughness), metalness, ...rest });
-  const material = new THREE.MeshStandardMaterial({ color, map: map.clone(), roughness, metalness, ...rest });
+  const material = build.lite ? new THREE.MeshLambertMaterial({ color, map: map.clone(), ...rest }) : new THREE.MeshStandardMaterial({ color, map: map.clone(), roughness, metalness, ...rest });
   material.map.repeat.set(1 / size, 1 / size);
   if (normalMap) {
     material.normalMap = normalMap.clone(); material.normalMap.repeat.copy(material.map.repeat); material.normalScale.setScalar(normal);
