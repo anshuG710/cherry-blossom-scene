@@ -57,23 +57,29 @@ export function makePetals(scene, assets, trees, tier) {
 
 /** Weather you can see in the air: a wrapped volume of rain, splashes, and gusts thick with blossom. All motion is on the GPU. */
 export function makeWeatherAir(scene, assets, tier) {
+  // Phones draw fewer drops and petals, but gather them ahead of the viewer, so the air looks just as full.
+  const near = build.lite, veil = near ? { box: 'vec3(17.,13.,17.)', fade: 'inside(p-eye,box)', alpha: '.40' } : { box: 'vec3(38.,22.,38.)', fade: 'smoothstep(19.,8.,d)', alpha: '.30' };
+  const gale = near ? { box: 'vec3(18.,12.,18.)', fade: 'inside(p-eye,box)', most: 2400 } : { box: 'vec3(46.,20.,46.)', fade: 'smoothstep(23.,17.,d)', most: [1400, 4200, 8500][tier] };
   const amounts = { rain: { value: 0 }, storm: { value: 0 } }, eye = { value: new THREE.Vector3() }, light = { value: new THREE.Color(1, 1, 1) };
   const instanced = (base, count, ranked) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, base.attributes[k]); const a = new Float32Array(count * 4); for (let i = 0; i < a.length; i++) a[i] = i % 4 === 3 && ranked ? (i >> 2) / count : rand(); g.setAttribute('seed4', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count; return g; };
-  const base = { uTime: shared.uTime, uWind: shared.uWind, eye, light };
-  const common = `attribute vec4 seed4;uniform vec3 eye;${windGLSL}`;
+  const base = { uTime: shared.uTime, uWind: shared.uWind, uDrift: shared.uDrift, uFallen: shared.uFallen, uView: shared.uView, eye, light };
+  const common = `attribute vec4 seed4;uniform vec3 eye,uDrift,uFallen;${windGLSL}
+    float inside(vec3 q,vec3 box){vec3 rim=smoothstep(.5,.36,abs(q)/box);return rim.x*rim.y*rim.z;}
+`;
   const rain = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1), [2600, 6500, 12000][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.rain }, side: THREE.DoubleSide,
-    vertexShader: `${common}uniform float amount;varying vec2 vUv;varying float vFade;void main(){vUv=uv;
-      vec3 box=vec3(38.,22.,38.);vec3 fall=normalize(windAt(eye.xz)*.34+vec3(0.,-1.,0.));float speed=15.+seed4.w*5.;
-      vec3 p=seed4.xyz*box+fall*speed*uTime;p=mod(p-eye+box*.5,box)-box*.5+eye;
+    vertexShader: `${common}uniform float amount,uView;varying vec2 vUv;varying float vFade;void main(){vUv=uv;
+      vec3 box=${veil.box};vec3 fall=normalize(windAt(vec2(0.))*.34+vec3(0.,-1.,0.));float speed=15.+seed4.w*5.;
+      vec3 p=seed4.xyz*box+uFallen*speed;p=mod(p-eye+box*.5,box)-box*.5+eye;
       vec3 toEye=cameraPosition-p;float d=length(toEye);vec3 side=normalize(cross(fall,toEye));float on=step(seed4.w,amount);
-      p+=side*position.x*(.0045+.0009*d)*on+fall*position.y*(.42+.35*seed4.w)*on;vFade=smoothstep(19.,8.,d)*smoothstep(.6,2.2,d)*on;gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
-    fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vFade;void main(){float a=smoothstep(.5,.1,abs(vUv.x-.5))*smoothstep(0.,.25,vUv.y)*smoothstep(1.,.6,vUv.y);gl_FragColor=vec4(light*1.15,a*vFade*.23);
+      float wide=.0045+.0009*d,drawn=max(wide,1.5*d/uView);                          // never thinner than a pixel, only fainter
+      p+=side*position.x*drawn*on+fall*position.y*(.42+.35*seed4.w)*on;vFade=${veil.fade}*smoothstep(.6,2.2,d)*on*(.45+.55*wide/drawn);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vFade;void main(){float a=smoothstep(.5,.1,abs(vUv.x-.5))*smoothstep(0.,.25,vUv.y)*smoothstep(1.,.6,vUv.y);gl_FragColor=vec4(light*1.15,a*vFade*${veil.alpha});
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
   const splash = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), [500, 1400, 2600][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.rain },
     vertexShader: `${common}${hashGLSL}${valleyGLSL}uniform float amount;varying vec2 vUv;varying float vLife;void main(){vUv=uv;float beat=uTime*(1.7+seed4.w)+seed4.z*9.;vLife=fract(beat);vec2 h=hash22(seed4.xy*91.+floor(beat)*.37);
-      vec2 p2=eye.xz+(h-.5)*30.;float y=bankAt(p2)<0.?.20:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount);
+      vec2 p2=eye.xz+(h-.5)*${near ? '17.' : '30.'};float y=bankAt(p2)<0.?.20:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount);
       p+=side*position.x*s*1.5+vec3(0.,position.y*s,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vLife;void main(){vec2 q=vec2(abs(vUv.x-.5)*2.,vUv.y);float arc=smoothstep(.16,.0,abs(q.y-(.15+.85*q.x*(1.2-q.x*.5))*(.55+.45*vLife)))*step(.12,q.x);float drops=step(.55,fract(sin(floor(q.x*7.)*37.)*91.));gl_FragColor=vec4(light*1.2,arc*(.35+.65*drops)*(1.-vLife)*.42);
       #include <tonemapping_fragment>
@@ -85,14 +91,14 @@ export function makeWeatherAir(scene, assets, tier) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${common}uniform float amount;
       mat3 tumble(vec3 a){vec3 s=sin(a),c=cos(a);return mat3(c.y*c.z,c.y*s.z,-s.y,s.x*s.y*c.z-c.x*s.z,s.x*s.y*s.z+c.x*c.z,s.x*c.y,c.x*s.y*c.z+s.x*s.z,c.x*s.y*s.z-s.x*c.z,c.x*c.y);}mat3 spin;`)
       .replace('#include <beginnormal_vertex>', 'spin=tumble(vec3(uTime*(2.+fract(seed4.w*97.)*3.)+seed4.x*40.,uTime*(1.+seed4.y*2.)+seed4.z*40.,sin(uTime*1.7+seed4.y*30.)*1.4));vec3 objectNormal=spin*normal;')
-      .replace('#include <begin_vertex>', `vec3 box=vec3(46.,20.,46.);vec3 w=windAt(eye.xz*.2);
-        vec3 p=seed4.xyz*box+vec3(w.x*2.2,-.85-fract(seed4.w*97.)*.5,w.z*2.2)*uTime*1.4;p+=vec3(sin(uTime*1.3+seed4.w*50.+p.y*.7),sin(uTime*.9+seed4.x*50.)*.6,cos(uTime*1.1+seed4.z*50.+p.x*.4))*.8;
-        p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*fract(seed4.w*53.))*step(seed4.w,amount)*smoothstep(.5,1.6,d)*smoothstep(23.,17.,d);`);
+      .replace('#include <begin_vertex>', `vec3 box=${gale.box};
+        vec3 p=seed4.xyz*box+vec3(uDrift.x*3.1,-(1.2+fract(seed4.w*97.)*.7)*uTime,uDrift.z*3.1);p+=vec3(sin(uTime*1.3+seed4.w*50.+p.y*.7),sin(uTime*.9+seed4.x*50.)*.6,cos(uTime*1.1+seed4.z*50.+p.x*.4))*.8;
+        p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*fract(seed4.w*53.))*step(seed4.w,amount)*smoothstep(.5,1.6,d)*${gale.fade};`);
   });
-  const most = [1400, 4200, 8500][tier], flurry = new THREE.Mesh(instanced(petalGeometry(.075), most, true), flurryMaterial);
+  const most = gale.most, flurry = new THREE.Mesh(instanced(petalGeometry(.075), most, true), flurryMaterial);
   for (const mesh of [rain, splash, flurry]) { mesh.frustumCulled = false; mesh.layers.set(2); mesh.visible = false; scene.add(mesh); } rain.renderOrder = splash.renderOrder = 5;
   return { rain, splash, flurry, update(camera, target, sky) {
-    eye.value.copy(camera.position); if (target) { const d = Math.min(16, camera.position.distanceTo(target) * .5); eye.value.lerp(target, d / Math.max(1, camera.position.distanceTo(target))); }
+    eye.value.copy(camera.position); if (target) { const d = near ? Math.min(7.5, camera.position.distanceTo(target)) : Math.min(16, camera.position.distanceTo(target) * .5); eye.value.lerp(target, d / Math.max(1, camera.position.distanceTo(target))); }
     rain.visible = splash.visible = amounts.rain.value > .01; flurry.visible = amounts.storm.value > .004; flurry.geometry.instanceCount = Math.min(most, Math.ceil(most * amounts.storm.value) + 1); if (sky) light.value.copy(sky);
   }, set(rainAmount, stormAmount) { amounts.rain.value = rainAmount; amounts.storm.value = stormAmount; } };
 }

@@ -5,7 +5,7 @@ import './features.js';
 import './chat.js';
 import { loadAssets } from './assets.js';
 import { useScans } from './materials.js';
-import { shared, addAtmosphere, paintLamps, bakeNoise } from './shared.js';
+import { shared, addAtmosphere, paintLamps, bakeNoise, blow } from './shared.js';
 import { gatherStill, mirrorWorld } from './lite.js';
 import { makeZoom } from './zoom.js';
 import { makeCloseup } from './closeup.js';
@@ -301,7 +301,7 @@ function advance(rawDt){
  let changed=ease('rain',weather.name==='rain'?1:0,.9,dt);changed=ease('mist',weather.name==='mist'?1:0,.8,dt)||changed;changed=ease('storm',weather.name==='storm'?1:0,1.1,dt)||changed;
  ease('wet',weather.rain,weather.name==='rain'?.35:.07,dt);
  if(changed)light();
- const wind=gusts();shared.uTime.value=elapsed;shared.uWind.value=wind;shared.uWet.value=weather.wet;shared.uRain.value=weather.rain;shared.uPetals.value=Math.min(1.35,.35+settings.petals*.75+weather.storm*.4);
+ const wind=gusts();shared.uTime.value=elapsed;shared.uWind.value=wind;blow(dt,sampleWind(elapsed,0,0,wind,breeze));shared.uWet.value=weather.wet;shared.uRain.value=weather.rain;shared.uPetals.value=Math.min(1.35,.35+settings.petals*.75+weather.storm*.4);
  air.set(weather.rain,Math.max(weather.storm,settings.petals*(.02+.09*Math.min(1,wind))*(1-weather.rain*.8)));motes.update(camera,controls.target);air.update(camera,controls.target,clouded);
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4),settings.river);
@@ -333,7 +333,7 @@ function advance(rawDt){
  meadow.update(camera);
  if(!lite&&renderFrame%10===1)for(const tree of cherries)tree.detail(camera,qualityIndex===2);
  fishing.update(dt);panel.update(dt);
- sampleWind(elapsed,0,0,wind,breeze);fogbank.drift.value.x-=(.25+breeze.x*1.3)*dt;fogbank.drift.value.y-=(.1+breeze.z*1.3)*dt;
+ fogbank.drift.value.x-=(.25+breeze.x*1.3)*dt;fogbank.drift.value.y-=(.1+breeze.z*1.3)*dt;
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
  ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera});
 }

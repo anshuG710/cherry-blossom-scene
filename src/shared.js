@@ -22,6 +22,7 @@ export const shared = {
   uBlock: { value: dot4(0, 0, 255, 255) },                                    // the nearest and farthest shadow caster in each neighbourhood (shade.js)
   uFog: { value: null }, uFogGrid: { value: new THREE.Vector4(1, 1, 1, 1) }, uFogReach: { value: new THREE.Vector4(.6, 120, 1, 0) }, uFogView: { value: new THREE.Matrix4() },   // the fog in front of the camera (air.js)
   uLampArea: { value: new THREE.Vector3() },
+  uDrift: { value: new THREE.Vector3() }, uFallen: { value: new THREE.Vector3() },   // how far the wind has carried the air, and the rain, so far
   uEnv: { value: null }, uEnvLow: { value: new THREE.Color(0, 0, 0) },   // light build: the whole sky as one small round picture with softer and softer copies, and the ground's colour
   uOpen: { value: dot4(255, 255, 255, 255) },                                     // how much of the sky each spot sees, at three heights
   ...gradeUniforms,
@@ -33,6 +34,11 @@ uniform float uTime;uniform float uWind;
 vec3 windAt(vec2 p){float angle=uTime*.23+sin(uTime*.17)*.65;float gust=uWind*(.75+.25*sin(uTime*1.1+p.x*.13+p.y*.09));
  float swirl=sin(p.x*.16-p.y*.12+uTime*.7)*.32;return vec3(cos(angle+swirl)*gust,sin(uTime*1.3+p.x*.3+p.y*.2)*gust*.13,sin(angle+swirl)*gust);}
 `;
+/** Whatever hangs in the air is carried by all the wind so far, added up moment by moment: wind times time would fling it about whenever the wind turns. */
+export function blow(dt, wind) {
+  const drift = shared.uDrift.value, fallen = shared.uFallen.value, x = wind.x * .34, y = wind.y * .34 - 1, z = wind.z * .34, k = dt / Math.hypot(x, y, z);
+  drift.x += wind.x * dt; drift.y += wind.y * dt; drift.z += wind.z * dt; fallen.x += x * k; fallen.y += y * k; fallen.z += z * k;
+}
 export const hashGLSL = `
 float hash21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 hash22(vec2 p){vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
