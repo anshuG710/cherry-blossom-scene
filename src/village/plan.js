@@ -1,0 +1,133 @@
+// The village on paper: what stands where, who uses it, and which ground is kept for what.
+// Pure data and small helpers, with no imports, so the terrain, the shaders, the path finder, the simulation and the
+// builders all read the same plan. North (-z) is upstream; the river runs south. A building faces its local +z,
+// so angle 0 looks south, PI/2 east, -PI/2 west and PI north.
+import { hutPlaces, torii, pagoda } from '../places.js';
+
+const W = -Math.PI / 2, E = Math.PI / 2, N = Math.PI, S = 0;
+
+/** Local (x to the side, z to the front) to world, for anything with x, z and angle. */
+export function toWorld(site, lx, lz) {
+  const c = Math.cos(site.angle ?? 0), s = Math.sin(site.angle ?? 0);
+  return { x: site.x + lx * c + lz * s, z: site.z - lx * s + lz * c };
+}
+export function toLocal(site, x, z) {
+  const c = Math.cos(site.angle ?? 0), s = Math.sin(site.angle ?? 0), dx = x - site.x, dz = z - site.z;
+  return { x: dx * c - dz * s, z: dx * s + dz * c };
+}
+/** A place to be: where to stand, which way to look, and what the body does there. */
+const spot = (x, z, turn = 0, pose = 'stand', tag = pose) => ({ x, z, turn, pose, tag });
+const row = (n, from, to, make) => Array.from({ length: n }, (_, i) => make(from + (to - from) * (n > 1 ? i / (n - 1) : .5), i));
+
+// ── Buildings ────────────────────────────────────────────────────────────────
+// w: width along the front, d: depth, floor: height of the floor over the ground, open: people are seen inside.
+// Public buildings keep a low floor and a ramp, so a wheelchair, a pram or a cane gets in as easily as anyone.
+export const sites = {
+  store: { name: 'Yorozuya general store', kind: 'shop', x: 33, z: .5, angle: S, w: 9, d: 7, floor: .2, open: true, load: .7,
+    spots: [spot(2.6, .6, 0, 'stand', 'keeper'), spot(2.4, 2.3, N, 'stand', 'buyer'), spot(1.2, 2.5, N, 'stand', 'buyer'), spot(-1.4, 1.0, W, 'stand', 'buyer'), spot(-2.4, -1, 0, 'reach', 'stock')] },
+  workshop: { name: 'Carpentry and smithy', kind: 'works', x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
+    spots: [spot(-1.9, .5, N, 'hammer', 'work'), spot(1.7, .7, N, 'saw', 'work'), spot(0, 2.2, 0, 'stand', 'buyer')] },
+  hall: { name: 'Community hall', kind: 'hall', x: 55, z: 7, angle: W, w: 12, d: 8, floor: .28, open: true, load: .5, solar: 7,
+    spots: [spot(-4.2, .2, 0, 'cook', 'cook'), ...row(4, -1.6, 3.8, x => spot(x, -.55, 0, 'floor', 'table')), ...row(4, -1.6, 3.8, x => spot(x, 1.25, N, 'floor', 'table')), ...row(4, -3.6, 4.2, x => spot(x, 3.55, 0, 'sit', 'veranda'))] },
+  clinic: { name: 'Clinic and pharmacy', kind: 'clinic', x: 54, z: 21.8, angle: W, w: 9, d: 7, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
+    spots: [spot(-2.4, -.9, E, 'stand', 'doctor'), spot(-1.1, -.9, W, 'sit', 'patient'), spot(2.7, -.2, 0, 'stand', 'nurse'), spot(2.7, 1.5, N, 'stand', 'collect'), ...row(3, -.6, 1.4, x => spot(x, 1.9, 0, 'sit', 'wait'))] },
+  school: { name: 'Village school', kind: 'school', x: 55, z: -13, angle: W, w: 13, d: 7, floor: .28, open: true, load: .9, solar: 6,
+    spots: [spot(-4.7, .1, E, 'teach', 'teacher'), ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => spot(x, z, W, 'desk', 'desk'))), spot(4.9, .2, W, 'stand', 'teacher')] },
+  firehouse: { name: 'Volunteer fire station', kind: 'fire', x: 50, z: 34.5, angle: W, w: 6, d: 6, floor: .08, open: true, load: .2, vital: true,
+    spots: [spot(-1.6, 2.2, 0, 'stand', 'crew'), spot(0, 2.6, 0, 'stand', 'crew'), spot(1.6, 2.2, 0, 'stand', 'crew')] },
+  busstop: { name: 'Bus stop', kind: 'bus', x: 44.4, z: 26.4, angle: W, w: 3.4, d: 1.7, floor: .06, open: true, load: .05,
+    spots: [spot(-.9, -.15, 0, 'sit', 'wait'), spot(0, -.15, 0, 'sit', 'wait'), spot(.9, -.15, 0, 'sit', 'wait'), spot(0, 1.5, 0, 'stand', 'wait')] },
+  recycling: { name: 'Recycling station', kind: 'waste', x: 33.5, z: 42, angle: E, w: 5, d: 3.4, floor: .05, open: true, load: .05,
+    spots: [spot(-1.2, 1.4, N, 'reach', 'drop'), spot(1.2, 1.4, N, 'reach', 'drop')] },
+  mill: { name: 'Water mill and micro-hydro', kind: 'mill', x: .3, z: 29.5, angle: W, w: 6, d: 5, floor: .3, open: true, load: .1, vital: true,
+    spots: [spot(-1.2, 0, N, 'reach', 'work'), spot(1.3, .6, W, 'stand', 'work')] },
+  kura: { name: 'Co-op storehouse', kind: 'kura', x: -19.5, z: 25.4, angle: N, w: 6, d: 5, floor: .35, load: .1,
+    spots: [spot(0, 3.3, N, 'reach', 'load'), spot(1.4, 3.3, N, 'reach', 'load')] },
+  barn: { name: 'Barn', kind: 'barn', x: -38, z: 31, angle: E, w: 10, d: 7, floor: .06, open: true, load: .2,
+    spots: [spot(-2.6, .4, N, 'milk', 'milk'), spot(1.4, 1.2, N, 'fork', 'feed'), spot(3.2, 2.4, 0, 'reach', 'load')] },
+  coop: { name: 'Hen house', kind: 'coop', x: -29.6, z: 37.6, angle: S, w: 3, d: 2.2, floor: .5, load: .02, spots: [spot(0, 2, N, 'pick', 'eggs'), spot(1.6, 2.4, W, 'sow', 'feed')] },
+  tank: { name: 'Spring, sand filter and water tank', kind: 'water', x: 50, z: -46, angle: S, w: 5, d: 5, floor: .3, load: .3, vital: true, spots: [spot(0, 3.4, N, 'reach', 'check')] },
+  tower: { name: 'Fire watchtower and radio mast', kind: 'tower', x: 47.6, z: 40.6, angle: W, w: 2.6, d: 2.6, floor: .2, load: .3, vital: true, spots: [spot(0, 2, N, 'stand', 'check')] },
+  homeE1: { name: 'House by the lane', kind: 'home', x: 34.2, z: -11.4, angle: S, w: 8.4, d: 6.4, floor: .5, open: true, load: .4, spots: [] },
+  homeE2: { name: 'House under the hill', kind: 'home', x: 46.5, z: -31, angle: -.45, w: 8, d: 6.2, floor: .5, open: true, load: .4, spots: [] },
+  house: { name: 'The old inn', kind: 'home', x: -18, z: -18, angle: .3, w: 9.4, d: 7.4, floor: .56, load: .6, front: 5.4, spots: [] },
+  temple: { name: 'Pagoda', kind: 'temple', x: pagoda.x, z: pagoda.z, angle: S, w: 7.6, d: 7.6, floor: 1.1, load: .05, front: 5.6, spots: [spot(0, 5.6, N, 'pray', 'pray'), spot(1.3, 6, N, 'pray', 'pray')] },
+};
+hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse'][i], kind: 'home', ...h, w: 6.6, d: 6.6, floor: .58, load: .35, front: 4.3, spots: [] }; });
+// What every home shares: the floor around the hearth, bedding, the garden and the step by the door.
+for (const site of Object.values(sites)) if (site.kind === 'home') {
+  const f = site.d / 2;
+  site.spots.push(...(site.open ? [spot(-1.5, -.2, E, 'floor', 'hearth'), spot(1.1, -.2, W, 'floor', 'hearth'), spot(-.2, 1.0, N, 'floor', 'hearth'), spot(-.2, -1.4, 0, 'floor', 'hearth'), spot(2.9, -1.2, W, 'cook', 'cook')] : row(5, -1, 1, x => spot(x, 0, 0, 'floor', 'hearth'))),
+    spot(-f - .4, f + 1.5, .6, 'sit', 'step'), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
+}
+/** Where a building is entered, just outside the door. */
+export const doorOf = id => { const s = sites[id]; return toWorld(s, s.door ?? 0, (s.front ?? s.d / 2) + 1); };
+
+// ── Working land ─────────────────────────────────────────────────────────────
+// Nine paddies step down from the western slope to the river. Each is a small basin behind a grassed bund.
+export const paddies = [];
+for (const [c, x] of [[0, -57], [1, -46], [2, -35]]) for (const [r, z] of [[0, -8.2], [1, 3.4], [2, 15]]) paddies.push({ id: `paddy${paddies.length + 1}`, name: `Paddy ${'ABC'[c]}${r + 1}`, x, z, angle: 0, w: 10, d: 10.4, level: [2.42, 1.92, 1.42][c] + [.24, .10, 0][r], column: c, row: r });
+export const plots = [
+  { id: 'plot1', name: 'North kitchen field', x: -9.4, z: 23.6, angle: 0, w: 8, d: 5.6 },
+  { id: 'plot2', name: 'Middle kitchen field', x: -9.4, z: 31.2, angle: 0, w: 8, d: 5.6 },
+  { id: 'plot3', name: 'South kitchen field', x: -9.4, z: 38.8, angle: 0, w: 8, d: 5.6 },
+];
+export const orchard = { id: 'orchard', name: 'Persimmon orchard', x: -19.6, z: 38.6, angle: 0, w: 9, d: 12, trees: [-3, 0, 3].flatMap(x => [-4.4, -1.4, 1.6, 4.6].map(z => ({ x: -19.6 + x + (z % 2) * .3, z: 38.6 + z + x * .1 }))) };
+export const pasture = { id: 'pasture', name: 'Pasture', x: -52.5, z: 35.6, angle: 0, w: 18, d: 17 };
+export const pond = { id: 'pond', name: 'Irrigation pond', x: -55, z: -29, angle: 0, w: 12.5, d: 9.5 };
+export const reedbed = { id: 'reedbed', name: 'Reed bed', x: 26, z: 45, angle: 0, w: 8, d: 10 };
+export const hives = [[-14.6, 45.4], [-13.2, 46], [-15.9, 46.2]].map(([x, z]) => ({ x, z }));
+export const compost = { x: -34, z: 43.4, angle: 0, w: 5, d: 2.6 };
+export const woodyard = { x: -53, z: -47.5, angle: .5, w: 7, d: 5 };
+export const playground = { x: 45, z: -10.6, angle: 0, w: 10.6, d: 14 };
+export const plaza = { x: 43, z: 12, r: 7.6, tree: { x: 43.4, z: 12.2 } };
+export const stalls = [{ x: 37.6, z: 4.7, angle: .12 }, { x: 41.4, z: 3.9, angle: 0 }, { x: 45.2, z: 4.3, angle: -.12 }];
+export const taps = [{ id: 'tapE', x: 37.4, z: 14.6, angle: E }, { id: 'tapW', x: -21.6, z: 9.4, angle: W }];
+export const hydrants = [{ x: 47.6, z: 16.4 }, { x: 37.6, z: 8 }, { x: 30.6, z: -16.8 }, { x: 26.5, z: -46 }, { x: -24.4, z: -24.6 }, { x: -33.6, z: -36.8 }, { x: -18.8, z: -48.6 }];
+export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2 };
+export const parkBenches = [{ x: 40.1, z: 15.2, angle: 2.3 }, { x: 46.8, z: 14.8, angle: -2.2 }, { x: 46.6, z: 8.8, angle: -.9 }, { x: 39.8, z: 9.4, angle: .8 }, { x: -29.6, z: 21.8, angle: -2 }, { x: 40.4, z: -18, angle: 1.4 }];
+
+// ── Ways ─────────────────────────────────────────────────────────────────────
+// Feet choose the ways here, not a ruler: each is a loose line that joins doors, water, work and company.
+const jog = (points, sway = .5) => points.flatMap((p, i) => { const q = points[i + 1]; if (!q) return [p]; const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4)), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return Array.from({ length: n }, (_, k) => { const t = k / n, off = Math.sin(t * Math.PI) * sway * Math.sin(p[0] * 1.7 + p[1]); return [p[0] + (q[0] - p[0]) * t - (q[1] - p[1]) / l * off, p[1] + (q[1] - p[1]) * t + (q[0] - p[0]) / l * off]; }); });
+/** The bus road goes on down the valley after the plan ends; shaders.js in shared.js knows the same curve. */
+export const roadX = z => 41.6 - 5.5 * Math.sin((z - 50) * .035);
+export const ways = [
+  { width: 2.5, line: jog([[23.4, 8.6], [30, 9.2], [37, 10.4]], .3) },                                   // main street
+  { width: 3.1, line: jog([[43, 18.5], [40.6, 27], [40, 38], [41.6, 50]], .4) },                         // bus road
+  { width: 1.7, line: jog([[42.4, 6], [41.8, -2.6], [37, -5], [34.2, -7]]) }, { width: 1.5, line: jog([[41.8, -2.6], [44.6, -4.6]]) }, { width: 1.3, line: jog([[41.8, -2.6], [39.4, -10], [39.6, -18], [40.8, -22], [44.6, -26.2]], .3) },
+  { width: 1.8, line: [[48.6, 7], [50.6, 7]] }, { width: 1.8, line: jog([[46.6, 18], [50, 21.8]]) }, { width: 1.6, line: jog([[48, 1], [50.5, -4.5], [50.6, -13]]) },
+  { width: 2.4, line: jog([[40.4, 33], [46, 34.5]], .2) }, { width: 1.4, line: jog([[40.2, 42], [36, 42]]) }, { width: .9, line: jog([[38.6, 45], [34, 47.6], [30.6, 45]]) }, { width: 1, line: jog([[46, 38], [45.6, 40.6]]) },
+  { width: 1.1, line: jog([[24.4, 24], [27.4, 30], [33, 33], [40, 33]], .8) }, { width: 1.1, line: jog([[34.5, 14.8], [34.6, 10.4]]) },
+  { width: .9, line: jog([[46.6, -27], [52, -34], [50, -42.4]], .8) },
+  { width: 1.2, line: jog([[-7, 14], [-5, 20], [-3.6, 29.5], [-3.4, 38.6], [1.6, 39.4]], .4) }, { width: .9, line: jog([[-4.4, 27.4], [-14.4, 27.4]]) }, { width: .9, line: jog([[-4, 35], [-14.6, 35], [-14.8, 44]], .2) },
+  { width: 1.3, line: jog([[-28.2, 23], [-30.6, 30], [-33, 31]]) }, { width: 1.1, line: jog([[-30.6, 30], [-33.2, 38.6], [-33.8, 41.4]]) }, { width: 1, line: jog([[-32.4, 35], [-29.6, 40]], .1) },
+  { width: .8, line: jog([[-23.6, 9.2], [-29.4, 9.2]], .2) }, { width: .7, line: [[-29.5, -14.4], [-29.5, 21]] }, { width: .55, line: [[-29.5, 9.2], [-62, 9.2]] }, { width: .55, line: [[-29.5, -2.4], [-62, -2.4]] }, { width: .55, line: [[-40.5, -14], [-40.5, 20.8]] },
+  { width: 1, line: jog([[-28.6, -14], [-29.5, -13]], .1) }, { width: .9, line: jog([[-32.6, -26], [-41, -25], [-48, -26.6]], .8) }, { width: 1, line: jog([[-39.4, -38], [-46, -42], [-50.6, -45]], .8) }, { width: 1, line: jog([[-26, -50], [-32, -52.6], [-36, -54.4]]) },
+];
+/** Stone-lined channels carry pond water to the paddies and what is left back to the river. */
+export const channels = [{ width: .42, line: [[-55, -24], [-55, -21], [-51.5, -18], [-51.5, 21.2]] }, { width: .34, line: [[-51.5, 21.2], [-40, 22], [-30.4, 21.6]] }];
+
+// ── Ground kept level ────────────────────────────────────────────────────────
+// Every building stands on a cut-and-filled terrace, as farmhouses on a slope do. Without a level the pad takes the mean height.
+const pad = (s, extra = 1.1, soft = 3) => ({ x: s.x, z: s.z, angle: s.angle ?? 0, w: s.w + extra * 2, d: s.d + extra * 2, soft, level: s.level });
+export const terraces = [
+  ...['store', 'workshop', 'hall', 'clinic', 'school', 'firehouse', 'recycling', 'mill', 'kura', 'barn', 'coop', 'tank', 'tower', 'homeE1', 'homeE2'].map(id => pad(sites[id], id === 'mill' ? .5 : 1.2)),
+  { x: plaza.x, z: plaza.z, angle: 0, w: 15, d: 15, soft: 5, level: 1.62 }, pad(playground, .4, 4), pad(sites.busstop, 1.4),
+  ...paddies.map(p => ({ ...pad(p, .25, 1.6), level: p.level - .12 })), ...plots.map(p => pad(p, .3, 2)), pad(orchard, .5, 5), { ...pad(pasture, .5, 6), gentle: .55 },
+  { ...pad(pond, .2, 3.2), level: 2.62 }, { ...pad(reedbed, .3, 2.6), level: 1.0 }, pad(woodyard, .5, 4), pad(compost, .5, 2),
+];
+
+// ── What nobody walks or grows through ───────────────────────────────────────
+const inside = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.abs(p.x) < s.w / 2 + grow && Math.abs(p.z) < s.d / 2 + grow; };
+/** Which building covers this spot, if any. */
+export function siteAt(x, z, grow = 0) { for (const id in sites) if (inside(sites[id], x, z, grow)) return id; return null; }
+export const fields = [...paddies, ...plots];
+export const fieldAt = (x, z, grow = 0) => fields.find(f => inside(f, x, z, grow)) ?? null;
+const wayAt = (x, z, grow) => ways.some(({ line, width }) => { for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < width / 2 + grow) return true; } return false; });
+/** Is the village using this ground? Wild trees and boulders ask before they settle. */
+export function taken(x, z, grow = 1) {
+  return !!siteAt(x, z, grow) || !!fieldAt(x, z, grow) || [orchard, pasture, pond, reedbed, compost, woodyard, playground].some(s => inside(s, x, z, grow)) || Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + grow || wayAt(x, z, grow * .8) || (z > 44 && Math.abs(x - roadX(z)) < 2 + grow)
+    || channels.some(c => c.line.some(([a, b], i) => { const q = c.line[i + 1]; if (!q) return false; const t = Math.max(0, Math.min(1, ((x - a) * (q[0] - a) + (z - b) * (q[1] - b)) / ((q[0] - a) ** 2 + (q[1] - b) ** 2))); return Math.hypot(x - a - (q[0] - a) * t, z - b - (q[1] - b) * t) < grow + .3; }));
+}
+export { torii };

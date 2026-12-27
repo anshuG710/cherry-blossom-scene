@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { build } from './performance.js';
 import { gradeUniforms } from './film.js';
+import { shaped, SHAPED } from './landscape.js';
 
 /** A one-pixel picture, to stand in until the real one is there. */
 function dot4(...rgba) { const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); map.needsUpdate = true; return map; }
@@ -260,19 +261,30 @@ export function translucent(material, amount, tint = '#ffffff') {
   });
 }
 
-// The valley floor of landscape.js in GLSL, so blades and pebbles can place themselves on the GPU.
+// The valley floor of landscape.js in GLSL, so blades and pebbles can place themselves on the GPU. Every material that
+// uses it needs `terrain` among its uniforms: the terraces people cut into the slope.
+export const terrain = { uShaped: { get value() { return shapedMap ??= makeShapedMap(); } } };
+let shapedMap = null;
+function makeShapedMap() {
+  const half = new Uint16Array(shaped.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(shaped[i]);
+  const map = new THREE.DataTexture(half, SHAPED.size, SHAPED.size, THREE.RedFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; return map;
+}
 export const valleyGLSL = `
 float riverX(float z){return 5.+6.*sin(z*.031+.4)+2.2*sin(z*.081);}
 float riverSlope(float z){return .186*cos(z*.031+.4)+.1782*cos(z*.081);}
 float riverWidth(float z){return 3.6+1.5*(sin(z*.024+1.)+1.);}
 float bankAt(vec2 p){return abs(p.x-riverX(p.y))-riverWidth(p.y);}
 float rolling(vec2 p){return sin(p.x*.21+sin(p.y*.13))*cos(p.y*.19)+.45*sin(p.x*.63+p.y*.37)+.18*cos(p.x*1.4-p.y*.87);}
-float groundAt(vec2 p){return .22+min(1.,max(0.,bankAt(p))*.35)*(1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033);}
+uniform highp sampler2D uShaped;
+float groundAt(vec2 p){vec2 q=(p-vec2(${SHAPED.x}.,${SHAPED.z}.))/${SHAPED.span}.;float made=q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?textureLod(uShaped,q,0.).r:0.;
+ return .22+min(1.,max(0.,bankAt(p))*.35)*(1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033)+made;}
 vec3 groundNormal(vec2 p){float h=groundAt(p);return normalize(vec3(h-groundAt(p+vec2(.3,0.)),.3,h-groundAt(p+vec2(0.,.3))));}
 `;
 // Painted ground plan (see land.js): r grass, g bare earth, b fallen petals. Covers x -64..64, z -76..52.
 export const layoutGLSL = `
 uniform sampler2D uLayout;
 vec4 layoutAt(vec2 p){vec2 q=(p+vec2(64.,76.))/128.;return texture2D(uLayout,clamp(q,.002,.998));}
+// Past the plan there is only grass, and the bus road going on down the valley (roadX in village/plan.js).
+vec4 beyondPlan(vec2 p){float road=smoothstep(2.1,1.1,abs(p.x-41.6+5.5*sin((p.y-50.)*.035)))*smoothstep(38.,42.,p.y);return vec4(1.-road,road,0.,1.);}
 `;
-export const layout = { uLayout: { value: null } };
+export const layout = { uLayout: { value: null }, ...terrain };

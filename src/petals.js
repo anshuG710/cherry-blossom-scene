@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ground, riverX, riverWidth, riverSlope } from './landscape.js';
 import { advancePetal } from './weather.js';
-import { shared, extend, translucent, matte, hashGLSL, windGLSL, valleyGLSL } from './shared.js';
+import { shared, extend, translucent, matte, hashGLSL, windGLSL, valleyGLSL, terrain } from './shared.js';
 import { build } from './performance.js';
 
 let seed = 41729;
@@ -99,7 +99,7 @@ export function makeWeatherAir(scene, assets, tier) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
-  const splash = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), [500, 1400, 2600][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.rain },
+  const splash = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), [500, 1400, 2600][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, ...terrain, amount: amounts.rain },
     vertexShader: `${common}${hashGLSL}${valleyGLSL}uniform float amount;varying vec2 vUv;varying float vLife;void main(){vUv=uv;float beat=uTime*(1.7+seed4.w)+seed4.z*9.;vLife=fract(beat);vec2 h=hash22(seed4.xy*91.+floor(beat)*.37);
       vec2 p2=eye.xz+(h-.5)*${near ? '17.' : '30.'};float y=bankAt(p2)<0.?.20:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount);
       p+=side*position.x*s*1.5+vec3(0.,position.y*s,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,

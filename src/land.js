@@ -3,6 +3,7 @@ import { ground, riverX, riverWidth } from './landscape.js';
 import { hutPlaces, benchPlaces, torii, torches, pagoda, secondTree } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL } from './shared.js';
 import { build } from './performance.js';
+import { sites, ways, plaza, paddies, plots, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
 const SIZE = 1228.8, CX = 0, CZ = -90;
@@ -46,14 +47,24 @@ export function groundPlan() {
     line([[bridgeX - reach, 9], [-6.6, 11.4], [torii.x, torii.z], [-8.2, 16], [-14, 18], left[2]], 1.5); line([[bridgeX + reach, 9], [18, 8.6], right[8]], 1.4);
     line([[-6.6, 11], [-7.6, 4], [-6.6, -2.4]], .75); line([garden, [-21, -9], left[14]], .8);
     for (const h of hutPlaces) { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? left : right; line([f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)], .8); }
+    for (const way of ways) line(way.line, way.width * .8);
+    disc(plaza.x, plaza.z, plaza.r - 1.1);
+  };
+  // The village's own ground: floors, tilled beds and trampled yards. The green stays wherever nobody has a reason to tread.
+  const village = () => {
+    for (const s of Object.values(sites)) if (!hutPlaces.some(h => h.x === s.x) && s.kind !== 'temple') pad(s.x, s.z, s.w + .5, s.d + .5, s.angle);
+    for (const p of [...paddies, ...plots, pond]) pad(p.x, p.z, p.w - .4, p.d - .4, 0);
+    pad(compost.x, compost.z, compost.w, compost.d, 0); pad(woodyard.x, woodyard.z, woodyard.w * .8, woodyard.d * .7, woodyard.angle); pad(reedbed.x, reedbed.z, reedbed.w - 1, reedbed.d - 1, 0);
+    for (const s of stalls) pad(s.x, s.z + .6, 2.9, 2.6, s.angle); for (const t of taps) disc(t.x, t.z, 1.1);
+    c.globalAlpha = .62; pad(playground.x + 1.6, playground.z + 1, 6.4, 9, 0); c.globalAlpha = 1; disc(sites.barn.x + 5, sites.barn.z, 2.6, .8); disc(pasture.x + 8, pasture.z - 4.4, 2.2, .7); disc(sites.coop.x + .4, sites.coop.z + 2.6, 2.4, .8);
   };
   const built = () => {
     pad(-18, -18, 9.4, 7.4, .3); for (const h of hutPlaces) pad(h.x, h.z, 6.6, 6.6, h.angle); pad(pagoda.x, pagoda.z, 7.6, 7.6, 0);
     for (const b of benchPlaces) pad(b.x + Math.sin(b.angle) * .35, b.z + Math.cos(b.angle) * .35, 3.1, 1.7, b.angle);
     disc(-2, -3, 1.5); disc(secondTree.x, secondTree.z, 1.15); for (const s of [-1, 1]) disc(torii.x + s * torii.span, torii.z, .5); for (const t of torches) disc(t.x, t.z, .5);
   };
-  const worn = layer(() => { roads(); built(); }, 2.2);
-  const kept = layer(() => { roads(); built(); pad(garden[0], garden[1] + .5, 8.2, 4.2, 0); disc(-2, -3, 3, .6); disc(-2, -3, 6.5, .35); disc(secondTree.x, secondTree.z, 4.5, .35); }, 1.4);
+  const worn = layer(() => { roads(); built(); village(); }, 2.2);
+  const kept = layer(() => { roads(); built(); village(); pad(garden[0], garden[1] + .5, 8.2, 4.2, 0); disc(-2, -3, 3, .6); disc(-2, -3, 6.5, .35); disc(secondTree.x, secondTree.z, 4.5, .35); }, 1.4);
   const petals = layer(() => { for (const [x, z, r] of [[-1.3, -3.3, 9], [secondTree.x - .5, secondTree.z + .3, 6.5]]) { disc(x, z, r * 1.5, .16); disc(x, z, r * 1.15, .3); disc(x, z, r * .8, .45); disc(x + 2.4, z + 1, r * .5, .3); } }, 9);
   const out = new Uint8Array(S * S * 4);
   for (let i = 0; i < S * S; i++) { out[i * 4] = 255 - kept[i * 4]; out[i * 4 + 1] = worn[i * 4]; out[i * 4 + 2] = petals[i * 4]; out[i * 4 + 3] = 255; }
@@ -88,7 +99,7 @@ vec4 petalScatter(vec2 p,float amount){
 // Light build: the same ground from a third of the texture reads. One look at the baked noise gives four scales of it,
 // and a material is only read where it shows.
 const liteValley = `
-  vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);plan=mix(vec4(1.,0.,0.,1.),plan,inside);
+  vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);plan=mix(beyondPlan(p),plan,inside);
   vec4 wide=texture2D(uNoise,p*.00172),close=texture2D(uNoise,p*.0164+.13),tiny=texture2D(uNoise,TURN*p*.057);
   float eye=length(vWorld-cameraPosition),broad=wide.r,mid=close.b,fine=close.g,pick=smoothstep(.35,.65,close.a),bank=bankAt(p);vec2 uv=p/2.4;
   vec3 grass=mix(texture2D(meadowC,uv).rgb,texture2D(meadowC,TURN*uv*.77+.37).rgb,pick);
@@ -137,7 +148,7 @@ function valleyMaterial(assets) {
       vec3 splatNormal;float splatRough;float puddle;`)
       .replace('#include <map_fragment>', build.lite ? liteValley : `
         vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);
-        plan=mix(vec4(1.,0.,0.,1.),plan,inside);
+        plan=mix(beyondPlan(p),plan,inside);
         float eye=length(vWorld-cameraPosition),broad=vnoise(p*.11),mid=vnoise(p*.47+7.),fine=vnoise(p*2.3+3.),pick=smoothstep(.35,.65,vnoise(p*.31+21.));
         float bank=bankAt(p);vec2 uv=p/2.4;
         vec3 grass=untile(meadowC,uv,pick),litter=untile(turfC,p/2.9,1.-pick),dirt=untile(soilC,p/2.2,pick),stones=untile(shingleC,p/1.9,pick);
@@ -180,7 +191,7 @@ function valleyMaterial(assets) {
 /** Hills, forest canopy, crags and snow, from the baked maps with scanned rock close up. */
 function farMaterial(assets, near) {
   const material = matte({ plain: true, color: '#ffffff', roughness: 1 });
-  extend(material, 'far', { uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, cliffN: { value: assets.normal.cliff ?? null }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, bounds: { value: near } }, shader => {
+  extend(material, 'far', { ...layout, uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, cliffN: { value: assets.normal.cliff ?? null }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, bounds: { value: near } }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWorld;uniform sampler2D landN,landM,cliffC,${build.lite ? '' : 'cliffN,'}meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}vec3 hillN;float hillAO;`)
@@ -314,11 +325,11 @@ export function makeLand(scene, assets, tier) {
   for (let n = 0, tries = 0; n < open && tries < 9000; tries++) {           // copses on the valley floor, clear of paths and homes
     const x = range(-86, 92), z = range(-158, 96), d = Math.abs(x - riverX(z)) - riverWidth(z);
     if (d < 9 || (x > -46 && x < 48 && z > -66 && z < 58) || clump(x * 1.6, z * 1.6) < .28 || Math.hypot(x - pagoda.x, z - pagoda.z) < 11) continue;
-    if (z > 34 && Math.abs(x + 6) < 34) continue; add(x, z, range(.6, .95), true); n++;
+    if (z > 34 && Math.abs(x + 6) < 34 || taken(x, z, 4)) continue; add(x, z, range(.6, .95), true); n++;
   }
   // Rows of cherry line both banks up the valley, as they do along Japanese rivers.
   for (let z = -52; z > -160; z -= 6.3) for (const side of [-1, 1]) { if (side > 0 && z > -62) continue; const zz = z + range(-1.5, 1.5), x = riverX(zz) + side * (riverWidth(zz) + range(4.4, 6.5)), h = range(7, 9.6); leafy.push({ x, y: height(x, zz) - .15, z: zz, height: h, width: h * range(1.12, 1.3), turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] }); }
-  for (const [x, z, h] of [[-46, -34, 8.5], [-50, -20, 7.6], [-47, 2, 8], [40, -32, 8], [47, -14, 8.6], [44, 12, 7.8], [-33, 34, 8.4], [30, 36, 8.6], [36, -66, 8.8], [-43, -70, 8.2]]) leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] });
+  for (const [x, z, h] of [[-45, -34, 8.5], [-46.6, -19.4, 7.6], [-31, 27.6, 7.4], [39, -28.4, 8], [42.6, -21.4, 8.6], [plaza.tree.x, plaza.tree.z, 8.6], [-29, 46.4, 8.4], [29.6, 36, 8.6], [36, -66, 8.8], [-43, -70, 8.2]]) leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] });
   // Clipped shrubs in the garden and around the homes: the same photographed foliage, sunk to its crown.
   const shrub = (x, z, h) => leafy.push({ x, y: height(x, z) - h * .30, z, height: h * 1.35, width: h * range(1.5, 1.9), turn: range(0, 6.28), row: [0, 1, 3][Math.floor(rand() * 3)], tint: [range(1.15, 1.7), range(1.35, 1.75), range(.7, .95)], lean: 0 });
   for (const [dx, dz, h] of [[-3.3, 1.8, 1.15], [-2.7, .7, .8], [-3.5, -.4, 1.0], [3.3, 1.7, .95], [3.5, .6, 1.2], [1.3, 1.9, .7], [2.2, 2.0, .85], [3.4, -.9, .9], [.6, -.4, .55]]) shrub(-18 + Math.sin(.3) * 5.8 + dx, -18 + Math.cos(.3) * 5.8 + dz, h);
