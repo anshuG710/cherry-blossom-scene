@@ -52,3 +52,6 @@ export function tickClimate(w, now, minutes, dice) {
 export const sky = w => w.storm > .5 ? 'thunderstorm' : w.snowfall > .3 ? 'snow' : w.rain > 3 ? 'rain' : w.rain > .3 ? 'showers' : w.mist > .55 ? 'mist' : w.cloud > .65 ? 'overcast' : w.wind > .65 ? 'fresh wind' : w.cloud > .3 ? 'some cloud' : 'clear';
 /** How unpleasant it is to be outdoors, 0–1. */
 export const harsh = w => clamp(w.rain / 7 + w.snowfall / 6 + w.storm * .6 + Math.max(0, 3 - w.temperature) * .03 + Math.max(0, w.temperature - 31) * .06);
+
+/** Whatever was pinned is over: a new front is on its way within the hour. */
+export const clearSpell = (w, now) => { w.until = now.t + 20; };

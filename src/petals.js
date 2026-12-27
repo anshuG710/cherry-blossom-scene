@@ -16,6 +16,7 @@ function petalGeometry(size) {
 }
 function petalMaterial(atlas) {
   const material = matte({ plain: true, map: atlas, alphaTest: .4, roughness: .55, side: THREE.DoubleSide });
+  material.userData.bare = true; extend(material, 'petal-year', { uYear: shared.uYear }, shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uYear;').replace('#include <alphatest_fragment>', '#include <alphatest_fragment>\nif(uYear.x<.4){float l=dot(diffuseColor.rgb,vec3(.33));diffuseColor.rgb=mix(vec3(.62,.20,.04),vec3(.50,.27,.05),fract(l*17.))*(.4+l);}'); });
   return translucent(material, 1, '#ffc6d4');
 }
 
@@ -82,7 +83,7 @@ export function makeWeatherAir(scene, assets, tier) {
   // Phones draw fewer drops and petals, but gather them ahead of the viewer, so the air looks just as full.
   const near = build.lite, veil = near ? { box: 'vec3(17.,13.,17.)', fade: 'inside(p-eye,box)', alpha: '.40' } : { box: 'vec3(38.,22.,38.)', fade: 'smoothstep(19.,8.,d)', alpha: '.30' };
   const gale = near ? { box: 'vec3(18.,12.,18.)', fade: 'inside(p-eye,box)', most: 2400 } : { box: 'vec3(46.,20.,46.)', fade: 'smoothstep(23.,17.,d)', most: [1400, 4200, 8500][tier] };
-  const amounts = { rain: { value: 0 }, storm: { value: 0 } }, eye = { value: new THREE.Vector3() }, light = { value: new THREE.Color(1, 1, 1) };
+  const amounts = { rain: { value: 0 }, storm: { value: 0 }, snow: { value: 0 } }, eye = { value: new THREE.Vector3() }, light = { value: new THREE.Color(1, 1, 1) };
   const instanced = (base, count, ranked) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, base.attributes[k]); const a = new Float32Array(count * 4); for (let i = 0; i < a.length; i++) a[i] = i % 4 === 3 && ranked ? (i >> 2) / count : rand(); g.setAttribute('seed4', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count; return g; };
   const base = { uTime: shared.uTime, uWind: shared.uWind, uDrift: shared.uDrift, uFallen: shared.uFallen, uView: shared.uView, eye, light };
   const common = `attribute vec4 seed4;uniform vec3 eye,uDrift,uFallen;${windGLSL}
@@ -99,6 +100,15 @@ export function makeWeatherAir(scene, assets, tier) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
+  // Snow: soft flakes that drift and turn on their way down, thick near the eye.
+  const flakes = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1), near ? 2200 : [2600, 6000, 11000][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.snow },
+    vertexShader: `${common}uniform float amount,uView;varying vec2 vUv;varying float vFade;void main(){vUv=uv;vec3 box=${near ? 'vec3(17.,12.,17.)' : 'vec3(34.,20.,34.)'};float slow=.75+seed4.w*.6;
+      vec3 p=seed4.xyz*box+vec3(uDrift.x*1.4,-uTime*slow*1.1,uDrift.z*1.4)+vec3(sin(uTime*.9*slow+seed4.y*50.),0.,cos(uTime*.8*slow+seed4.x*50.))*.35;p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition),on=step(seed4.w,amount*1.02),wide=(.010+.012*fract(seed4.w*61.)),drawn=max(wide,1.8*d/uView);
+      vec4 v=viewMatrix*vec4(p,1.);v.xy+=position.xy*drawn*on;vFade=on*smoothstep(.4,1.4,d)*inside(p-eye,box)*min(1.,.35+.65*wide*wide/(drawn*drawn));gl_Position=projectionMatrix*v;}`,
+    fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vFade;void main(){float r=length(vUv-.5)*2.;gl_FragColor=vec4(light*1.9+.02,smoothstep(1.,.35,r)*vFade*.92);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+      }` })); flakes.name = 'snowflakes';
   const splash = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), [500, 1400, 2600][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, ...terrain, amount: amounts.rain },
     vertexShader: `${common}${hashGLSL}${valleyGLSL}uniform float amount;varying vec2 vUv;varying float vLife;void main(){vUv=uv;float beat=uTime*(1.7+seed4.w)+seed4.z*9.;vLife=fract(beat);vec2 h=hash22(seed4.xy*91.+floor(beat)*.37);
       vec2 p2=eye.xz+(h-.5)*${near ? '17.' : '30.'};float y=bankAt(p2)<0.?.20:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount);
@@ -118,9 +128,9 @@ export function makeWeatherAir(scene, assets, tier) {
         p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*fract(seed4.w*53.))*step(seed4.w,amount)*smoothstep(1.1,2.6,d)*${gale.fade};`);
   });
   const most = gale.most, flurry = new THREE.Mesh(instanced(petalGeometry(.075), most, true), flurryMaterial);
-  for (const mesh of [rain, splash, flurry]) { mesh.frustumCulled = false; mesh.layers.set(2); mesh.visible = false; scene.add(mesh); } rain.renderOrder = splash.renderOrder = 5;
+  for (const mesh of [rain, splash, flurry, flakes]) { mesh.frustumCulled = false; mesh.layers.set(2); mesh.visible = false; scene.add(mesh); } rain.renderOrder = splash.renderOrder = flakes.renderOrder = 5;
   return { rain, splash, flurry, update(camera, target, sky) {
     eye.value.copy(camera.position); if (target) { const d = near ? Math.min(7.5, camera.position.distanceTo(target)) : Math.min(16, camera.position.distanceTo(target) * .5); eye.value.lerp(target, d / Math.max(1, camera.position.distanceTo(target))); }
-    rain.visible = splash.visible = amounts.rain.value > .01; flurry.visible = amounts.storm.value > .004; flurry.geometry.instanceCount = Math.min(most, Math.ceil(most * amounts.storm.value) + 1); if (sky) light.value.copy(sky);
-  }, set(rainAmount, stormAmount) { amounts.rain.value = rainAmount; amounts.storm.value = stormAmount; } };
+    rain.visible = splash.visible = amounts.rain.value > .01; flakes.visible = amounts.snow.value > .01; flurry.visible = amounts.storm.value > .004; flurry.geometry.instanceCount = Math.min(most, Math.ceil(most * amounts.storm.value) + 1); if (sky) light.value.copy(sky);
+  }, set(rainAmount, stormAmount, snowAmount = 0) { amounts.snow.value = snowAmount; amounts.rain.value = rainAmount; amounts.storm.value = stormAmount; } };
 }

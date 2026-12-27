@@ -19,7 +19,7 @@ const KEPT = ['t', 'climate', 'land', 'wild', 'herd', 'works', 'market', 'build'
 export function createWorld(seed = 20250404, saved = null) {
   const chance = roll({ seed }), t = places(), homes = HOMES.map((h, n) => ({ ...h, n, members: PEOPLE.filter(p => p.home === h.id).map(p => p.id) }));
   const w = {
-    dice: chance, homes, homeOf: p => homes.find(h => h.id === p.home), t: 6.1 * 60, climate: newClimate(), land: newLand(), wild: newWild(), herd: newHerd(), works: newWorks(), market: newMarket(homes),
+    dice: chance, hold: null, homes, homeOf: p => homes.find(h => h.id === p.home), t: 6.1 * 60, climate: newClimate(), land: newLand(), wild: newWild(), herd: newHerd(), works: newWorks(), market: newMarket(homes),
     build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, fire: null, fires: 0, festival: null, history: [], present: {},
     bus: { at: 'home', s: 0, trip: -1, riders: [], cargo: {} }, people: PEOPLE.map((p, n) => { const home = homes.find(h => h.id === p.home), g = t[home.place].gate; return { ...p, n, x: g.x, z: g.z, turn: 0, at: home.place, spot: 0, path: [], plan: null, pose: 'stand', needs: newNeeds(chance), health: clamp(.92 - Math.max(0, p.age - 60) * .006 + chance.bell() * .04), sick: 0, mood: .68, diet: .7, carry: null, talk: null, hidden: true, inside: true, moving: false, doing: false, walked: 0, pause: chance.next() * 14, learned: 0, log: [] }; }),
   };
@@ -27,7 +27,7 @@ export function createWorld(seed = 20250404, saved = null) {
   w.tell = (text, tone = '') => { w.news.unshift({ t: w.t, text, tone }); w.news.length = Math.min(w.news.length, 24); }; w.note = (p, text) => { p.log.unshift({ t: w.t, text }); p.log.length = Math.min(p.log.length, 6); }; w.earn = (to, yen, why) => pay(w.market, 'outside', to, yen, why);
   if (saved?.v === SAVE) { for (const k of KEPT) if (k in saved) w[k] = saved[k]; chance.state.seed = saved.seed; for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); } }
   w.now = moment(w.t); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); w.minuteAt = Math.floor(w.t); if (!saved) w.tell('The first cherries are open. There is frost some nights still, and nine paddies to turn.');
-  w.advance = minutes => advance(w, minutes); w.save = () => save(w); w.sums = () => sums(w); return w;
+  w.advance = minutes => advance(w, minutes); w.jump = minutes => { w.t += minutes; w.minuteAt = Math.floor(w.t); if (w.bus.next) w.bus.next += minutes; }; w.save = () => save(w); w.sums = () => sums(w); return w;
 }
 function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden }) => ({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden })) }; }
 
@@ -43,7 +43,7 @@ function advance(w, minutes) {
   }
 }
 function minute(w) {
-  const before = w.now.day; w.now = moment(w.t); w.signs = seasonSigns(w.now.turn); const m = w.minuteAt;
+  const before = w.now.day; w.now = moment(w.t); if (w.hold !== null) { w.now.hour = w.hold; w.now.minute = w.hold * 60; } w.signs = seasonSigns(w.now.turn); const m = w.minuteAt;
   tickClimate(w.climate, w.now, 1, w.dice); for (const p of w.people) if (!p.away) livePerson(w, p); mingle(w); if (w.fire) burn(w);
   if (m % 10 === 0) { w.present = {}; const run = {}; for (const p of w.people) if (!p.away && p.inside && p.at) { w.present[p.at] = (w.present[p.at] ?? 0) + 1; if (p.plan?.kind === 'work' && p.doing) run[p.at] = true; } tickWorks(w.works, w, w.now, 10 / 60, w.present, run); }
   if (m % 60 === 0) hour(w); if (w.now.day !== before) day(w);

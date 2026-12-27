@@ -25,6 +25,8 @@ export const shared = {
   uLampArea: { value: new THREE.Vector3() },
   uDrift: { value: new THREE.Vector3() }, uFallen: { value: new THREE.Vector3() },   // how far the wind has carried the air, and the rain, so far
   uEnv: { value: null }, uEnvLow: { value: new THREE.Color(0, 0, 0) },   // light build: the whole sky as one small round picture with softer and softer copies, and the ground's colour
+  uYear: { value: new THREE.Vector4(1, 0, 0, 0) },                               // what plants show of it: cherry flowers left, high summer, withered, leaf colour
+  uFlora: { value: 1 },                                                          // meadow flowers open now
   uSeason: { value: new THREE.Vector4(1, .3, 0, 0) },                             // the year: blossom, green, autumn colour, snow lying (village/calendar.js)
   uHomeMap: { value: dot4(0, 0, 0, 255) }, uHomeLit: { value: new Float32Array(32) },   // which building a spot belongs to, and how brightly each is lit inside
   uOpen: { value: dot4(255, 255, 255, 255) },                                     // how much of the sky each spot sees, at three heights
@@ -32,6 +34,12 @@ export const shared = {
 };
 
 // The same moving wind field as weather.js, for vertex shaders.
+// The year on leaves and grass. At the first of April, when a visit begins, all of this changes nothing.
+export const seasonGLSL = `
+uniform vec4 uYear;uniform vec4 uSeason;
+vec3 grassNow(vec3 c,float luck){float l=dot(c,vec3(.3,.6,.1));c=mix(c,c*vec3(.70,.90,.72),uYear.y);float dry=smoothstep(luck*.55,luck*.55+.45,uYear.z);return mix(c,vec3(2.05,1.50,.80)*l,dry*.88);}
+vec3 leafNow(vec3 c,float luck){float l=dot(c,vec3(.3,.6,.1));c=mix(c,c*vec3(.74,.90,.74),uYear.y);vec3 turned=luck<.45?mix(vec3(3.0,1.25,.20),vec3(3.1,.62,.16),luck/.45):mix(vec3(2.6,1.75,.30),vec3(1.7,1.0,.42),(luck-.45)/.55);c=mix(c,turned*l,smoothstep(luck*.4,luck*.4+.6,uYear.w));return mix(c,vec3(1.12,.98,.86)*l*.85,uYear.z);}
+`;
 export const windGLSL = `
 uniform float uTime;uniform float uWind;
 vec3 windAt(vec2 p){float angle=uTime*.23+sin(uTime*.17)*.65;float gust=uWind*(.75+.25*sin(uTime*1.1+p.x*.13+p.y*.09));
@@ -169,7 +177,7 @@ vec3 envAt(vec3 d,float rough){return mix(textureLod(uEnv,.5+d.xz/(1.+max(d.y,0.
 /** Light build: baked noise, and the sky's reflection in every physically shaded surface. */
 export function lighten(shader) {
   let f = shader.fragmentShader;
-  if (NOISE.test(f)) { shader.uniforms.uNoise = shared.uNoise; f = bakedNoise(f); }
+  if (NOISE.test(f)) { shader.uniforms.uNoise = shared.uNoise; f = f.replace('uniform sampler2D uNoise;', ''); f = bakedNoise(f); }
   f = f.replace('#include <lights_lambert_fragment>', 'diffuseColor.rgb+=.03;\n#include <lights_lambert_fragment>');   // the pale sheen every rough surface has
   if (f.includes('#include <lights_physical_fragment>')) f = f.replace('#include <common>', `#include <common>\n${envGLSL}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
     {vec3 round=irradiance*RECIPROCAL_PI;                        // the roughest surfaces mirror nothing but the light from all around
@@ -202,7 +210,7 @@ void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
  vec3 sky=skyAt(n)*open,c=uSun*.31831*(soft+through*glow)*lit+sky;if(uLamps>.001)c+=lampLight(p,n);
  vec4 air=hazeAt(look);vLight=c*air.a;vAdd=air.rgb+(uSun*.31831*soft*lit+sky)*air.a*SHEEN;}
 `;
-export const leafUniforms = () => pick([...hazeUniforms, 'uLampMap', 'uLamps', 'uUplight', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
+export const leafUniforms = () => pick([...hazeUniforms, 'uYear', 'uSeason', 'uFlora', 'uLampMap', 'uLamps', 'uUplight', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
 export const leafEnd = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir', 'uFog', 'uFogGrid', 'uFogReach', 'uFogView', 'uGradeLow', 'uGradeHigh', 'uFrame'];
 const patched = new WeakSet();
@@ -230,8 +238,11 @@ export function addAtmosphere(root) {
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
       const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
-      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit']), shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL : lampGLSL}${openGLSL}${homeGLSL}`)
+      if (lit) extend(material, 'lamps', pick(build.lite ? ['uNoise', 'uSeason', 'uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit', 'uEnv', 'uEnvLow'] : ['uNoise', 'uSeason', 'uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit']), shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${/uniform vec4 uYear;uniform vec4 uSeason;|uniform vec4 uSeason;/.test(shader.fragmentShader) ? '' : 'uniform vec4 uSeason;'}${/uniform sampler2D uNoise;/.test(shader.fragmentShader) ? '' : 'uniform sampler2D uNoise;'}${build.lite ? lampLiteGLSL : lampGLSL}${openGLSL}${homeGLSL}`)
+          .replace(/#include <lights_(physical|lambert|phong)_fragment>/, chunk => material.userData.bare ? chunk : `if(uSeason.w>.004){vec3 at=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,up=inverseTransformDirection(normal,viewMatrix);float seen=smoothstep(.55,.85,openAt(at+vec3(0.,.05,0.),up));vec4 n=texture2D(uNoise,at.xz*.021+at.y*.013);
+            float lying=smoothstep(.34,.80,up.y+(n.g-.5)*.55)*smoothstep(n.r*.42,n.r*.42+.22,uSeason.w*1.15)*seen*(1.-homeAt(at).g*step(at.y-homeAt(at).b*16.,3.1));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.84,.90)*(.92+.12*n.b),lying);${material.isMeshStandardMaterial ? 'roughnessFactor=mix(roughnessFactor,.72,lying);metalnessFactor*=1.-lying;' : ''}}
+            ${chunk}`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
           .replace('#include <opaque_fragment>', `if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));

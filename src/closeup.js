@@ -200,9 +200,9 @@ export function makeCloseup(scene, cherries) {
   return {
     kinds, reach: REACH,
     update(camera) {
-      camera.getWorldPosition(eye); camera.getWorldDirection(ahead); shared.uClose.value.set(eye.x, eye.y, eye.z, REACH);
+      camera.getWorldPosition(eye); camera.getWorldDirection(ahead); const flowering = shared.uYear.value.x > .5; shared.uClose.value.set(eye.x, eye.y, eye.z, flowering ? REACH : .01);
       const by = crowns.filter(crown => eye.distanceTo(crown.centre) < crown.wide + REACH);
-      if (!by.length) { for (const k of kinds) k.mesh.visible = false; was.x = 1e6; return; }
+      if (!by.length || !flowering) { for (const k of kinds) k.mesh.visible = false; was.x = 1e6; return; }
       if (eye.distanceTo(was) < .09 && ahead.dot(wasAhead) > .993) return; was.copy(eye); wasAhead.copy(ahead);
       const half = Math.tan(camera.fov * Math.PI / 360), cone = Math.cos(Math.min(1.5, Math.atan(half * Math.hypot(1, camera.aspect)) + .16)); for (const k of kinds) k.clear(); seen.clear();
       for (const crown of by) {

@@ -21,7 +21,7 @@ const HANDS = { hammer: 'hammer', saw: 'saw', cook: 'ladle', hoe: 'hoe', fork: '
 
 function villagerMaterial(crew) {
   const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), L = crew.looks; const five = 'flat varying vec3 vTop,vLegs,vSkin,vHair,vOver,vShoe;flat varying vec4 vMood;';
-  return extend(material, 'villager', { uBones: crew.uBones, uWet: shared.uWet }, shader => {
+  material.userData.bare = true; return extend(material, 'villager', { uBones: crew.uBones, uWet: shared.uWet }, shader => {
     crew.vertex(shader, five, `{vec4 l0=texelFetch(uBones,ivec2(${L},row),0),l1=texelFetch(uBones,ivec2(${L + 1},row),0),l2=texelFetch(uBones,ivec2(${L + 2},row),0),l3=texelFetch(uBones,ivec2(${L + 3},row),0),l4=texelFetch(uBones,ivec2(${L + 4},row),0),l5=texelFetch(uBones,ivec2(${L + 5},row),0);vTop=l0.rgb;vLegs=l1.rgb;vSkin=l2.rgb;vHair=l3.rgb;vOver=l4.rgb;vShoe=l5.rgb;vMood=vec4(l0.a,l1.a,l2.a,l3.a);}`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;${five}uniform float uWet;${hashGLSL}`)
       .replace('#include <color_fragment>', `

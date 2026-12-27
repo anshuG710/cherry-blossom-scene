@@ -114,12 +114,13 @@ export function makeSky(scene, renderer, assets) {
   const print = (v, name, by = v) => { const { tint = [1, 1, 1], ease = 0 } = MOMENTS[name], k = 1 / (1 + ease * (by.x * .2126 + by.y * .7152 + by.z * .0722)); v.x *= tint[0] * k; v.y *= tint[1] * k; v.z *= tint[2] * k; return v; };
 
   /** `day` 0–1, `weather` {name, amount}: which photographs are on the dome, and the light they cast. */
-  function set(day, weather = { name: null, amount: 0 }) {
-    const { from, to, mix } = momentAt(day);
+  function set(day, weather = { name: null, amount: 0 }, dawn = 0) {
+    // Before sunrise the blue hour runs the other way, straight into the golden morning.
+    const { from, to, mix } = dawn > 0 && dawn < 1 ? { from: 'dusk', to: 'golden', mix: dawn * dawn * (3 - 2 * dawn) } : momentAt(day);
     const A = MOMENTS[from], B = MOMENTS[to], C = weather.name && MOMENTS[weather.name], amount = C ? weather.amount : 0;
     const need = [from, to, C && weather.name].filter(Boolean);
     for (const name of need) if (!assets.sky[name]) assets.loadSky(name).then(() => { dirty = true; set(...state.last); }).catch(() => {});
-    state.last = [day, weather];
+    state.last = [day, weather, dawn];
     const have = name => assets.sky[name] || blank;
     for (const [slot, name] of [['A', from], ['B', to], ...(C ? [['C', weather.name]] : [])]) { uniforms[`sky${slot}`].value = have(name).map; uniforms[`glow${slot}`].value = have(name).glow; }
     frame(uniforms.frameA.value, A); frame(uniforms.frameB.value, B);
@@ -158,7 +159,7 @@ export function makeSky(scene, renderer, assets) {
     state.ambient.setRGB(sky.x, sky.y, sky.z); shared.uEnvLow.value.copy(uniforms.below.value).multiplyScalar(state.env);
     uniforms.stars.value = night * (1 - amount);
     // The photographs hold their own sun or glow; only add a disc where the light has a visible source.
-    const shows = momentAt(day).mix < .5 ? from : to, visible = shows === 'golden' || shows === 'sunset' ? 1 : shows === 'noon' ? 2.5 : 0;
+    const shows = mix < .5 ? from : to, visible = shows === 'golden' || shows === 'sunset' ? 1 : shows === 'noon' ? 2.5 : 0;
     uniforms.disc.value.copy(state.sunColor).multiplyScalar(visible * (1 - amount) * .9);
     const key = [from, to, mix.toFixed(2), weather.name, amount.toFixed(2), need.every(n => assets.sky[n])].join();
     if (key !== lastKey) { lastKey = key; dirty = true; }
