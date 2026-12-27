@@ -8,6 +8,7 @@ import { BUILD } from './houses.js';
 import { makeYards, POLES } from './yard.js';
 import { makeFields } from './fields.js';
 import { makeCrowd } from './crowd.js';
+import { makeBeasts } from './beasts.js';
 import { gather, objectMaterial, place } from './objects.js';
 import { villageMaterials, kit, settle, raise, box, timber, slab, round, turned, paint } from './build.js';
 import { shoji } from '../joinery.js';
@@ -71,7 +72,7 @@ export function makeVillage(scene, tier, world) {
   const fields = makeFields(root); for (const p of pools) { const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d).rotateX(-Math.PI / 2), fields.water); mesh.position.set(p.x, p.y, p.z); mesh.rotation.y = 0; mesh.name = 'filter bed'; root.add(mesh); }
   if (build.lite) scene.traverse(o => { if (o.name.startsWith?.('village ')) o.castShadow = o.castShadow && !/wire|glass/.test(o.name); });
 
-  const crowd = makeCrowd(root, world, tier);
+  const crowd = makeCrowd(root, world, tier), beasts = makeBeasts(root, world, tier, POLES.map(p => ({ ...p, y: ground(p.x, p.z) })));
   const lit = shared.uHomeLit.value;
   function showScans(eye) { for (const s of scans) { const d = eye.distanceTo(s.sphere.center) - s.sphere.radius, here = d < (s.close.visible ? 17 : 14) * (build.lite ? .55 : 1); s.close.visible = here; if (s.away) s.away.visible = !here && d < (build.lite ? 34 : 78); } } let doorsStill = false, mirrored = false;
   /** Each frame: `dt` seconds, `dark` how far lamps are on, `eye` the camera. */
@@ -82,12 +83,12 @@ export function makeVillage(scene, tier, world) {
     materials.streetlight.emissiveIntensity = dark * 4.5 * (works.lamps ?? 1);
     let moved = !doorsStill; for (const d of doors) { const s = d.site, busy = world.people.some(p => !p.away && !p.hidden && Math.abs(p.x - s.x) < 9 && Math.abs(p.z - s.z) < 9 && nearDoor(d, p)) || (visitor && nearDoor(d, visitor)), here = present[d.id] ?? 0, airy = climate.temperature > (s.kind === 'home' ? 13 : 9) && climate.rain < 1 && !climate.snowfall && climate.storm < .3, hours = now.hour > (s.kind === 'home' ? 6.6 : 7.6) && now.hour < 18.3, goal = busy || (here && airy && hours) || (d.id === 'firehouse' && world.fire?.known) || (d.id === 'barn' && now.hour > 5.5 && now.hour < 18.5 && climate.storm < .5) || (d.id === 'store' && here && hours) ? 1 : 0; if (Math.abs(goal - d.open) > .001) { d.open = clamp(d.open + Math.sign(goal - d.open) * dt * 1.1); moved = true; } }
     if (moved) { hangDoors(); doorsStill = true; } spin.rotation.z -= dt * (.35 + works.flow * .5) * (1 - world.wild.debris * .6) * (climate.temperature < -3 ? .3 : 1);
-    fields.update(world); crowd.update(dt, camera, visitor, dark);
+    fields.update(world); crowd.update(dt, camera, visitor, dark); beasts.update(dt, camera, visitor, dark);
   }
   const nearDoor = (d, p) => { const s = d.site, c = Math.cos(s.angle), n = Math.sin(s.angle), dx = p.x - s.x, dz = p.z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c; return lx > d.x0 - .4 && lx < d.x1 + .4 && Math.abs(lz - d.z) < 1.5; };
-  return { root, crowd, lamps, smoke, info, doors, fields, near, wheel, update, materials, poles: POLES,
+  return { root, crowd, beasts, lamps, smoke, info, doors, fields, near, wheel, update, materials, poles: POLES,
     /** Buildings the camera should rise over: x, z, reach, height. */
     roofs: IDS.filter(id => BUILD[id] && sites[id].kind !== 'bus' && sites[id].kind !== 'waste').map(id => [sites[id].x, sites[id].z, Math.hypot(sites[id].w, sites[id].d) / 2 + 1.6, info[id].tall + 1.6]),
-    mirror(on) { mirrored = on; for (const { group } of near) if (on) { group.userData.was = group.visible; group.visible = false; } else group.visible = group.userData.was ?? group.visible; for (const s of scans) for (const m of [s.close, s.away]) if (m) { if (on) { m.userData.was = m.visible; m.visible = false; } else m.visible = m.userData.was ?? m.visible; } fields.mirror(on); crowd.mirror(on); } };
+    mirror(on) { mirrored = on; for (const { group } of near) if (on) { group.userData.was = group.visible; group.visible = false; } else group.visible = group.userData.was ?? group.visible; for (const s of scans) for (const m of [s.close, s.away]) if (m) { if (on) { m.userData.was = m.visible; m.visible = false; } else m.visible = m.userData.was ?? m.visible; } fields.mirror(on); crowd.mirror(on); beasts.mirror(on); } };
 }
 export const siteIndex = INDEX; export { siteAt, smooth };
