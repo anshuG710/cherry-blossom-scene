@@ -30,12 +30,15 @@ export const build = { lite: false };
 
 // What a phone may spend, richest first. Only sharpness and density move, so no shader is ever recompiled midway.
 export const liteSteps = [
-  { ratio: 2, density: 1 }, { ratio: 1.65, density: 1 }, { ratio: 1.35, density: 1 },
-  { ratio: 1.1, density: .85 }, { ratio: .9, density: .65 }, { ratio: .75, density: .5 },
+  { ratio: 2, density: 1 }, { ratio: 1.7, density: 1 }, { ratio: 1.45, density: .9 },
+  { ratio: 1.25, density: .75 }, { ratio: 1, density: .6 }, { ratio: .8, density: .5 },
 ];
+// Below this step a phone's fine screen shows blocks: rather 30 clear pictures a second than 60 coarse ones.
+export const clearest = 3;
 /**
  * Finds the richest step a phone can hold without stutter: 60 frames a second where it can, otherwise an even 30,
  * which looks calmer than an uneven 40 and keeps the phone cooler. (Battery savers cap phones at 30 by themselves.)
+ * Sharpness is only given up as far as `clearest` for the sake of 60; the coarser steps are for phones that cannot hold 30.
  */
 export function litePacer(start = 2, limit = 0) {
   const last = liteSteps.length - 1;
@@ -56,16 +59,17 @@ export function litePacer(start = 2, limit = 0) {
       seconds += dt; frames++; if (dt > (goal === 60 ? .0245 : .042)) late++;
       if (seconds < 1.5) return null;
       const fps = frames / seconds, uneven = late / frames; rest += seconds; clear();
-      const slow = goal === 60 ? fps < 43 || uneven > .3 : fps < 26, smooth = goal === 60 ? fps > 55 && uneven < .06 : fps > 28.5 && uneven < .06;
+      const slow = goal === 60 ? fps < 43 || uneven > .22 : fps < 26, smooth = goal === 60 ? fps > 55 && uneven < .06 : fps > 28.5 && uneven < .06;
       if (slow) {
         good = 0; rest = 0;
-        if (step < last) { ceiling = Math.min(last, step + 1); step = Math.min(last, step + (fps < goal * .5 ? 2 : 1)); }
+        const floor = goal === 60 ? Math.max(clearest, limit) : last;
+        if (step < floor) { ceiling = step + 1; step = Math.min(floor, step + (fps < goal * .5 ? 2 : 1)); }
         else if (goal === 60) { goal = 30; ceiling = limit; }
       } else if (smooth) {
         // A step that proved too heavy is left alone until the phone has had time to cool.
         if (rest > cool && ceiling > limit) { ceiling--; rest = 0; cool *= 2; }
         if (++good >= 3 && step > ceiling) { good = 0; step--; }
-        else if (goal === 30 && good * 1.5 > retry) { goal = 60; good = 0; retry *= 3; step = Math.max(step, last - 1); ceiling = limit; }
+        else if (goal === 30 && good * 1.5 > retry) { goal = 60; good = 0; retry *= 3; step = Math.max(step, Math.min(last, clearest)); ceiling = limit; }
       } else good = 0;
       return state(fps);
     },

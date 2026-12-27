@@ -6,7 +6,7 @@ import './chat.js';
 import { loadAssets } from './assets.js';
 import { useScans } from './materials.js';
 import { shared, addAtmosphere, paintLamps, bakeNoise, blow } from './shared.js';
-import { gatherStill, mirrorWorld } from './lite.js';
+import { gatherStill, mirrorWorld, settleStill } from './lite.js';
 import { makeZoom } from './zoom.js';
 import { makeCloseup } from './closeup.js';
 import { makeSolids } from './solids.js';
@@ -91,9 +91,9 @@ const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.positio
 paintLamps([...scenery.lamps,...japan.lamps,...house.lamps]);
 const spareLights=[];scene.traverse(object=>{if(object.isPointLight&&object!==blossomLight&&!object.userData.keep)spareLights.push(object);});for(const light of spareLights)light.removeFromParent();
 const post=makePost(renderer,scene,camera),fogbank=makeAir(renderer,tier),occluders=makeOccluders(renderer,sun);
-let mirrored=null;
+let mirrored=null,still=[];
 if(lite){
- const still=gatherStill(scene,commonMaterials());
+ still=gatherStill(scene,commonMaterials());
  mirrored=mirrorWorld({trees:cherries,asIs:[sky.dome,sky.nine,sun,land.hills,...land.woods,...cherries.map(tree=>tree.blossoms),scenery.haloes],
   plainly:[...still.map(mesh=>[mesh,null]),...cherries.map(tree=>[tree.trunk,null]),...land.banks.map(mesh=>[mesh,new THREE.Color(.105,.135,.036)])]});
  river.eye.layers.set(mirrored.layer);sun.shadow.mapSize.set(1536,1536);
@@ -204,7 +204,7 @@ const shotPosition=new THREE.Vector3(),shotTarget=new THREE.Vector3();
 function returnToLandscape(){
  panel.closePhoto();walking.setAvailable?.(false);
  fishing.cancel();walking.set(false);$('walk-toggle').textContent='Walk around';$('avatar-tools').hidden=true;avatarUnlocked=false;
- listenShot=null;listenerActive=false;listener.root.visible=false;controls.enabled=false;controls.enableDamping=false;controls.maxDistance=85;
+ $('activity-status').textContent='';listenShot=null;listenerActive=false;listener.root.visible=false;controls.enabled=false;controls.enableDamping=false;controls.maxDistance=85;
  zoom.stop();cinematic(false);document.body.classList.remove('exploring','listening');resetting=true;
  window.dispatchEvent(new Event('anshu:listen-cancel'));
 }
@@ -215,6 +215,8 @@ function stand(){
  listenerActive=false;listenShot=null;resetting=false;controls.enabled=true;controls.enableDamping=true;cinematic(false);listener.walk(0,false);
  document.body.classList.remove('listening');document.body.classList.add('exploring');
 }
+// Messages leave by themselves once read, except while a line is in the water.
+let hush=0;new MutationObserver(()=>{clearTimeout(hush);if($('activity-status').textContent)hush=setTimeout(()=>{if(!fishing.active)$('activity-status').textContent='';},7000);}).observe($('activity-status'),{childList:true,characterData:true,subtree:true});
 $('walk-toggle').addEventListener('click',()=>{
  if(!avatarUnlocked)return;
  const wasWalking=walking.enabled;stand();walking.set(!wasWalking);$('walk-toggle').textContent=wasWalking?'Walk around':'Stop walking';
@@ -281,10 +283,11 @@ scene.traverse(o=>{if(o.isMesh&&!o.renderOrder&&!o.material.transparent)for(cons
 let recast=false;const herald=new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,0,0,0,0],3)),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,fog:false}));
 herald.name='herald';herald.frustumCulled=false;herald.renderOrder=-1e6;herald.layers.set(2);herald.onBeforeRender=()=>{if(!recast)return;recast=false;shaded();occluders.update();};scene.add(herald);
 function shaded(){shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;}
-function drawLite(still=false){
+function drawLite(alone=false){
+ settleStill(still,camera.position);
  if(shadowsDue&&--shadowsRest<=0){recast=renderer.shadowMap.needsUpdate=true;shadowsDue=false;shadowsRest=5;}
- river.reflect(camera,amid()?16:4,mirrored.prepare,mirrored.finish);
- if(renderFrame%3===1||still)fogbank.update(camera);
+ river.reflect(camera,amid()?16:4,mirrored.prepare,mirrored.finish,3);
+ if(renderFrame%3===1||alone)fogbank.update(camera);
  frameUp();renderer.setRenderTarget(null);renderer.render(scene,camera);shaded();
 }
 /** `still`: a picture that stands alone, so nothing in it may be left over from the frames before. */
@@ -345,7 +348,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
  if(elapsed-lastPresence>.5){lastPresence=elapsed;listener.root.getWorldPosition(visitorPosition);window.dispatchEvent(new CustomEvent('anshu:scene-state',{detail:{visible:avatarUnlocked,seated:listenerActive&&!listenShot,bench:seatIndex,offset:seatOffset,x:visitorPosition.x,y:visitorPosition.y,z:visitorPosition.z,angle:listener.root.rotation.y,walking:walking.enabled}}));}
  if(lite){
   if((warmth+=rawDt)<3)return;                                 // let the first seconds settle before judging the phone
-  const before=pacer.step,sample=pacer.sample(rawDt);if(sample){stepDue=sample.step!==before;$('quality').textContent=`Light · ${Math.round(sample.fps)} fps`;}return;
+  const before=pacer.step,sample=pacer.sample(rawDt);if(sample){stepDue=sample.step!==before;$('pace').textContent=`${Math.round(sample.fps)} pictures a second · sharpness ${renderer.getPixelRatio().toFixed(2)}×`;}return;
  }
  const sample=adaptive.sample(rawDt);if(sample){if(forcedQuality<0&&sample.level!==qualityIndex)applyQuality(sample.level);$('quality').textContent=`${qualityLevels[qualityIndex].name} · ${Math.round(sample.fps)} fps`;}
 }

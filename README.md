@@ -73,7 +73,7 @@ Phones, tablets and weaker computers get the **light build**. Everything else ge
 
 | Level | Resolution | Soft shadows, fog with a body, reflections, colour grade | Bloom, contact shadows, soft focus |
 | --- | --- | --- | --- |
-| Light build | 0.75× to 2×, whatever the device can hold | yes, with fewer samples | no |
+| Light build | 1.25× to 2×, whatever the device can hold (less only if it cannot keep 30 frames a second) | yes, with fewer samples | no |
 | Balanced | up to 1× | yes | no |
 | High | up to 1.5× | yes | yes |
 
@@ -83,14 +83,15 @@ Phones, tablets and weaker computers get the **light build**. Everything else ge
 - Blossoms, grass and distant trees are lit once per corner instead of once per pixel, and the haze in front of everything is worked out the same way.
 - Wood, stone, tiles, bark and ground keep their true materials and relief; the sky they reflect is one small picture.
 - Near things are drawn first, so nothing hidden behind them is ever shaded (in the full build too).
-- Everything that stands still is gathered into a few draws.
+- Everything that stands still is gathered into a few draws. Far away it is drawn without its finest parts, and distant wildflowers become simple dabs of colour.
+- Grass outside the picture is given up before any light is worked out for it.
 - The river mirrors a simplified valley, on every fourth frame.
 - The sun's shadows are drawn only when the light changes.
 - Panels are tinted instead of frosted.
 
 In both builds the blossoms are pictures until the camera is about two metres away. There they give way to modelled flowers, and only the ones in view are drawn.
 
-It aims for 60 frames a second and lowers sharpness, then grass and petals, until the phone keeps up. If that is still not enough, it settles on an even 30. When there is room it recovers.
+It aims for 60 frames a second and lowers sharpness, grass and petals until the phone keeps up, but never below 1.25×: rather than show a blurred picture it settles on an even 30. Only a phone that cannot hold 30 goes lower. When there is room it recovers. **Tune** shows the current frames and sharpness.
 
 In the full build, frames that stay slow lower the level instead. Add `?quality=eco` (light build), `?quality=balanced` or `?quality=high` to the address to fix a level.
 

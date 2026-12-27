@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { hutPlaces } from './places.js';
 import table from './assets/real/rocks.json';
@@ -75,12 +75,14 @@ function bladeField({ count, tile, segments, width, height, blades = 1, fade }) 
   mesh.userData = { full: count, focus: own.focus.value, tile }; return mesh;
 }
 
+// Upright screens show a narrow slice of the meadow: blades beside it, or where nothing grows, stop here.
+const UNSEEN = 'vec4 seen=projectionMatrix*viewMatrix*vec4(root.x,groundAt(root)+.2,root.y,1.);if(tall<.004||seen.w<-1.||abs(seen.x)>seen.w+2.){gl_Position=vec4(2.,2.,2.,1.);vLight=vAdd=vec3(0.);return;}\n        ';
 /** Light build: the same blades, coloured and lit once per corner. */
 function liteBlades(own) {
   return new THREE.ShaderMaterial({ name: 'blades', side: THREE.DoubleSide, uniforms: { ...leafUniforms(), ...own }, vertexShader: `
       attribute vec4 spot;uniform vec2 focus;uniform float tile;uniform vec4 blade;uniform float hole;uniform float uWet;uniform vec3 uPress[4];float vUp;vec4 vLeaf;vec3 vGround;
       ${bakedNoise(hashGLSL)}${windGLSL}${valleyGLSL}${layoutGLSL}${leafGLSL()}
-      void main(){${bladeGLSL}
+      void main(){${bladeGLSL.replace('float b=position.z;vec2 r=', UNSEEN + 'float b=position.z;vec2 r=')}
         float dry=smoothstep(.3,.75,vLeaf.y);vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
         fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7)*(.78+.5*vLeaf.w);fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
         float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));vec4 s=uShadeAt*vec4(rootPoint+vec3(0.,.25,0.),1.);vec3 q=s.xyz/s.w;float lit=q.x>.01&&q.y>.01&&q.x<.99&&q.y<.99&&q.z<1.?shadeTap(q.xy,q.z-.0015):1.;
@@ -158,15 +160,42 @@ export function makeMeadow(scene, assets, tier, land) {
   }
   // Two drifts sit where the opening view reads them.
   patches.push({ x: -13, z: 13, k: 0, radius: 4.6 }, { x: -11.5, z: 7, k: 1, radius: 3.2 }, { x: 18, z: 14, k: 0, radius: 4.4 }, { x: -6, z: 19, k: 2, radius: 3 });
+  // From a dozen steps away a flower is a dab of colour: a few tilted leaves of it, in the same place and tone.
+  function dab(kind) {
+    const parts = [], leaf = (w, l, x, y, z, tilt, turn, c) => parts.push(tinted(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2 + tilt).rotateY(turn).translate(x, y, z), c));
+    if (kind === 'nanohana') { for (let i = 0; i < 3; i++) leaf(.075, .06, Math.cos(i * 2.1) * .035, .64 - i * .035, Math.sin(i * 2.1) * .035, .75, i * 2.1, i ? '#e6b916' : '#f0c81e'); leaf(.05, .3, 0, .3, 0, 1.35, .6, '#3f5c29'); }
+    else if (kind === 'daisy') { leaf(.054, .054, .03, .347, 0, .25, .3, '#f1e2ae'); leaf(.054, .054, .03, .346, 0, .25, 1.08, '#f4f1e8'); }
+    else if (kind === 'lilac') { for (let i = 0; i < 3; i++) leaf(.05, .045, Math.cos(i * 2.1) * .025, .43 - i * .03, Math.sin(i * 2.1) * .025, .7, i * 2.1, i % 2 ? '#9d7cc9' : '#b397da'); leaf(.04, .2, 0, .2, 0, 1.35, .6, '#3f5a2c'); }
+    else { leaf(.036, .036, .02, .255, 0, .5, .2, '#d98aa9'); leaf(.036, .036, .02, .245, 0, .8, 2.2, '#efc3d0'); }
+    return mergeVertices(mergeGeometries(parts));
+  }
   const flowers = kinds.map(([kind, share], k) => {
-    const spots = patches.filter(p => p.k === k), count = Math.round(total * share), mesh = new THREE.InstancedMesh(plant(kind), flowerMaterial, count);
+    const spots = patches.filter(p => p.k === k), count = Math.round(total * share), mesh = new THREE.InstancedMesh(lite ? mergeVertices(plant(kind)) : plant(kind), flowerMaterial, count);
     for (let i = 0; i < count; i++) {
       const p = spots[i % spots.length]; let x, z, n = 0;
       do { const a = range(0, 6.28), r = Math.sqrt(rand()) * p.radius * (1 + rand() * .3); x = p.x + Math.cos(a) * r; z = p.z + Math.sin(a) * r; } while (n++ < 8 && (Math.abs(x - riverX(z)) < riverWidth(z) + .7 || land.plan.grass(x, z) < .6));
       dummy.position.set(x, ground(x, z) - .02, z); dummy.rotation.set(range(-.14, .14), range(0, 6.28), range(-.14, .14)); dummy.scale.setScalar(range(.85, 1.35)); dummy.updateMatrix(); mesh.setMatrixAt(i, dummy.matrix); mesh.setColorAt(i, color.setScalar(range(.82, 1.08)));
     }
-    mesh.receiveShadow = true; mesh.name = kind; mesh.layers.set(2); mesh.userData.full = count; scene.add(mesh); return mesh;
+    mesh.receiveShadow = true; mesh.name = kind; mesh.layers.set(2); mesh.userData.full = mesh.userData.count = count; scene.add(mesh);
+    if (lite) {
+      const far = new THREE.InstancedMesh(dab(kind), flowerMaterial, count); far.setColorAt(0, color); far.receiveShadow = true; far.name = `${kind} far away`; far.layers.set(2); far.frustumCulled = mesh.frustumCulled = false; scene.add(far);
+      mesh.userData.far = far; mesh.userData.all = { matrix: mesh.instanceMatrix.array.slice(), tint: mesh.instanceColor.array.slice() };
+    }
+    return mesh;
   });
+  /** Hand every flower to its full or its simple shape, whichever its distance asks for. */
+  const sortedAt = new THREE.Vector3(1e9, 0, 0);
+  function sortFlowers(eye) {
+    sortedAt.copy(eye);
+    for (const near of flowers) {
+      const { far, all: { matrix, tint }, count } = near.userData; near.count = far.count = 0;
+      for (let i = 0; i < count; i++) {
+        const m = i * 16, to = (matrix[m + 12] - eye.x) ** 2 + (matrix[m + 13] - eye.y) ** 2 + (matrix[m + 14] - eye.z) ** 2 < 169 ? near : far, k = to.count++;
+        for (let j = 0; j < 16; j++) to.instanceMatrix.array[k * 16 + j] = matrix[m + j]; for (let j = 0; j < 3; j++) to.instanceColor.array[k * 3 + j] = tint[i * 3 + j];
+      }
+      for (const mesh of [near, far]) { mesh.visible = mesh.count > 0; mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true; }
+    }
+  }
 
   // ── Scanned rocks along the banks, in the shallows and scattered through the meadow ──
   const rocks = rockMaterial(assets), full = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), shapes = lite ? full.map(g => coarse(g, 4)) : full, small = full.map(g => coarse(g, lite ? 2 : 5)), beds = [...shapes, ...small].map(() => []), stones = [];
@@ -182,14 +211,17 @@ export function makeMeadow(scene, assets, tier, land) {
   for (let i = 0; i < 46; i++) { const x = range(-44, 46), z = range(-60, 40); if (Math.abs(x - riverX(z)) < riverWidth(z) + 3 || land.plan.grass(x, z) < .9) continue; place(x, z, range(.18, .62), .36); }
   const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.userData.still = list.length > 0; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
 
-  const forward = new THREE.Vector3();
+  const forward = new THREE.Vector3(), gaze = new THREE.Vector3();
   return { near, far, flowers, rocks: rockMeshes, stones, rockMaterial: rocks, shapes,
-    setDensity(value) { turf.geometry.instanceCount = Math.floor(turf.userData.full * value); near.geometry.instanceCount = Math.floor(near.userData.full * value); far.geometry.instanceCount = Math.floor(far.userData.full * value); for (const f of flowers) f.count = Math.floor(f.userData.full * value); },
+    setDensity(value) { turf.geometry.instanceCount = Math.floor(turf.userData.full * value); near.geometry.instanceCount = Math.floor(near.userData.full * value); far.geometry.instanceCount = Math.floor(far.userData.full * value); for (const f of flowers) { f.userData.count = Math.floor(f.userData.full * value); if (!lite) f.count = f.userData.count; } sortedAt.x = 1e9; },
     update(camera) {
       // Spend the blades in front of the eye rather than behind it.
       camera.getWorldDirection(forward); forward.y = 0; if (forward.lengthSq() > 1e-4) forward.normalize();
       near.userData.focus.set(camera.position.x + forward.x * 9, camera.position.z + forward.z * 9); far.userData.focus.set(camera.position.x + forward.x * 44, camera.position.z + forward.z * 44);
       turf.userData.focus.set(camera.position.x + forward.x * 4, camera.position.z + forward.z * 4);
-      near.visible = camera.position.y < 24; turf.visible = !lite && camera.position.y < 8;
+      // From high up the frame ends beyond the last near blade: then none of them need drawing.
+      const high = camera.position.y - ground(camera.position.x, camera.position.z) - .6, steepest = Math.asin(THREE.MathUtils.clamp(-camera.getWorldDirection(gaze).y, -1, 1)) + THREE.MathUtils.degToRad(camera.fov / 2);
+      if (lite && sortedAt.distanceToSquared(camera.position) > 1.4) sortFlowers(camera.position);
+      near.visible = camera.position.y < 24 && (!lite || Math.atan2(high, 12.8) < steepest); turf.visible = !lite && camera.position.y < 8;
     } };
 }

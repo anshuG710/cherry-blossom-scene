@@ -322,7 +322,8 @@ export function makeLand(scene, assets, tier) {
   for (const [dx, dz, h] of [[-3.3, 1.8, 1.15], [-2.7, .7, .8], [-3.5, -.4, 1.0], [3.3, 1.7, .95], [3.5, .6, 1.2], [1.3, 1.9, .7], [2.2, 2.0, .85], [3.4, -.9, .9], [.6, -.4, .55]]) shrub(-18 + Math.sin(.3) * 5.8 + dx, -18 + Math.cos(.3) * 5.8 + dz, h);
   for (const hut of hutPlaces) for (const [dx, dz, h] of [[-3.7, 1.5, 1.3], [-3.6, -1.2, 1.7], [3.9, 2.6, 1.0], [2.0, -3.7, 1.5], [-1.6, -3.8, 1.2]]) { const c = Math.cos(hut.angle), q = Math.sin(hut.angle); shrub(hut.x + dx * c + dz * q, hut.z - dx * q + dz * c, h * range(.8, 1.15)); }
   for (const [dx, dz, h] of [[-4.6, 3.6, 1.5], [4.7, 3.4, 1.3], [-4.8, -2, 1.8], [4.9, -1.4, 1.6]]) shrub(pagoda.x + dx, pagoda.z + dz, h);
-  leafy.sort((a, b) => (b.row > 3) - (a.row > 3));           // thinning for slower machines keeps the cherries
+  const stays = tree => tree.row > 3 || tree.lean === 0;     // thinning for slower machines keeps the cherries and the garden
+  leafy.sort((a, b) => stays(b) - stays(a));
   const woods = [treeCards(conifers, { color: assets.color.conifers, normal: assets.normal.conifers, rows: 4, wind: .5 }), treeCards(leafy, { color: assets.color.broadleaf, normal: assets.normal.broadleaf, rows: 7, wind: .35 })];
   woods.forEach((mesh, i) => { mesh.name = i ? 'broadleaf trees' : 'conifers'; mesh.userData.full = mesh.geometry.instanceCount; scene.add(mesh); });
   return { height, field, plan, banks, hills, woods, valley, setDensity(value) { for (const mesh of woods) mesh.geometry.instanceCount = Math.floor(mesh.userData.full * Math.min(1, .35 + value * .65)); } };

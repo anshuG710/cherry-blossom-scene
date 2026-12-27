@@ -149,9 +149,9 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
   // ── Planar reflection, refreshed only when it needs to be ──
   const eye = new THREE.PerspectiveCamera(), plane = new THREE.Plane(), clip = new THREE.Vector4(), q = new THREE.Vector4(), at = new THREE.Vector3(), look = new THREE.Vector3(), up = new THREE.Vector3(), rotation = new THREE.Matrix4();
   const last = { position: new THREE.Vector3(1e9, 0, 0), quaternion: new THREE.Quaternion() }; let age = 1e9;
-  function reflect(camera, every, prepare, finish) {
+  function reflect(camera, every, prepare, finish, least = 2) {
     const moved = last.position.distanceToSquared(camera.position) > .0009 || 1 - Math.abs(last.quaternion.dot(camera.quaternion)) > 2e-6;
-    if (++age < every && !(moved && age >= Math.min(2, every))) return; age = 0; last.position.copy(camera.position); last.quaternion.copy(camera.quaternion);
+    if (++age < every && !(moved && age >= Math.min(least, every))) return; age = 0; last.position.copy(camera.position); last.quaternion.copy(camera.quaternion);
     camera.updateMatrixWorld();
     at.setFromMatrixPosition(camera.matrixWorld); rotation.extractRotation(camera.matrixWorld); look.set(0, 0, -1).applyMatrix4(rotation).add(at); up.set(0, 1, 0).applyMatrix4(rotation);
     eye.position.set(at.x, 2 * LEVEL - at.y, at.z); look.y = 2 * LEVEL - look.y; eye.up.set(up.x, -up.y, up.z); eye.lookAt(look);
