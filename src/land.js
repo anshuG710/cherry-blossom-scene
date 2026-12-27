@@ -100,7 +100,7 @@ const liteValley = `
   if(leafy>.01)ground=mix(ground,texture2D(turfC,p/2.9).rgb*vec3(1.05,1.02,.86),leafy);
   if(worn>.01)ground=mix(ground,texture2D(soilC,p/2.2).rgb*vec3(1.10,1.0,.86),worn);
   if(gravel>.01)ground=mix(ground,texture2D(shingleC,p/1.9).rgb,gravel);
-  float lap=smoothstep(.75,.02,bank+(fine-.5)*.25),hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.22+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
+  float lap=smoothstep(.75,.02,bank+(fine-.5)*.25),hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.05+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
   damp=max(lap,uWet*.85);ground*=mix(1.,.50,damp);
   float fallen=clamp(plan.b*(.18+1.05*smoothstep(.22,.78,mid*.5+fine*.32+tiny.g*.18)),0.,1.)*uPetals;
   if(fallen>.01){vec4 petals=petalScatter(p,fallen);ground=mix(ground,petals.rgb*mix(1.,.86,damp),petals.a*(1.-puddle*.4));}
@@ -156,7 +156,7 @@ function valleyMaterial(assets) {
         vec3 nn=mix(mix(gn,sn,max(worn,leafy*.7)),rn,gravel);splatNormal=vec3(nn.xy*2.-1.,1.);splatRough=mix(1.,nn.z,.7);
         // The waterline stays dark and slick; rain spreads that everywhere and fills the hollows of the path.
         float lap=smoothstep(.75,.02,bank+(fine-.5)*.25);
-        float hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.22+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
+        float hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.05+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
         float damp=max(lap,uWet*.85);
         float drift=smoothstep(.22,.78,vnoise(p*.55+31.)*.5+vnoise(p*1.9+3.)*.32+vnoise(p*6.1)*.18);vec4 petals=petalScatter(p,clamp(plan.b*(.18+1.05*drift),0.,1.)*uPetals);
         ground*=mix(1.,.50,damp);ground=mix(ground,petals.rgb*mix(1.,.86,damp),petals.a*(1.-puddle*.4));
@@ -170,7 +170,9 @@ function valleyMaterial(assets) {
         t+=dropRings(vWorld.xz)*puddle*.35*smoothstep(26.,8.,eye);
         float wide=max(length(dFdx(vWorld.xz)),length(dFdy(vWorld.xz)));t*=mix(.35,1.,smoothstep(.30,.05,wide));t+=((vec2(vnoise(vWorld.xz*1.3+9.),vnoise(vWorld.xz*1.3+31.))-.5)*.34+(vec2(vnoise(vWorld.xz*7.3+9.),vnoise(vWorld.xz*7.3+31.))-.5)*.6*smoothstep(.22,.05,wide))*smoothstep(14.,45.,eye);vec3 lie=inverseTransformDirection(normal,viewMatrix);lie.xz*=mix(1.,.55,smoothstep(8.,45.,eye));
         vec3 worldN=normalize(lie*mix(vec3(1.),vec3(.15,1.,.15),puddle)+vec3(t.x,0.,-t.y));normal=normalize((viewMatrix*vec4(worldN,0.)).xyz);}`)
-      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=mix(.72,1.,smoothstep(.10,.42,dot(diffuseColor.rgb,vec3(.4,.5,.1))));`);
+      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=mix(.72,1.,smoothstep(.10,.42,dot(diffuseColor.rgb,vec3(.4,.5,.1))));
+        // Seen low, wet ground mirrors the dark hills and trees along the horizon, not the open sky above them.
+        reflectedLight.indirectSpecular*=mix(1.,mix(.22,1.,smoothstep(.06,.55,(cameraPosition.y-vWorld.y)/max(eye,.1))),damp);`);
   });
   return material;
 }

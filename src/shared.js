@@ -14,7 +14,7 @@ export const shared = {
   uAir: { value: new THREE.Vector4(.0016, .0, .16, 1) },      // haze density, mist density, mist falloff, glow amount
   uLampMap: { value: null }, uLamps: { value: 0 },             // every lantern in the valley, painted into one map
   uNoise: { value: null },                                      // light build: the value noise below, baked once
-  uUplight: { value: new THREE.Vector4(0, 0, 0, 0) },           // light build: the lamp at the old cherry's foot, x y z and strength
+  uUplight: { value: [0, 1, 2].map(() => new THREE.Vector4()) },     // lamps that light the old cherry from below, x y z and strength; the full build gives the first a real light
   uSun: { value: new THREE.Color() }, uSky: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) },   // light build: sunlight, and skylight as nine numbers
   uView: { value: 900 },                                       // light build: how many pixels tall the picture is
   uClose: { value: new THREE.Vector4(0, -1e4, 0, 0) },          // the camera, and how near blossom turns from pictures into flowers (closeup.js)
@@ -97,22 +97,26 @@ export function paintLamps(lamps) {
   const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map; heights.length = 0; return map;
 }
 const heights = [];
+const upliftGLSL = first => `uniform vec4 uUplight[3];
+vec3 uplift(vec3 p,vec3 n){vec3 sum=vec3(0.);if(uUplight[1].w>.01)for(int i=${first};i<3;i++){vec3 up=uUplight[i].xyz-p;float d=length(up);if(d<30.){float open=1.-pow(d/30.,4.);sum+=vec3(1.,.66,.52)*uUplight[i].w*open*open*pow(max(d,.9),-1.45)*max(0.,dot(n,up/d)*.62+.38)*.38*(i==0?1.:smoothstep(.2,3.,-up.y));}}return sum;}`;
 const lampLiteGLSL = `
-uniform sampler2D uLampMap;uniform float uLamps;uniform vec4 uUplight;
+uniform sampler2D uLampMap;uniform float uLamps;
+${upliftGLSL(0)}
 vec3 lampLight(vec3 p,vec3 n){
- vec3 sum=vec3(0.),up=uUplight.xyz-p;float d=length(up);if(uUplight.w>.01&&d<24.){float open=1.-pow(d/24.,4.);sum=vec3(1.,.77,.62)*uUplight.w*open*open*pow(max(d,.4),-1.6)*max(0.,dot(n,up/d)*.75+.25)*.318;}
+ vec3 sum=uplift(p,n);
  vec2 q=(p.xz-vec2(${LAMPS.x.toFixed(1)},${LAMPS.z.toFixed(1)}))/${LAMPS.span.toFixed(1)};if(q.x<.004||q.y<.004||q.x>.996||q.y>.996)return sum;
  vec4 c=texture2D(uLampMap,q);float above=c.a-p.y,low=max(0.,-above),high=max(0.,above-2.6);
  return sum+c.rgb*(.55+.35*n.y)*exp(-low*low*.16-high*high*.1)*uLamps;}
 `;
 const lampGLSL = `
 uniform sampler2D uLampMap;uniform float uLamps;
+${upliftGLSL(1)}
 vec3 lampLight(vec3 p,vec3 n){
- vec2 q=(p.xz-vec2(${LAMPS.x.toFixed(1)},${LAMPS.z.toFixed(1)}))/${LAMPS.span.toFixed(1)};if(q.x<.004||q.y<.004||q.x>.996||q.y>.996)return vec3(0.);
- vec4 c=texture2D(uLampMap,q);if(c.r<.0005)return vec3(0.);
+ vec3 sum=uplift(p,n);vec2 q=(p.xz-vec2(${LAMPS.x.toFixed(1)},${LAMPS.z.toFixed(1)}))/${LAMPS.span.toFixed(1)};if(q.x<.004||q.y<.004||q.x>.996||q.y>.996)return sum;
+ vec4 c=texture2D(uLampMap,q);if(c.r<.0005)return sum;
  float gx=texture2D(uLampMap,q+vec2(.006,0.)).r-texture2D(uLampMap,q-vec2(.006,0.)).r,gz=texture2D(uLampMap,q+vec2(0.,.006)).r-texture2D(uLampMap,q-vec2(0.,.006)).r;
  float above=c.a-p.y;vec3 way=normalize(vec3(gx,c.r*(.35+.35*clamp(above,-1.,1.)),gz)+1e-5);
- return c.rgb*(.25+.75*clamp(dot(n,way)*.6+.4,0.,1.))*exp(-pow(max(0.,-above),2.)*.16-pow(max(0.,above-2.6),2.)*.1)*uLamps;}
+ return sum+c.rgb*(.25+.75*clamp(dot(n,way)*.6+.4,0.,1.))*exp(-pow(max(0.,-above),2.)*.16-pow(max(0.,above-2.6),2.)*.1)*uLamps;}
 `;
 // ── Noise from a picture ────────────────────────────────────────────────────
 // Four scales of gradient noise in one tile, each of which repeats seamlessly: r every 64 cells, g 128, b 32, a 16.
@@ -214,7 +218,7 @@ export function addAtmosphere(root) {
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
       const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
-      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uBlock', 'uOpen']), shader => {
+      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen']), shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL : lampGLSL}${openGLSL}`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)

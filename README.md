@@ -28,7 +28,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
 | Photo mode | The camera button or `P`; `Esc` leaves |
-| Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera and Reset camera |
+| Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
 | Walk | Press **Listen** first; once the visitor is seated, **Walk around** appears. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
 | Fish, Benches | Appear next to **Walk around**: cast a line in the river, or choose a bench and listen with someone else |
@@ -52,7 +52,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/film.js` | One film-like tone curve, and a colour grade for each hour and weather |
 | `src/post.js` | Contact shadows, bloom, sun shafts, soft focus and grain (High only) |
 | `src/land.js`, `src/meadow.js` | Ground, distant mountains and forest, grass, reeds and wildflowers |
-| `src/cherry.js`, `src/petals.js`, `src/motes.js` | The two old cherry trees; falling, drifting and landed petals, raindrops; dust in the sunlight |
+| `src/cherry.js`, `src/petals.js`, `src/motes.js` | The two old cherry trees; falling, drifting and landed petals, petals carried by the river, raindrops; dust in the sunlight |
 | `src/zoom.js`, `src/solids.js` | Zoom toward whatever is under the pointer or the fingers |
 | `src/closeup.js` | Blossom within arm's reach: modelled petals, stamens, stalks and twigs |
 | `src/river.js` | Water that mirrors the valley, a visible bed, ripples and rain rings |
@@ -60,7 +60,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/creatures.js`, `src/ecosystem.js` | Deer, koi and cranes |
 | `src/listener.js` | The visitor who walks, sits and listens |
 | `src/house.js`, `src/farmhouse.js`, `src/japan.js`, `src/bridge.js`, `src/bench.js`, `src/joinery.js` | Buildings, gate, pagoda, bridge and benches, built from jointed timber |
-| `src/lanterns.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, and fireflies |
+| `src/lanterns.js`, `src/haloes.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, the soft glow around each lantern, moon and stars, and fireflies along the river |
 | `src/ambience.js` | Nature sounds |
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
 | `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |

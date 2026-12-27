@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { haloCards } from './haloes.js';
 import { ground } from './landscape.js';
 import { bridge, bridgeHeight } from './navigation.js';
 import lanternShape from './assets/blender/lantern.json' with { type: 'json' };
@@ -79,13 +80,4 @@ export function makeScenery(scene, secondBench) {
 // ── Light build ──
 function simpler({position,normal,index}){
   const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(normal,3));g.setIndex(index);return g;
-}
-/** Every lantern's halo in one draw instead of one each. */
-function haloCards(lamps){
-  const position=[],corner=[],index=[];lamps.forEach(({x,y,z},i)=>{for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){position.push(x,y,z);corner.push(a,b);}index.push(i*4,i*4+1,i*4+2,i*4,i*4+2,i*4+3);});
-  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(position,3));g.setAttribute('corner',new THREE.Float32BufferAttribute(corner,2));g.setIndex(index);
-  const mesh=new THREE.Mesh(g,new THREE.ShaderMaterial({name:'haloes',transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{shine:{value:0}},
-    vertexShader:'attribute vec2 corner;varying vec2 at;void main(){at=corner;vec4 p=viewMatrix*vec4(position,1.);p.xy+=corner*.825;gl_Position=projectionMatrix*p;}',
-    fragmentShader:'uniform float shine;varying vec2 at;void main(){float r=length(at);gl_FragColor=vec4(1.,.77,.47,shine*exp(-r*r*7.)*pow(max(0.,1.-r),2.));}'}));
-  mesh.frustumCulled=false;mesh.visible=false;return mesh;
 }

@@ -20,7 +20,7 @@ function petalMaterial(atlas) {
 }
 
 /** Petals that leave real branches, ride the wind, then settle on the grass or drift away downstream. */
-export function makePetals(scene, assets, trees, tier) {
+export function makePetals(scene, assets, trees, tier, flow) {
   const count = build.lite ? 420 : [700, 1600, 2600][tier], restingCount = [900, 2400, 4600][tier], material = petalMaterial(assets.color.blossom);
   const geometry = petalGeometry(.075), flying = new THREE.InstancedMesh(geometry, material, count), resting = new THREE.InstancedMesh(geometry, material, restingCount);
   for (const mesh of [flying, resting]) { mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(2); scene.add(mesh); }
@@ -39,8 +39,9 @@ export function makePetals(scene, assets, trees, tier) {
   }
   // The carpet that has already gathered under the crowns before anyone arrives; it lies among the blades.
   for (let i = 0; i < restingCount * .7; i++) { const t = trees[rand() < .7 ? 0 : 1].root.position, a = range(0, 6.28), r = Math.sqrt(rand()) * 11, x = t.x + Math.cos(a) * r, z = t.z + Math.sin(a) * r; if (Math.abs(x - riverX(z)) < riverWidth(z) + .2) continue; settle(x, ground(x, z) + range(.02, .20) * Math.min(1, r / 4), z, range(0, 6.28), range(.85, 1.35), color.setRGB(1, range(.86, .98), range(.90, 1)), range(-90, 0)); }
+  const raft = petalRaft(assets.color.blossom, build.lite ? 1500 : [1200, 3200, 6400][tier], flow); scene.add(raft);
   const state = { density: 1 };
-  return { flying, resting, material, state, update(dt, time, strength, amount, riverSpeed) {
+  return { flying, resting, raft, material, state, update(dt, time, strength, amount, riverSpeed) {
     flying.count = Math.floor(count * Math.min(1, amount) * state.density);
     for (let i = 0; i < flying.count; i++) {
       const p = particles[i]; surface.water = Math.abs(p.x - riverX(p.z)) < riverWidth(p.z); surface.height = surface.water ? .215 : ground(p.x, p.z) + .05; surface.slope = riverSlope(p.z);
@@ -50,9 +51,30 @@ export function makePetals(scene, assets, trees, tier) {
       if (air) d.rotation.set(Math.sin(time * p.speed * 2.1 + p.phase) * 1.2, time * .9 * p.speed + p.phase, Math.cos(time * 1.7 * p.speed + p.phase) * 1.1); else d.rotation.set(0, p.phase + time * .05, 0);
       d.scale.setScalar(p.size * (air ? 1 : Math.max(0, Math.min(1, (32 - p.rest) / 5)))); d.updateMatrix(); flying.setMatrixAt(i, d.matrix);
     }
+    raft.geometry.instanceCount = Math.floor(raft.userData.full * Math.min(1, .35 + amount * .7) * state.density);
     flying.instanceMatrix.needsUpdate = true;
     for (let j = 0; j < resting.count; j++) if (time - born[j] > 150) { resting.setMatrixAt(j, zero); born[j] = Infinity; resting.instanceMatrix.needsUpdate = true; }
   } };
+}
+
+/** Hanaikada, the flower rafts: blossom that has gathered into drifts on the water and rides the current past the viewer. */
+function petalRaft(atlas, count, flow) {
+  const LONG = 84, WIDE = .97, size = .082, flat = new THREE.PlaneGeometry(size, size).rotateX(-Math.PI / 2), uv = flat.attributes.uv, g = new THREE.InstancedBufferGeometry(), at = new Float32Array(count * 4);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, .25 + (uv.getX(i) * .76 + .12) * .25, (uv.getY(i) * .80 + .10) * .5);
+  g.index = flat.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, flat.attributes[k]);
+  // Drifts are long and narrow, thickest in the slack water along both banks; a few petals travel alone.
+  const wave = (z, s) => Math.sin(z * 6.2832 / LONG * 9 + s * 4.1) + Math.sin(z * 6.2832 / LONG * 23 - s * 7.3 + 1.7) * .7 + Math.sin(z * 6.2832 / LONG * 41 + s * 15 + .6) * .5;
+  for (let i = 0; i < count;) { const z = rand() * LONG, s = rand() * 2 - 1, lone = rand() < .16; if (!lone && wave(z, s) < 1.5 - Math.abs(s) ** 2 * 1.3 - rand() * .5) continue; at.set([z, s * WIDE, rand(), rand()], i * 4); i++; }
+  g.setAttribute('afloat', new THREE.InstancedBufferAttribute(at, 4)); g.instanceCount = count;
+  const material = petalMaterial(atlas); material.side = THREE.FrontSide; material.color.set('#ffdde7');
+  extend(material, 'raft', { flow, uTime: shared.uTime }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 afloat;uniform float flow,uTime;${valleyGLSL}`)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3((afloat.z-.5)*.5,1.,(afloat.w-.5)*.5));')
+      .replace('#include <begin_vertex>', `float eyeZ=cameraPosition.z-${(LONG * .32).toFixed(1)},rz=mod(afloat.x+flow*(.92+.10*(1.-abs(afloat.y)))-eyeZ+${(LONG / 2).toFixed(1)},${LONG.toFixed(1)})-${(LONG / 2).toFixed(1)}+eyeZ;
+        float s=afloat.y+sin(uTime*.11+afloat.z*6.3+rz*.21)*.035;vec2 mid=vec2(riverX(rz)+s*riverWidth(rz),rz);float turn=afloat.z*6.283+uTime*(afloat.w-.5)*.16,grown=(.75+.6*afloat.w)*smoothstep(${(LONG / 2).toFixed(1)},${(LONG / 2 - 8).toFixed(1)},abs(rz-eyeZ));
+        vec3 transformed=vec3(mid.x+(cos(turn)*position.x-sin(turn)*position.z)*grown,.204+.006*sin(uTime*1.3+rz*1.9+s*5.)+afloat.z*.004,mid.y+(sin(turn)*position.x+cos(turn)*position.z)*grown);`);
+  });
+  const mesh = new THREE.Mesh(g, material); mesh.name = 'petals on the river'; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(2); mesh.renderOrder = 3; mesh.userData.full = count; return mesh;
 }
 
 /** Weather you can see in the air: a wrapped volume of rain, splashes, and gusts thick with blossom. All motion is on the GPU. */
@@ -93,7 +115,7 @@ export function makeWeatherAir(scene, assets, tier) {
       .replace('#include <beginnormal_vertex>', 'spin=tumble(vec3(uTime*(2.+fract(seed4.w*97.)*3.)+seed4.x*40.,uTime*(1.+seed4.y*2.)+seed4.z*40.,sin(uTime*1.7+seed4.y*30.)*1.4));vec3 objectNormal=spin*normal;')
       .replace('#include <begin_vertex>', `vec3 box=${gale.box};
         vec3 p=seed4.xyz*box+vec3(uDrift.x*3.1,-(1.2+fract(seed4.w*97.)*.7)*uTime,uDrift.z*3.1);p+=vec3(sin(uTime*1.3+seed4.w*50.+p.y*.7),sin(uTime*.9+seed4.x*50.)*.6,cos(uTime*1.1+seed4.z*50.+p.x*.4))*.8;
-        p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*fract(seed4.w*53.))*step(seed4.w,amount)*smoothstep(.5,1.6,d)*${gale.fade};`);
+        p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*fract(seed4.w*53.))*step(seed4.w,amount)*smoothstep(1.1,2.6,d)*${gale.fade};`);
   });
   const most = gale.most, flurry = new THREE.Mesh(instanced(petalGeometry(.075), most, true), flurryMaterial);
   for (const mesh of [rain, splash, flurry]) { mesh.frustumCulled = false; mesh.layers.set(2); mesh.visible = false; scene.add(mesh); } rain.renderOrder = splash.renderOrder = 5;
