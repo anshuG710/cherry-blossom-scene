@@ -41,6 +41,8 @@ import { makeControls } from './controls.js';
 import { makeAmbience } from './ambience.js';
 import { createWorld } from './village/world.js';
 import { makeVillage } from './village/village.js';
+import { useBodies } from './village/troupe.js';
+import { useObjects } from './village/objects.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('scene');
@@ -60,7 +62,7 @@ renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;rendere
 
 async function grow(){
 const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)));
-installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);
+installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);useBodies(assets.data.bodies,assets.data.creatures);useObjects(assets.data);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?62:46,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
 // The opening view stands on the east bank: river and lanterns in front, the great cherry over the bridge, Mount Fuji beside it.
@@ -85,7 +87,7 @@ const listener=makeListener(bench);
 const ecosystem=makeEcosystem(scene,bench,mobile);
 const nightSky=makeNight(scene);
 const house=makeHouse(scene,ground);
-const world=createWorld(),village=makeVillage(scene,tier);
+const world=createWorld(),village=makeVillage(scene,tier,world);
 listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const fishing=makeFishing(scene,listener,ecosystem);
@@ -322,7 +324,7 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4),settings.river);
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
- const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);const dark=afterDark(settings.day);world.advance(dt*.5);{const {blossom,green,autumn,snow}=world.signs;shared.uSeason.value.set(blossom,green,autumn,world.climate.snow);}village.update(world,dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera.position,walking.enabled?listener.root.position:null);lightGate(dark);japan.update(lamps,elapsed,dark);
+ const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);const dark=afterDark(settings.day);world.advance(dt*.5);{const {blossom,green,autumn,snow}=world.signs;shared.uSeason.value.set(blossom,green,autumn,world.climate.snow);}village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,walking.enabled?listener.root.position:null);lightGate(dark);japan.update(lamps,elapsed,dark);
  if(listenerActive){
   listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
   if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),smooth=t*t*t*(t*(t*6-15)+10);

@@ -2,11 +2,12 @@
 // or tin, windows, ramps, and pieces painted in any colour. Everything is laid out in a site's own metres (y 0 is the
 // ground, +z the front), in two weights: `c` is what makes a building from afar, `f` what one only sees from close by.
 import * as THREE from 'three';
+import { known } from './objects.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { timber, slab, turned, sweep, tiledSlope, soffit, ridge, kit, buildingMaterials, weathered, between, chance } from '../joinery.js';
 import { scan } from '../materials.js';
 import { build } from '../performance.js';
-import { shared, extend } from '../shared.js';
+import { shared, extend, hashGLSL } from '../shared.js';
 
 const C = new THREE.Color();
 /** Give a piece one colour of its own, a little different every time. */
@@ -17,18 +18,25 @@ export const round = (profile, color, sides = 12) => paint(turned(profile, sides
 export const strand = (points, r, color = '#1f1f1f', sides = 4) => paint(sweep(Array.from({ length: sides }, (_, i) => [Math.cos(i / sides * 6.283) * r, Math.sin(i / sides * 6.283) * r]), points), color, 0);
 
 let more = null;
+/** Cloth and matting: threads up close, wear and creases from further off, and dyes that are never quite pure. */
+const woven = (m, key, code) => extend(m, `woven-${key}`, {}, shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot=(modelMatrix*vec4(position,1.)).xyz;');
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;${hashGLSL}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>\nfloat weave=1.;vec2 bump=vec2(0.);vec3 tone=vec3(1.);{${code}}float worn=vnoise(vSpot.xz*3.1+vSpot.y*4.)*.6+vnoise(vSpot.zx*13.+vSpot.y*9.)*.4;diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.70)*tone*weave*(.78+.44*worn);`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(bump.x,0.,bump.y,0.)).xyz);');
+});
 export function villageMaterials() {
   if (more) return more; const base = buildingMaterials(), std = options => new THREE.MeshStandardMaterial({ vertexColors: true, ...options });
   more = {
     ...base, lit: base.paper,
-    paint: weathered(std({ roughness: .66, side: THREE.DoubleSide }), 'painted', { dirt: .3, streak: .25, foot: .25, tint: '#5a5344' }),
+    paint: weathered(std({ roughness: .66, side: THREE.DoubleSide }), 'painted', { dirt: .5, streak: .45, foot: .4, tint: '#5a5344' }),
     tin: weathered(std({ roughness: .58, metalness: .16, side: THREE.DoubleSide }), 'tin', { dirt: .5, streak: .5, foot: 0, tint: '#5c3a24' }),
     metal: std({ roughness: .42, metalness: .8 }),
     concrete: weathered(scan('masonry', { color: new THREE.Color(1.9, 1.9, 1.85), size: 3.4, normal: .35, vertexColors: true }), 'concrete', { dirt: .45, streak: .4, foot: .5, tint: '#4c4c3c' }),
-    tatami: std({ roughness: .95 }),
+    tatami: woven(std({ roughness: .9 }), 'tatami', 'float strandY=vSpot.x*330.,rush=.5+.5*sin(strandY),knot=smoothstep(.93,1.,sin(vSpot.z*44.));float seen=smoothstep(.02,.004,fwidth(vSpot.x));weave=mix(.72,.60+.36*rush-.18*knot,seen);bump=vec2(cos(strandY)*.35*seen,0.);tone=vec3(1.,.97,.86);'),
     glass: std({ color: '#cfe0dc', roughness: .06, metalness: 0, transparent: true, opacity: .2, depthWrite: false }),
     solar: std({ roughness: .16, metalness: .35 }),
-    soft: std({ roughness: .97, side: THREE.DoubleSide }),
+    soft: woven(std({ roughness: .97, side: THREE.DoubleSide }), 'soft', 'vec2 q=vec2(vSpot.x+vSpot.y*.7,vSpot.z+vSpot.y*.7);float seen=smoothstep(.006,.0012,fwidth(q.x)+fwidth(q.y));weave=mix(.80,.66+.34*(sin(q.x*1500.)*sin(q.y*1500.)*.5+.5),seen);bump=vec2(cos(q.x*1500.),cos(q.y*1500.))*.22*seen+(vec2(vnoise(vSpot.xz*21.+vSpot.y*17.),vnoise(vSpot.zy*23.+7.))-.5)*.34;tone=vec3(1.);'),
     sign: std({ roughness: .7 }),
   };
   for (const [name, m] of Object.entries(more)) m.name ||= name; more.glass.userData.glass = true; more.sign.map = signSheet(); return more;
@@ -100,15 +108,29 @@ export function ramp(c, f, x, z, F, { wide = 1.5, long = Math.max(1.4, F * 9), r
   quad.forEach((q, n) => { q.forEach(i => { position.push(...p[i]); uv.push(p[i][0] + p[i][1] * (n ? 1 : 0), p[i][2]); }); index.push(n * 4, n * 4 + 1, n * 4 + 2, n * 4, n * 4 + 2, n * 4 + 3); }); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); c.add('concrete', g, x, 0, z);
   if (rail && F > .12) for (const s of [-1, 1]) { f.add('metal', strand([[x + s * a, F + .85, z], [x + s * a, .87, z + long]], .02, '#9aa09c', 6)); for (const t of [0, .5, 1]) f.add('metal', pipe(.018, .86, '#9aa09c', 6), x + s * a, F * (1 - t), z + long * t); }
 }
-/** Shelves with things on them, each a small box or jar in its own colour. */
-export function shelves(f, x, y, z, w, h, d, { ry = 0, rows = 4, colors = ['#a33f35', '#d9b65c', '#4a6b57', '#e2d8c3', '#395a7a', '#8a5a3c'], full = .85, wood = 'pale' } = {}) {
-  const put = (name, g, dx, dy, dz) => { const c = Math.cos(ry), s = Math.sin(ry); f.add(name, g.rotateY(ry), x + dx * c + dz * s, y + dy, z - dx * s + dz * c); };
-  for (const s of [-1, 1]) put(wood, timber(.035, h, d), s * w / 2, h / 2, 0); put(wood, slab(w, h, .02, .8), 0, h / 2, -d / 2);
-  for (let r = 0; r <= rows; r++) { const yy = .04 + r * (h - .06) / rows; put(wood, timber(w, .028, d), 0, yy, 0); if (r === rows) break; let u = -w / 2 + .08; const kind = Math.floor(chance() * 3); while (u < w / 2 - .12) { const s = between(.09, .22), tall = Math.min((h / rows) * .72, between(.12, .3)); if (chance() < full) { const color = colors[Math.floor(chance() * colors.length)]; put('paint', kind === 1 ? round([[0, 0], [s * .42, 0], [s * .45, tall * .75], [s * .3, tall], [0, tall]], color, 8) : box(s * .88, tall, d * .6, color, .15), u + s / 2, yy + .015 + (kind === 1 ? 0 : tall / 2), between(-.02, .04)); } u += s; } }
+/** Set down a scanned thing: its slot in models.json, where it stands, how it is turned and stretched. `light` things are too small to need full detail. */
+export function thing(k, name, x, y, z, ry = 0, scale = 1, more) { const { rx = 0, rz = 0, tint = null, light = false } = more ?? {}; if (!known(name)) throw new Error(`no scan called ${name}`); (k.things ??= []).push({ name, x, y, z, ry, rx, rz, scale, tint, light }); }
+const pickOf = list => list[Math.floor(chance() * list.length)], PAPER = ['#a33f35', '#d9b65c', '#4a6b57', '#e2d8c3', '#395a7a', '#8a5a3c'];
+/** Shelves with things on them. `stock` says what kind of place it is. */
+export function shelves(f, x, y, z, w, h, d, { ry = 0, rows = 4, colors = PAPER, full = .85, wood = 'pale', stock = 'mixed' } = {}) {
+  const c = Math.cos(ry), s = Math.sin(ry), at = (dx, dz) => [x + dx * c + dz * s, z - dx * s + dz * c], put = (name, g, dx, dy, dz) => { const [a, b] = at(dx, dz); f.add(name, g.rotateY(ry), a, y + dy, b); }, set = (name, dx, dy, dz, turn, scale, more) => { const [a, b] = at(dx, dz); thing(f, name, a, y + dy, b, ry + turn, scale, { light: true, ...more }); };
+  for (const q of [-1, 1]) put(wood, timber(.035, h, d), q * w / 2, h / 2, 0); put(wood, slab(w, h, .02, .8), 0, h / 2, -d / 2);
+  const gap = (h - .06) / rows, KINDS = { mixed: ['jars', 'jars', 'carton', 'basket', 'tins', 'books', 'pot'], food: ['jars', 'tins', 'tins', 'tray', 'jars', 'carton', 'basket'], books: ['books', 'books', 'books', 'basket', 'carton'], ware: ['pot', 'bowl', 'vase', 'jars', 'bowl', 'basket'], clinic: ['jars', 'tins', 'jars', 'carton', 'first-aid'], tools: ['carton', 'toolbox', 'tins', 'basket'] }[stock];
+  for (let r = 0; r <= rows; r++) { const yy = .04 + r * gap; put(wood, timber(w, .028, d), 0, yy, 0); if (r === rows) break; const room = gap - .05, top = yy + .015; let u = -w / 2 + .05, kind = pickOf(KINDS), left = 0; while (u < w / 2 - .1) {
+    if (left-- <= 0) { kind = pickOf(KINDS); left = 1 + Math.floor(chance() * 3); } if (chance() > full + .1) { u += .16; continue; }
+    if (kind === 'books') { const k = Math.min(1.05, room / .26), long = .55 * k; if (u + long > w / 2) { kind = 'jars'; continue; } set('books', u + long / 2, top, .01, between(-.03, .03), [k, k * between(.9, 1), Math.min(k, d / .2)], { tint: pickOf([[1, 1, 1], [.75, .95, 1.1], [1.1, .8, .7], [.8, 1, .75]]) }); u += long + .03; left = 0; }
+    else if (kind === 'carton') { const k = Math.min(.62, room / .36, d / .55), t = pickOf([[1, 1, 1], [.92, .86, .78]]); set('carton', u + .2 * k, top, 0, between(-.1, .1), k, { tint: t }); u += .42 * k; } else if (kind === 'basket') { const k = Math.min(1.1, room / .21, d / .22); set('basket', u + .11 * k, top, .01, between(0, 6), k); u += .24 * k; }
+    else if (kind === 'tray') { const k = Math.min(.9, d / .3); if (u + .38 * k > w / 2) { kind = 'tins'; continue; } set('tray', u + .19 * k, top, 0, 0, k); const crop = pickOf(['apple', 'onion', 'sweet-potato']); for (let i = 0; i < 9; i++) set(crop, u + (.07 + (i % 4) * .082) * k, top + .055 + (i > 7 ? .05 : 0), (Math.floor(i / 4) - .9) * .09 * k, i * 2, .9); u += .42 * k; left = 0; }
+    else if (['pot', 'bowl', 'vase'].includes(kind)) { const [wide, tall] = { pot: [.3, .29], bowl: [.31, .09], vase: [.2, .4] }[kind], k = Math.min(kind === 'bowl' ? .8 : .72, room / tall, d / wide); set(kind, u + wide * k / 2, top, 0, between(0, 6), k * between(.85, 1), { tint: kind === 'vase' ? pickOf([[1, 1, 1], [.45, .58, .72], [.62, .5, .36]]) : null }); if (kind === 'bowl' && chance() < .6) set('bowl', u + wide * k / 2, top + .035 * k, 0, between(0, 6), k * .92); u += (wide + .03) * k; }
+    else if (kind === 'toolbox' || kind === 'first-aid') { const wide = kind === 'toolbox' ? .4 : .52, k = Math.min(.8, room / .3, d / .36); if (u + wide * k > w / 2) { kind = 'tins'; continue; } set(kind, u + wide * k / 2, top, 0, 0, k); u += (wide + .05) * k; left = 0; }
+    else { const s2 = between(.075, .12), tall = Math.min(room * .8, between(.11, .2)), color = pickOf(colors); for (const back of [-.07, .055]) put('paint', kind === 'jars' ? round([[0, 0], [s2 * .42, 0], [s2 * .46, tall * .12], [s2 * .46, tall * .70], [s2 * .33, tall * .82], [s2 * .36, tall * .84], [s2 * .36, tall], [0, tall]], color, 9) : box(s2 * .86, tall, d * .26, color, .15), u + s2 / 2, top + (kind === 'jars' ? 0 : tall / 2), back * d / .3 + between(-.01, .01)); u += s2 + .012; } } }
 }
-export function table(k, x, y, z, w, h, d, { wood = 'pale', leg = .07 } = {}) { k.add(wood, timber(w, .05, d), x, y + h, z); for (const a of [-1, 1]) for (const b of [-1, 1]) k.add(wood, timber(leg, h, leg), x + a * (w / 2 - leg), y + h / 2, z + b * (d / 2 - leg)); }
-export const crate = (k, x, y, z, w = .55, h = .28, d = .38, fill = null, ry = 0) => { const g = []; for (const s of [-1, 1]) { for (let i = 0; i < 2; i++) { g.push(['pale', timber(w, h * .42, .018), 0, h * (.24 + i * .5), s * d / 2]); g.push(['pale', timber(.018, h * .42, d), s * w / 2, h * (.24 + i * .5), 0]); } } g.push(['pale', slab(w, .015, d), 0, .01, 0]); if (fill) for (let i = 0; i < 16; i++) g.push(['soft', round([[0, 0], [.055, .012], [.07, .055], [.05, .1], [0, .115]], fill, 7), (i % 5 - 2) * w * .19 + between(-.02, .02), h * .62 + (i > 9 ? .06 : 0), (Math.floor(i / 5) % 3 - 1) * d * .28]); const c = Math.cos(ry), s = Math.sin(ry); for (const [name, geo, a, b, e] of g) k.add(name, geo.rotateY(ry), x + a * c + e * s, y + b, z - a * s + e * c); };
-export const pot = (k, x, y, z, r = .16, plant = '#4d6a35', bloom = null) => { k.add('paint', round([[0, 0], [r * .7, 0], [r, r * 1.5], [r * .9, r * 1.5], [r * .85, r * 1.3], [0, r * 1.3]], '#8a5139'), x, y, z); for (let i = 0; i < 11; i++) { const a = i * 2.4, l = between(.7, 1.5) * r * 1.6, g = new THREE.PlaneGeometry(r * .5, l); g.translate(0, l / 2, 0); k.add('soft', paint(g, i % 4 === 3 && bloom ? bloom : plant, .25), x + Math.sin(a) * r * .3, y + r * 1.25, z + Math.cos(a) * r * .3, a, between(.15, .7)); } };
+export function table(k, x, y, z, w, h, d, { ry = 0 } = {}) { if (h > .55) thing(k, 'table', x, y, z, ry, [w / 1.13, (h + .025) / .80, d / .71]); else { const n = Math.max(1, Math.round(w / d)); for (let i = 0; i < n; i++) thing(k, 'tea-table', x + (i - (n - 1) / 2) * w / n, y, z, ry, [w / n / .84, (h + .025) / .50, d / .84]); } }
+const CROP = { '#c4572e': 'apple', '#c4682e': 'apple', '#7a3f61': 'sweet-potato', '#d8b34a': 'onion', '#e3dccb': 'onion' };
+export const crate = (k, x, y, z, w = .55, h = .28, d = .38, fill = null, ry = 0) => { thing(k, 'trough', x, y, z, ry, [w / .92, h / .43, d / .42]); if (!fill) return; const c = Math.cos(ry), s = Math.sin(ry); for (let i = 0; i < 18; i++) { const a = (i % 6 - 2.5) * w * .15 + between(-.01, .01), b = (Math.floor(i / 6) - 1) * d * .26 + between(-.01, .01), up = h * .86 + .03 * Math.sin(i * 1.7); if (CROP[fill]) thing(k, CROP[fill], x + a * c + b * s, y + up, z - a * s + b * c, i * 1.3, 1.05, { light: true, rx: CROP[fill] === 'sweet-potato' ? 1.4 : 0 }); else k.add('soft', round([[0, 0], [.05, .012], [.065, .05], [.04, .085], [0, .09]], fill, 7), x + a * c + b * s, y + up, z - a * s + b * c); } };
+export const pot = (k, x, y, z, r = .16, plant = '#4d6a35', bloom = null) => { const m = r * 2 / .27; thing(k, 'flowerpot', x, y, z, between(0, 6), m, { light: r < .17 }); for (let i = 0; i < 15; i++) { const a = i * 2.4, l = between(.7, 1.5) * r * 1.6, g = new THREE.PlaneGeometry(r * .42, l, 1, 3), p = g.attributes.position; for (let q = 0; q < p.count; q++) { const t = p.getY(q) / l + .5; p.setX(q, p.getX(q) * Math.sin(Math.PI * (.12 + .8 * t))); p.setZ(q, t * t * l * .35); } g.computeVertexNormals(); g.translate(0, l / 2, 0); k.add('soft', paint(g, i % 4 === 3 && bloom ? bloom : plant, .25), x + Math.sin(a) * r * .35, y + r * 1.4, z + Math.cos(a) * r * .35, a, between(.05, .5)); } };
+/** Split firewood, stacked bark side up between two posts, ends to the front. */
+export function woodstack(k, x, y, z, long, high, ry = 0) { const c = Math.cos(ry), s = Math.sin(ry), kinds = ['log-a', 'log-b', 'log-c', 'log-d', 'log-a', 'log-b'], step = .152, up = .118; for (let r = 0; r * up < high; r++) for (let u = (r % 2) * step / 2; u < long - .06; u += step) { const a = u - long / 2 + .07 + between(-.012, .012); thing(k, pickOf(kinds), x + a * c, y + .06 + r * up, z - a * s, ry + between(-.05, .05) + (chance() < .5 ? Math.PI : 0), [1, between(.9, 1.08), between(.9, 1.05)], { rz: between(-.5, .5) + (chance() < .4 ? Math.PI : 0), light: true }); } }
 
 // ── Bringing it to the ground ────────────────────────────────────────────────
 /** Move a local pile of pieces to where it stands. `base` remembers its ground, so damp climbs walls from there. */

@@ -235,7 +235,8 @@ export function addAtmosphere(root) {
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
           .replace('#include <opaque_fragment>', `if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));
-            {vec3 spot=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz;vec4 home=homeAt(spot);float lamp=homeLit(home);
+            {vec3 spot=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz;vec4 home=homeAt(spot${material.userData.homeGlow ? '' : '+inverseTransformDirection(normal,viewMatrix)*.38'});float lamp=homeLit(home);float under=home.g*smoothstep(3.6,2.7,spot.y-home.b*16.)*step(-.7,spot.y-home.b*16.);outgoingLight+=(reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular)*(vec3(.86,.68,.50)-1.)*under;   // indoors the light has come off wood and plaster, not straight from the sky
+            
             ${material.userData.homeGlow ? 'outgoingLight+=diffuseColor.rgb*vec3(1.,.66,.34)*(lamp*1.15);' : `if(home.g*lamp>.001){float low=spot.y-home.b*16.;outgoingLight+=diffuseColor.rgb*vec3(1.,.70,.43)*lamp*home.g*(.34+.3*max(0.,inverseTransformDirection(normal,viewMatrix).y))*smoothstep(3.4,2.4,low)*smoothstep(-.6,.1,low);}`}}
             #include <opaque_fragment>`);
       });
