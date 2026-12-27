@@ -35,6 +35,9 @@ export function advancePetal(p, dt, time, strength, riverSpeed, surface, wind, f
   return p.age > 100;
 }
 
+/** How far the gate's torches and lanterns are lit: by the clock alone, dark skies at noon don't count. Out until sunset is over, all lit by the blue hour. */
+export function afterDark(day) { const t = Math.max(0, Math.min(1, (day - .70) / .12)); return t * t * (3 - 2 * t); }
+
 export function daylight(value) {
   const night = Math.max(0, Math.min(1, (value - .72) / .2));
   return { night: night * night * (3 - 2 * night), noon: Math.sin(Math.min(value / .72, 1) * Math.PI) };

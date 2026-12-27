@@ -5,6 +5,7 @@ import { torii, pagoda, postRows, bareRow } from './places.js';
 import { build } from './performance.js';
 import { extend } from './shared.js';
 import { haloCards } from './haloes.js';
+import { makeTorches } from './fire.js';
 import { timber, slab, turned, sweep, tiledSlope, soffit, ridge, kit, buildingMaterials } from './joinery.js';
 
 function merged(scene, parts, material, shadow = true) {
@@ -14,13 +15,20 @@ function merged(scene, parts, material, shadow = true) {
   return mesh;
 }
 
-// Paper lanterns strung on sagging ropes between posts along both riverbanks; they glow from dusk.
+const gateFoot = () => Math.min(...[-1, 1].map(s => ground(torii.x + s * torii.span * Math.sin(torii.angle), torii.z + s * torii.span * Math.cos(torii.angle))));
+/** Lanterns on the gate: a large red one under each end of the tie beam, small ones in a row beneath the lintel. */
+function gateLanterns() {
+  const foot = gateFoot(), at = (along, y, size, red, cord) => ({ x: torii.x + along * Math.sin(torii.angle), y: foot + y, z: torii.z + along * Math.cos(torii.angle), size, red, cord });
+  return [-1, 1].flatMap(s => [at(s * 2.33, 2.16, 1.65, true, .14), at(s * .58, 3.09, .78, false, .12), at(s * 1.12, 3.10, .78, true, .12)]);
+}
+
+// Paper lanterns strung on sagging ropes between posts along both riverbanks; they glow from dusk. The gate's own are lit after dark only.
 function makeLanternStrings(scene) {
-  const posts = [], rope = [], red = [], cream = [], caps = [], lamps = [];
+  const posts = [], rope = [], red = [], cream = [], caps = [], lamps = [], gate = { red: [], cream: [], lamps: [] };
   // Washi over hoops of split bamboo: every rib catches a little light.
-  const hoops = build.lite ? 3 : 8, profile = [[.07, -.185]];
-  for (let i = 0; i <= hoops * 2; i++) { const t = i / (hoops * 2); profile.push([.075 + .085 * Math.sin(Math.PI * (.08 + .84 * t)) ** .75 - (i % 2 ? .006 : 0), -.18 + .36 * t]); }
-  const paper = turned([...profile, [.07, .185]], build.lite ? 18 : 14, 1), band = turned([[0, -.018], [.078, -.018], [.08, .018], [0, .018]], build.lite ? 18 : 12, 1), tassel = turned([[0, 0], [.012, -.02], [.02, -.16], [0, -.16]], 6, 1);
+  const belly = t => .075 + .085 * Math.sin(Math.PI * (.08 + .84 * t)) ** .75;
+  const shape = (hoops, sides) => turned([[.07, -.185], ...Array.from({ length: hoops * 2 + 1 }, (_, i) => [belly(i / (hoops * 2)) - (i % 2 ? .006 : 0), -.18 + .18 * i / hoops]), [.07, .185]], sides, 1);
+  const paper = build.lite ? shape(3, 18) : shape(8, 14), band = turned([[0, -.018], [.078, -.018], [.08, .018], [0, .018]], build.lite ? 18 : 12, 1), tassel = turned([[0, 0], [.012, -.02], [.02, -.16], [0, -.16]], 6, 1);
   for (const side of [-1, 1]) {
     let previous = null;
     for (const z of postRows) {
@@ -47,21 +55,35 @@ function makeLanternStrings(scene) {
       previous = top;
     }
   }
+  // The large ones are seen from close by: a rounder body, with its bamboo ribs drawn on it.
+  const round = build.lite ? shape(6, 36) : shape(10, 30), rib = t => new THREE.TorusGeometry(belly(t) + .001, .0022, 4, build.lite ? 20 : 30).rotateX(Math.PI / 2);
+  for (const { x, y, z, size, red: isRed, cord } of gateLanterns()) {
+    const place = (g, dy = 0) => g.scale(size, size, size).translate(x, y + dy * size, z);
+    (isRed ? gate.red : gate.cream).push(place((size > 1 ? round : paper).clone()));
+    for (const dy of [-.19, .19]) caps.push(place(band.clone(), dy));
+    if (size > 1) {
+      caps.push(place(tassel.clone(), -.2));
+      for (const t of [.14, .26, .38, .5, .62, .74, .86]) { const g = place(rib(t), -.18 + .36 * t); g.setAttribute('color', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(1), 3)); caps.push(g); }
+    }
+    caps.push(turned([[0, 0], [.009, 0], [.009, cord], [0, cord]], 6, 1).translate(x, y + .2 * size, z));
+    gate.lamps.push({ x, y, z, afterDark: true, power: .15 * size, reach: 3.4, tall: 1.1, color: isRed ? [1, .24, .10] : [1, .66, .34], glow: 1.5 * Math.min(size, 1.2) });
+  }
   merged(scene, posts, buildingMaterials().wood);
   merged(scene, caps, buildingMaterials().black, false);
   const ropeGeometry = new THREE.BufferGeometry(); ropeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rope, 3));
   scene.add(new THREE.LineSegments(ropeGeometry, new THREE.LineBasicMaterial({ color: '#4a4038', transparent: true, opacity: .75 })));
-  const redPaper = new THREE.MeshStandardMaterial({ color: '#b92f22', emissive: '#ff1c04', emissiveIntensity: .1, roughness: .8 });
-  const creamPaper = new THREE.MeshStandardMaterial({ color: '#e8dabd', emissive: '#ff8c30', emissiveIntensity: .1, roughness: .8 });
   // The candle sits low in the middle: paper glows most where it faces the eye and fades towards the rims.
-  for (const paper of [redPaper, creamPaper]) extend(paper, 'candle', {}, shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'float across=abs(dot(normalize(vNormal),normalize(vViewPosition)));totalEmissiveRadiance*=.22+1.25*pow(across,1.7);'); });
-  merged(scene, red, redPaper, false); merged(scene, cream, creamPaper, false);
-  const haloes = haloCards(lamps, 'string haloes'); haloes.layers.set(2); scene.add(haloes);
-  return { lamps, haloes, update(dusk, time) {
+  const washi = (color, emissive) => extend(new THREE.MeshStandardMaterial({ color, emissive, emissiveIntensity: 0, roughness: .8 }), 'candle', {}, shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'float across=abs(dot(normalize(vNormal),normalize(vViewPosition)));totalEmissiveRadiance*=.22+1.25*pow(across,1.7);'); });
+  const [redPaper, redGate] = [0, 1].map(() => washi('#b92f22', '#ff1c04')), [creamPaper, creamGate] = [0, 1].map(() => washi('#e8dabd', '#ff8c30'));
+  merged(scene, red, redPaper, false); merged(scene, cream, creamPaper, false); merged(scene, gate.red, redGate, false); merged(scene, gate.cream, creamGate, false);
+  const [haloes, gateHaloes] = [haloCards(lamps, 'string haloes'), haloCards(gate.lamps, 'gate haloes')]; for (const cards of [haloes, gateHaloes]) { cards.layers.set(2); scene.add(cards); }
+  return { lamps: [...lamps, ...gate.lamps], haloes, update(dusk, time, dark) {
     const flicker = 1 + Math.sin(time * 2.3) * .03;
     haloes.visible = dusk > .01; haloes.material.uniforms.shine.value = dusk * (build.lite ? .62 : .11) * flicker;
     redPaper.emissiveIntensity = (.04 + dusk * .62) * flicker;
     creamPaper.emissiveIntensity = (.03 + dusk * .95) * flicker;
+    gateHaloes.visible = dark > .01; gateHaloes.material.uniforms.shine.value = dark * (build.lite ? .62 : .11) * flicker;
+    redGate.emissiveIntensity = dark * .66 * flicker; creamGate.emissiveIntensity = dark * .98 * flicker;
   } };
 }
 
@@ -95,8 +117,7 @@ function makeTorii(scene) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(verts.length / 3 * 2), 2)); g.setIndex(index); g.computeVertexNormals(); k.add('white', g);
     k.add('rope', turned([[0, 0], [.022, -.02], [.04, -.26], [0, -.26]], 7), 0, hang(t + .22 > 1 ? t : t + .11) - .04, (t + .11) * (span - .1));
   }
-  const y = Math.min(...[-1, 1].map(s => ground(x + s * span * Math.sin(angle), z + s * span * Math.cos(angle))));
-  const gate = new THREE.Group(); gate.name = 'torii'; k.build(gate, { ...buildingMaterials(), white }); gate.position.set(x, y, z); gate.rotation.y = angle; scene.add(gate);
+  const gate = new THREE.Group(); gate.name = 'torii'; k.build(gate, { ...buildingMaterials(), white }); gate.position.set(x, gateFoot(), z); gate.rotation.y = angle; scene.add(gate);
 }
 
 // Five-storey pagoda on the far-left hillside, beneath Mount Fuji.
@@ -135,6 +156,6 @@ function makePagoda(scene) {
 export function makeJapan(scene) {
   const strings = makeLanternStrings(scene);
   makeTorii(scene);
-  const windows = makePagoda(scene);
-  return { lamps: strings.lamps, haloes: strings.haloes, update(day, time) { const dusk = THREE.MathUtils.smoothstep(day, .5, .88); strings.update(dusk, time); windows.emissiveIntensity = dusk * .8; } };
+  const torches = makeTorches(scene), windows = makePagoda(scene);
+  return { lamps: [...strings.lamps, ...torches.lamps], haloes: strings.haloes, update(day, time, dark) { const dusk = THREE.MathUtils.smoothstep(day, .5, .88); strings.update(dusk, time, dark); torches.update(dark, time); windows.emissiveIntensity = dusk * .8; } };
 }

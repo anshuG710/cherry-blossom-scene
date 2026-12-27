@@ -23,17 +23,18 @@ import { makeBench } from './bench.js';
 import { useCreatures } from './creatures.js';
 import { makeListener } from './listener.js';
 import { ground } from './landscape.js';
-import { sampleWind } from './weather.js';
+import { sampleWind, afterDark } from './weather.js';
 import { makeNight } from './night.js';
 import { makeAir } from './air.js';
 import { makeMotes } from './motes.js';
 import { installSoftShadows, makeOccluders } from './shade.js';
 import { makeHouse } from './house.js';
+import { makeShelters } from './shelter.js';
 import { makeBridge } from './bridge.js';
 import { makeWalking } from './walking.js';
 import { walkHeight } from './navigation.js';
 import { initialQuality, qualityLevels, adaptiveQuality, build, liteSteps, litePacer, framePacer } from './performance.js';
-import { benchPlaces, hutPlaces, pagoda, secondTree } from './places.js';
+import { benchPlaces, hutPlaces, pagoda, secondTree, shelterPlaces } from './places.js';
 import { makeScenery } from './scenery.js';
 import { makeFishing } from './fishing.js';
 import { makeJapan } from './japan.js';
@@ -82,7 +83,7 @@ const japan=makeJapan(scene);
 const listener=makeListener(bench);
 const ecosystem=makeEcosystem(scene,bench,mobile);
 const nightSky=makeNight(scene);
-const house=makeHouse(scene,ground);
+const house=makeHouse(scene,ground),shelters=makeShelters(scene);
 listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const fishing=makeFishing({scene,avatar:listener,ecosystem,river,walking,camera,controls,stones:meadow.stones,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
@@ -92,7 +93,7 @@ const onFoot=()=>walking.enabled||fishing.active;
 // Yozakura: after dark warm lamps light the old cherry from below, at its foot, on the bank and from the water's edge.
 const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);if(!lite)scene.add(blossomLight);
 // One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
-paintLamps([...scenery.lamps,...japan.lamps,...house.lamps]);
+const lightGate=paintLamps([...scenery.lamps,...japan.lamps,...house.lamps,...shelters.lamps]);
 const spareLights=[];scene.traverse(object=>{if(object.isPointLight&&object!==blossomLight&&!object.userData.keep)spareLights.push(object);});for(const light of spareLights)light.removeFromParent();
 const post=makePost(renderer,scene,camera),fogbank=makeAir(renderer,tier),occluders=makeOccluders(renderer,sun);
 let mirrored=null,still=[];
@@ -195,7 +196,7 @@ const zoom=makeZoom({camera,controls,canvas,pick,ready:()=>controls.enabled&&!li
  return home;
 }});
 // Walls the camera would sink into on its way round: it rises over the roof instead. x, z, reach and height of each building.
-const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19]];
+const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19],...shelterPlaces.map(s=>[s.x,s.z,3.6,4.8])];
 const overRoofs=p=>{let top=0;if(!onFoot()&&!listenerActive)for(const [x,z,reach,height] of roofs)top=Math.max(top,height*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-x,p.z-z),reach*.72,reach*1.7)));return top?top+ground(p.x,p.z):0;};
 /** Far off, the camera stays above the valley; close to a branch it may look up from below. */
 function bounds(){
@@ -322,7 +323,7 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4),settings.river);
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
- const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);japan.update(lamps,elapsed,wind);
+ const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);shelters.update(lamps,elapsed);const dark=afterDark(settings.day);lightGate(dark);japan.update(lamps,elapsed,dark);
  if(listenerActive){
   listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
   if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),smooth=t*t*t*(t*(t*6-15)+10);
