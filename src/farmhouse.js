@@ -5,17 +5,17 @@ import { timber, slab, turned, sweep, shoji, lattice, kit, between, chance } fro
 const RISE = 6.75, EAVE = 1.72, SPAN = 3.35, LONG = 3.35, THICK = .46;
 const swell = (a, b) => .035 * Math.sin(a * 2.1 + b * 1.3) + .025 * Math.sin(a * 5.3 - b * 3.7) + .014 * Math.sin(a * 11 + b * 9);
 
-/** Thatch laid thick over the rafters: outer slope, cut eaves and verges, underside. */
-function thatch() {
+/** Thatch laid thick over the rafters: outer slope, cut eaves and verges, underside. The ridge runs along z. */
+export function thatch({ rise = RISE, eave = EAVE, span = SPAN, long = LONG, thick = THICK, bulge = .16 } = {}) {
   const position = [], uv = [], color = [], index = [], rows = 18, cols = 16;
-  const outer = t => [SPAN * (1 - t) ** .96, EAVE + (RISE - EAVE) * t - .16 * Math.sin(Math.PI * t) * -1], slope = Math.hypot(SPAN, RISE - EAVE);
-  const n = [(RISE - EAVE) / slope, SPAN / slope];
+  const outer = t => [span * (1 - t) ** .96, eave + (rise - eave) * t + bulge * Math.sin(Math.PI * t)], slope = Math.hypot(span, rise - eave);
+  const n = [(rise - eave) / slope, span / slope];
   const grid = (point, U, V, uvs, tone, flip) => { const first = position.length / 3; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const a = i / U, b = j / V; position.push(...point(a, b)); uv.push(...uvs(a, b)); const c = tone(a, b); color.push(c, c, c * .97); } for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const p = first + j * (U + 1) + i, q = p + U + 1; flip ? index.push(p, q, p + 1, p + 1, q, q + 1) : index.push(p, p + 1, q, p + 1, q + 1, q); } };
   for (const s of [-1, 1]) {
-    const face = (a, b, lift) => { const [x, y] = outer(b), z = (a * 2 - 1) * (LONG + .1 * b), w = swell(z, b * slope) * (lift ? 1 : .3), round = lift ? -.05 * (Math.abs(a * 2 - 1) ** 14 + (1 - b) ** 16) : 0; const d = (lift ? THICK * .5 : -THICK * .5) + w + round; return [s * (x + n[0] * d * (1 - b * .5)), y + n[1] * d, z]; };
-    grid((a, b) => face(a, b, true), cols, rows, (a, b) => [(a * 2 - 1) * LONG, b * slope], (a, b) => .72 + .3 * b + .16 * Math.sin(a * 23 + b * 7) * Math.sin(b * 31), s < 0);
-    grid((a, b) => face(a, b * .98, false), 4, 4, (a, b) => [(a * 2 - 1) * LONG, b * slope], () => .38, s > 0);
-    grid((a, b) => { const p = face(a, 0, true), q = face(a, 0, false); return p.map((v, i) => v + (q[i] - v) * b); }, cols, 3, (a, b) => [(a * 2 - 1) * LONG * 1.6, b * .35], (a, b) => .95 - .5 * b, s > 0);
+    const face = (a, b, lift) => { const [x, y] = outer(b), z = (a * 2 - 1) * (long + .1 * b), w = swell(z, b * slope) * (lift ? 1 : .3), round = lift ? -.05 * (Math.abs(a * 2 - 1) ** 14 + (1 - b) ** 16) : 0; const d = (lift ? thick * .5 : -thick * .5) + w + round; return [s * (x + n[0] * d * (1 - b * .5)), y + n[1] * d, z]; };
+    grid((a, b) => face(a, b, true), cols, rows, (a, b) => [(a * 2 - 1) * long, b * slope], (a, b) => .72 + .3 * b + .16 * Math.sin(a * 23 + b * 7) * Math.sin(b * 31), s < 0);
+    grid((a, b) => face(a, b * .98, false), 4, 4, (a, b) => [(a * 2 - 1) * long, b * slope], () => .38, s > 0);
+    grid((a, b) => { const p = face(a, 0, true), q = face(a, 0, false); return p.map((v, i) => v + (q[i] - v) * b); }, cols, 3, (a, b) => [(a * 2 - 1) * long * 1.6, b * .35], (a, b) => .95 - .5 * b, s > 0);
     for (const e of [0, 1]) grid((a, b) => { const p = face(e, b, true), q = face(e, b, false); return p.map((v, i) => v + (q[i] - v) * a); }, 3, rows, (a, b) => [a * .5, b * slope * .6], a => .9 - .4 * a, (e === 0) === (s > 0));
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(color, 3)); g.setIndex(index); g.computeVertexNormals(); return g;

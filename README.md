@@ -58,6 +58,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/river.js` | Water that mirrors the valley, a visible bed, ripples and rain rings |
 | `src/weather.js` | Rain, mist, petal storm and wet surfaces |
 | `src/creatures.js`, `src/ecosystem.js` | Deer, koi and cranes |
+| `src/herd.js`, `src/shelter.js` | Where the deer go: they graze by day, and at night and in the rain they walk to a thatched shelter on their bank and stay until it is over |
 | `src/listener.js` | The visitor who walks, sits and listens |
 | `src/house.js`, `src/farmhouse.js`, `src/japan.js`, `src/bridge.js`, `src/bench.js`, `src/joinery.js` | Buildings, gate, pagoda, bridge and benches, built from jointed timber |
 | `src/lanterns.js`, `src/haloes.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, the soft glow around each lantern, moon and stars, and fireflies along the river |

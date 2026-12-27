@@ -14,3 +14,16 @@ export const torii = { x: -7, z: 13, span: 1.95, angle: Math.PI / 2 };
 const byGate = (along, front) => ({ x: torii.x + along * Math.sin(torii.angle) - front * Math.cos(torii.angle), z: torii.z + along * Math.cos(torii.angle) + front * Math.sin(torii.angle) });
 export const torches = [byGate(-3.15, .75), byGate(3.15, .75)];
 export const pagoda = { x: -36, z: -60 };
+// Open-sided shelters where the deer spend the night and wait out the rain, one on each bank. The front is local +z.
+export const shelterPlaces = [{ x: -18, z: -2, angle: .7 }, { x: 30, z: -6, angle: -.7 }];
+/** Half the distance between the posts, and half the ground the roof keeps dry. */
+export const shelterPosts = { x: 2.3, z: 1.35 }, shelterRoof = { x: 2.7, z: 1.75 };
+/** From the shelter's own axes to the valley, and back. */
+export const outOfShelter = (s, x, z) => ({ x: s.x + x * Math.cos(s.angle) + z * Math.sin(s.angle), z: s.z - x * Math.sin(s.angle) + z * Math.cos(s.angle) });
+export const intoShelter = (s, x, z) => ({ x: (x - s.x) * Math.cos(s.angle) - (z - s.z) * Math.sin(s.angle), z: (x - s.x) * Math.sin(s.angle) + (z - s.z) * Math.cos(s.angle) });
+export const underRoof = (x, z, margin = 0) => shelterPlaces.some(s => { const p = intoShelter(s, x, z); return Math.abs(p.x) < shelterRoof.x + margin && Math.abs(p.z) < shelterRoof.z + margin; });
+/** How deep the straw lies on a shelter's floor. */
+export function straw(x, z) {
+  for (const s of shelterPlaces) { const p = intoShelter(s, x, z), rim = Math.max(Math.abs(p.x) / 2.25, Math.abs(p.z) / 1.3); if (rim < 1) return .05 * Math.min(1, (1 - rim) * 5); }
+  return 0;
+}

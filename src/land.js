@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ground, riverX, riverWidth } from './landscape.js';
-import { hutPlaces, benchPlaces, torii, torches, pagoda, secondTree } from './places.js';
+import { hutPlaces, benchPlaces, torii, torches, pagoda, secondTree, shelterPlaces } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL } from './shared.js';
 import { build } from './performance.js';
 
@@ -48,7 +48,7 @@ export function groundPlan() {
     for (const h of hutPlaces) { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? left : right; line([f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)], .8); }
   };
   const built = () => {
-    pad(-18, -18, 9.4, 7.4, .3); for (const h of hutPlaces) pad(h.x, h.z, 6.6, 6.6, h.angle); pad(pagoda.x, pagoda.z, 7.6, 7.6, 0);
+    pad(-18, -18, 9.4, 7.4, .3); for (const h of hutPlaces) pad(h.x, h.z, 6.6, 6.6, h.angle); pad(pagoda.x, pagoda.z, 7.6, 7.6, 0); for (const s of shelterPlaces) pad(s.x, s.z, 5.2, 3.4, s.angle);
     for (const b of benchPlaces) pad(b.x + Math.sin(b.angle) * .35, b.z + Math.cos(b.angle) * .35, 3.1, 1.7, b.angle);
     disc(-2, -3, 1.5); disc(secondTree.x, secondTree.z, 1.15); for (const s of [-1, 1]) disc(torii.x + s * torii.span, torii.z, .5); for (const t of torches) disc(t.x, t.z, .5);
   };
