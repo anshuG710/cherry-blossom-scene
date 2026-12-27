@@ -10,4 +10,7 @@ export const hutPlaces = [
 // Vermilion gate on the west bank, facing down the valley (pillars ±span along the gate's local z axis),
 // and the pagoda on the far-left slope in front of the wooded ridges.
 export const torii = { x: -7, z: 13, span: 1.95, angle: Math.PI / 2 };
+/** A spot by the gate: `along` metres to the side, `front` metres before it, as seen from the south. */
+const byGate = (along, front) => ({ x: torii.x + along * Math.sin(torii.angle) - front * Math.cos(torii.angle), z: torii.z + along * Math.cos(torii.angle) + front * Math.sin(torii.angle) });
+export const torches = [byGate(-3.15, .75), byGate(3.15, .75)];
 export const pagoda = { x: -36, z: -60 };

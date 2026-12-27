@@ -84,19 +84,22 @@ vec3 applyHaze(vec3 c,vec3 look){vec4 h=hazeAt(look);return c*h.a+h.rgb;}
 // Lantern light without a light source per lantern: a plan of the valley holds the warmth each one spills around
 // it (colour in rgb, lamp height in a). Its slope tells which way the light comes from.
 const LAMPS = { size: 256, span: 128, x: -64, z: -84 }; shared.uLampArea.value.set(LAMPS.x, LAMPS.z, LAMPS.span);
+/** Lamps marked `afterDark` keep their own hours: the function that comes back sets how far they are lit, 0 to 1. */
 export function paintLamps(lamps) {
-  const { size: S, span, x: x0, z: z0 } = LAMPS, k = S / span, sum = new Float32Array(S * S * 4), out = new Uint16Array(S * S * 4), half = THREE.DataUtils.toHalfFloat;
-  for (const lamp of lamps) {
+  const { size: S, span, x: x0, z: z0 } = LAMPS, k = S / span, out = new Uint16Array(S * S * 4), half = THREE.DataUtils.toHalfFloat;
+  const gather = list => { const sum = new Float32Array(S * S * 4), heights = new Float32Array(S * S); for (const lamp of list) {
     const { x, y, z, power = 1, reach = 7, tall = 2.2, color = [1, .62, .30] } = lamp, X = (x - x0) * k, Z = (z - z0) * k, r = reach * k;
     for (let j = Math.max(0, Math.floor(Z - r)); j <= Math.min(S - 1, Z + r); j++) for (let i = Math.max(0, Math.floor(X - r)); i <= Math.min(S - 1, X + r); i++) {
       const d2 = ((i + .5 - X) ** 2 + (j + .5 - Z) ** 2) / (k * k), edge = 1 - d2 / (reach * reach); if (edge <= 0) continue;
-      const e = power * edge * edge / (1 + d2 / (tall * tall)) ** 1.5, n = (j * S + i) * 4; for (let c = 0; c < 3; c++) sum[n + c] += e * color[c]; sum[n + 3] += e; out[n + 3] = 0; heights[n >> 2] = (heights[n >> 2] ?? 0) + e * y;
+      const e = power * edge * edge / (1 + d2 / (tall * tall)) ** 1.5, n = (j * S + i) * 4; for (let c = 0; c < 3; c++) sum[n + c] += e * color[c]; sum[n + 3] += e; heights[n >> 2] += e * y;
     }
-  }
-  for (let n = 0; n < S * S; n++) { for (let c = 0; c < 3; c++) out[n * 4 + c] = half(sum[n * 4 + c]); out[n * 4 + 3] = half(sum[n * 4 + 3] ? heights[n] / sum[n * 4 + 3] : 0); }
-  const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map; heights.length = 0; return map;
+  } return { sum, heights }; };
+  const always = gather(lamps.filter(lamp => !lamp.afterDark)), late = gather(lamps.filter(lamp => lamp.afterDark)), touched = [];
+  const mix = (n, lit) => { const at = n * 4, all = always.sum[at + 3] + late.sum[at + 3] * lit; for (let c = 0; c < 3; c++) out[at + c] = half(always.sum[at + c] + late.sum[at + c] * lit); out[at + 3] = half(all ? (always.heights[n] + late.heights[n] * lit) / all : 0); };
+  let now = 0; for (let n = 0; n < S * S; n++) { mix(n, now); if (late.sum[n * 4 + 3]) touched.push(n); }
+  const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map;
+  return lit => { lit = Math.round(lit * 32) / 32; if (lit === now) return; now = lit; for (const n of touched) mix(n, lit); map.needsUpdate = true; };
 }
-const heights = [];
 const upliftGLSL = first => `uniform vec4 uUplight[3];
 vec3 uplift(vec3 p,vec3 n){vec3 sum=vec3(0.);if(uUplight[1].w>.01)for(int i=${first};i<3;i++){vec3 up=uUplight[i].xyz-p;float d=length(up);if(d<30.){float open=1.-pow(d/30.,4.);sum+=vec3(1.,.66,.52)*uUplight[i].w*open*open*pow(max(d,.9),-1.45)*max(0.,dot(n,up/d)*.62+.38)*.38*(i==0?1.:smoothstep(.2,3.,-up.y));}}return sum;}`;
 const lampLiteGLSL = `

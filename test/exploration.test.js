@@ -11,8 +11,9 @@ import * as THREE from 'three';
 import { makeScenery } from '../src/scenery.js';
 import { assetGeometry } from '../src/materials.js';
 import { reelStep, fishingPhase } from '../src/fishing.js';
-import { hutPlaces, benchPlaces, secondTree } from '../src/places.js';
+import { hutPlaces, benchPlaces, secondTree, torii, torches } from '../src/places.js';
 import { riverX, riverWidth } from '../src/landscape.js';
+import { afterDark } from '../src/weather.js';
 
 let reeling={progress:0,tension:0};
 for(let i=0;i<9;i++){reeling=reelStep(reeling.progress,reeling.tension,.8,true);assert.ok(reeling.tension<1,'Measured pulls preserve the line.');}
@@ -53,6 +54,12 @@ assert.deepEqual(route.at(-1),end);
 assert.equal(canWalk(bridge.x,bridge.z+5),false,'Cannot walk into the river.');
 assert.equal(canWalk(bridge.x,bridge.z),true);
 assert.equal(canWalk(-18,-18),false,'House walls are solid.');
+assert.equal(torches.length,2,'One torch stands on each side of the gate.');
+assert.ok((torches[0].x-torii.x)*(torches[1].x-torii.x)<0,'The torches flank the gate.');
+for(const day of [.24,.45,.68])assert.equal(afterDark(day),0,'The gate is unlit at golden hour, midday and sunset.');
+for(const day of [.83,1])assert.equal(afterDark(day),1,'Torches and gate lanterns burn at blue hour and night.');
+for(const torch of torches)assert.equal(canWalk(torch.x,torch.z),false,'Torches are solid.');
+assert.ok(clearWalk({x:torii.x,z:torii.z+3},{x:torii.x,z:torii.z-2}),'The way through the gate stays open.');
 assert.ok(bridgeHeight(bridge.x)>bridgeHeight(bridge.x-bridge.halfLength));
 assert.deepEqual(walkingPath(start,{x:500,z:500}),[]);
 assert.equal(initialQuality({cores:4,memory:8}),0);
