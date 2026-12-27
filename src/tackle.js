@@ -27,9 +27,9 @@ export function hand(...parts) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('rest', new THREE.BufferAttribute(rest, 3)); g.setAttribute('paint', new THREE.BufferAttribute(paint, 4, true)); g.setIndex(index); g.computeVertexNormals(); return g;
 }
 // The wrist of a closed hand, seen from the middle of its grip: the rod runs along z towards the tip, the fist hangs under y.
-const WRIST = side => V(side * .020, .076, -.050);
+export const WRIST = side => V(side * .020, .076, -.050);
 /** A closed hand around a stick of radius `r`; side -1 is the right hand. Fingers go under the stick and come up on the inside. */
-function fist(side, r) {
+export function fist(side, r) {
   const parts = [], at = (angle, R, z) => [side * -Math.cos(angle) * -R, Math.sin(angle) * R, z], w = WRIST(side), sides = build.lite ? 7 : 10;
   for (let k = 0; k < 4; k++) {
     const z = .031 - .0205 * k, thick = .0098 - .0007 * Math.abs(k - 1.2), R = r + thick * .92, reach = [3.75, 4.0, 3.95, 3.5][k], points = [], radii = [];

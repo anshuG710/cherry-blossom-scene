@@ -133,6 +133,13 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     // The pawl of a wooden reel falling into its ratchet.
     click(at, much) { const f = between(1500, 1700); voice(at, [[0, f, 0], [.001, f, 1], [.007, f * .7, .25], [.016, f * .5, 0]], { far: 0, loud: .05 * much, overtone: .5 }); hush(at, 'highpass', .7, [[0, 3600, 0], [.001, 3600, .16 * much], [.010, 3600, 0]]); },
     snap(at) { hush(at, 'highpass', .7, [[0, 1800, 0], [.002, 1800, .75], [.03, 2600, .2], [.08, 3000, 0]]); voice(at, [[0, 1900, 0], [.002, 1700, 1], [.05, 620, .3], [.12, 340, 0]], { far: 0, loud: .09, overtone: .3 }); },
+    // By the fire: a match, dry wood that cracks, a soft roar, fat on the embers, teeth through a crisp skin.
+    match(at) { hush(at, 'highpass', .6, [[0, 2600, 0], [.02, 3400, .30], [.16, 4200, .22], [.20, 1800, .55], [.45, 1200, .20], [.95, 800, 0]]); },
+    crackle(at, much) { for (let i = whole(1, 3), t = at; i > 0; i--, t += between(.01, .07)) { const f = between(1400, 4200), a = between(.25, 1) * much; hush(t, 'bandpass', 2.2, [[0, f, 0], [.001, f, .55 * a], [.012, f * .7, .10 * a], [.03, f * .5, 0]]); } },
+    roar(at, much) { hush(at, 'lowpass', .7, [[0, 210, 0], [.5, 330, .30 * much], [1.0, 240, .24 * much], [1.7, 190, 0]]); },
+    sizzle(at, much) { hush(at, 'highpass', .8, [[0, 5200, 0], [.03, 6400, .13 * much], [.22, 5600, .07 * much], [.60, 7000, 0]]); },
+    bite(at) { for (let i = 0, t = at; i < 3; i++, t += between(.03, .06)) hush(t, 'bandpass', .9, [[0, 1900, 0], [.003, 2300, .42 - i * .1], [.035, 1300, 0]]); },
+    wood(at, much) { voice(at, [[0, 260, 0], [.002, 240, 1], [.03, 170, .35], [.09, 130, 0]], { far: 0, loud: .12 * much, overtone: .4 }); hush(at, 'bandpass', 1.2, [[0, 900, 0], [.002, 900, .30 * much], [.05, 500, 0]]); },
     flap(at, much) { for (let i = 0, t = at; i < 3; i++, t += between(.06, .10)) hush(t, 'lowpass', .8, [[0, 900, 0], [.006, 900, .8 * much], [.05, 380, 0]]); },
   };
   // Who sings when, and how long they rest between songs.

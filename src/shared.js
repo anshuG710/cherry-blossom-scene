@@ -14,6 +14,7 @@ export const shared = {
   uAir: { value: new THREE.Vector4(.0016, .0, .16, 1) },      // haze density, mist density, mist falloff, glow amount
   uLampMap: { value: null }, uLamps: { value: 0 },             // every lantern in the valley, painted into one map
   uNoise: { value: null },                                      // light build: the value noise below, baked once
+  uFire: { value: new THREE.Vector4() },                       // the open fire by the river: x y z and strength
   uUplight: { value: [0, 1, 2].map(() => new THREE.Vector4()) },     // lamps that light the old cherry from below, x y z and strength; the full build gives the first a real light
   uSun: { value: new THREE.Color() }, uSky: { value: Array.from({ length: 9 }, () => new THREE.Vector3()) },   // light build: sunlight, and skylight as nine numbers
   uView: { value: 900 },                                       // light build: how many pixels tall the picture is
@@ -100,8 +101,8 @@ export function paintLamps(lamps) {
   const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map;
   return lit => { lit = Math.round(lit * 32) / 32; if (lit === now) return; now = lit; for (const n of touched) mix(n, lit); map.needsUpdate = true; };
 }
-const upliftGLSL = first => `uniform vec4 uUplight[3];
-vec3 uplift(vec3 p,vec3 n){vec3 sum=vec3(0.);if(uUplight[1].w>.01)for(int i=${first};i<3;i++){vec3 up=uUplight[i].xyz-p;float d=length(up);if(d<30.){float open=1.-pow(d/30.,4.);sum+=vec3(1.,.66,.52)*uUplight[i].w*open*open*pow(max(d,.9),-1.45)*max(0.,dot(n,up/d)*.62+.38)*.38*(i==0?1.:smoothstep(.2,3.,-up.y));}}return sum;}`;
+const upliftGLSL = first => `uniform vec4 uUplight[3],uFire;
+vec3 uplift(vec3 p,vec3 n){vec3 sum=vec3(0.);if(uFire.w>.001){vec3 way=uFire.xyz-p;float r=length(way),reach=max(0.,1.-r/11.);if(reach>0.)sum+=vec3(1.,.47,.17)*uFire.w*reach*reach*max(0.,dot(n,way/max(r,.01))*.7+.3)/(.80+r*r);}if(uUplight[1].w>.01)for(int i=${first};i<3;i++){vec3 up=uUplight[i].xyz-p;float d=length(up);if(d<30.){float open=1.-pow(d/30.,4.);sum+=vec3(1.,.66,.52)*uUplight[i].w*open*open*pow(max(d,.9),-1.45)*max(0.,dot(n,up/d)*.62+.38)*.38*(i==0?1.:smoothstep(.2,3.,-up.y));}}return sum;}`;
 const lampLiteGLSL = `
 uniform sampler2D uLampMap;uniform float uLamps;
 ${upliftGLSL(0)}
@@ -190,10 +191,10 @@ export const leafGLSL = () => `${lightGLSL()}${openGLSL}
 void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
  vec3 look=p-cameraPosition;float facing=dot(n,uSunDir);
  float soft=max(0.,(facing+.35)/1.35)*.82,glow=max(0.,.35-facing*.65)*(.45+.9*pow(max(0.,dot(normalize(look),uSunDir)),4.));
- vec3 sky=skyAt(n)*open,c=uSun*.31831*(soft+through*glow)*lit+sky;if(uLamps>.001)c+=lampLight(p,n);
+ vec3 sky=skyAt(n)*open,c=uSun*.31831*(soft+through*glow)*lit+sky;if(uLamps+uFire.w>.001)c+=lampLight(p,n);
  vec4 air=hazeAt(look);vLight=c*air.a;vAdd=air.rgb+(uSun*.31831*soft*lit+sky)*air.a*SHEEN;}
 `;
-export const leafUniforms = () => pick([...hazeUniforms, 'uLampMap', 'uLamps', 'uUplight', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
+export const leafUniforms = () => pick([...hazeUniforms, 'uLampMap', 'uLamps', 'uUplight', 'uFire', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
 export const leafEnd = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir', 'uFog', 'uFogGrid', 'uFogReach', 'uFogView', 'uGradeLow', 'uGradeHigh', 'uFrame'];
 const patched = new WeakSet();
@@ -221,11 +222,11 @@ export function addAtmosphere(root) {
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
       const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
-      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen']), shader => {
+      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uFire', 'uBlock', 'uOpen', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uUplight', 'uFire', 'uBlock', 'uOpen']), shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL : lampGLSL}${openGLSL}`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
-          .replace('#include <opaque_fragment>', 'if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', 'if(uLamps+uFire.w>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));\n#include <opaque_fragment>');
       });
       extend(material, 'haze', pick(hazeUniforms), shader => {
         // Air changes slowly across a wall or a meadow: phones work it out at the corners of each triangle.

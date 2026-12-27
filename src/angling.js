@@ -1,7 +1,16 @@
 // The play of fishing without its pictures: when a koi bites, how it fights, and what breaks a line.
-export const VARIETIES = ['Kohaku', 'Sanke', 'Yamabuki Ogon', 'Asagi'];
-/** Weight in kilograms of a well-fed koi of this many centimetres. */
-export const weigh = cm => 1.6e-5 * cm ** 3;
+export const VARIETIES = ['Kohaku', 'Sanke', 'Yamabuki Ogon', 'Asagi', 'Ayu', 'Yamame', 'Iwana'];
+/** Four varieties of koi, then the fish of a clear stream: sweetfish, cherry trout and char. Only these fit in a pail, or belong over a fire. */
+export const KOI = 4, isKoi = kind => kind < KOI, LENGTHS = { 4: [22, 30], 5: [26, 38], 6: [29, 42] };
+/** Weight in kilograms of a well-fed fish of this many centimetres. */
+export const weigh = (cm, kind = 0) => (isKoi(kind) ? 1.6e-5 : kind === 4 ? 8.4e-6 : 1.08e-5) * cm ** 3;
+export const inWords = kilos => kilos < 1 ? `${Math.round(kilos * 100) * 10} g` : `${kilos.toFixed(1)} kg`;
+/** What swims up to the bait: a fish for the pail most of the time, and always at first; about every fourth is a koi (null: ecosystem.js picks which). */
+export function nextFish(cast, random = Math.random) {
+  if (cast > 1 && random() < .27) return null; const kind = KOI + Math.min(2, Math.floor(random() * 3)), [least, most] = LENGTHS[kind];
+  return { kind, length: Math.round(least + (most - least) * (random() + random()) / 2) };
+}
+export const PAILFUL = 5;                                      // as many as have room to swim
 
 /** One visit to the bait, in seconds after the float has settled: it arrives, tastes the bait a few times, then takes it. */
 export function visit(random = Math.random, eager = 1) {
@@ -17,7 +26,7 @@ export function fishingPhase(time, plan) {
 }
 export const hooks = (time, plan) => time >= plan.bite - EARLY && time < plan.bite + plan.hold;
 
-/** `size` is about .8 for a small koi and 1.05 for a big one; `distance` is metres of line in the water. */
+/** `size` is about .62 for a small trout, .8 for a small koi and 1.05 for a big one; `distance` is metres of line in the water. */
 export const newFight = (size = .9, distance = 4) => ({ size, distance, start: distance, stamina: 1, tension: .3, strain: 0, slack: 0, run: true, turn: 2, side: 1, force: .5, time: 0 });
 /**
  * A moment of the fight. The koi runs, rests and slowly tires. Reeling while it runs strains the line; letting go gives it

@@ -13,6 +13,10 @@ export const torii = { x: -7, z: 13, span: 1.95, angle: Math.PI / 2 };
 /** A spot by the gate: `along` metres to the side, `front` metres before it, as seen from the south. */
 const byGate = (along, front) => ({ x: torii.x + along * Math.sin(torii.angle) - front * Math.cos(torii.angle), z: torii.z + along * Math.cos(torii.angle) + front * Math.sin(torii.angle) });
 export const torches = [byGate(-3.15, .75), byGate(3.15, .75)];
+/** The open fire where the catch is grilled: `yaw` is the way someone faces who kneels at it, with a log to sit on behind them. */
+export const hearth = { x: -9.4, z: 8.6, yaw: Math.PI / 2 };
+/** From the fire's own axes – `left` and `front` of whoever kneels there – to the valley. */
+export const byHearth = (left, front) => ({ x: hearth.x + left * Math.cos(hearth.yaw) + front * Math.sin(hearth.yaw), z: hearth.z - left * Math.sin(hearth.yaw) + front * Math.cos(hearth.yaw) });
 export const pagoda = { x: -36, z: -60 };
 /** Lantern posts stand on both banks at these heights along the river. */
 export const postRows = Array.from({ length: 16 }, (_, k) => -40 + 4.6 * k);

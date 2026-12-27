@@ -2,10 +2,12 @@
 // lifts it out with both hands and lets it go. The rules of the catch are in angling.js, everything held or thrown in tackle.js.
 import * as THREE from 'three';
 import { ground, riverX, riverWidth } from './landscape.js';
-import { bridge, canWalk, clearWalk, walkingPath } from './navigation.js';
+import { bridge, canWalk, clearWalk, walkingPath, walkHeight } from './navigation.js';
 import { postRows, bareRow, lanternRows, secondTree } from './places.js';
 import { makeTackle, WATER } from './tackle.js';
-import { VARIETIES, weigh, visit, fishingPhase, hooks, newFight, fight, NIBBLE } from './angling.js';
+import { VARIETIES, isKoi, weigh, inWords, nextFish, visit, fishingPhase, hooks, newFight, fight, NIBBLE } from './angling.js';
+import { PAIL } from './pail.js';
+import { spring, glide } from './springs.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp, lerp, smoothstep: rise } = THREE.MathUtils, UP = V(0, 1, 0);
 const edge = (x, z) => Math.abs(x - riverX(z)) - riverWidth(z);
@@ -31,26 +33,21 @@ export function fishingSpot(from, stones = []) {
   return found.sort((a, b) => a.cost - b.cost).find(({ stand }) => clearWalk(from, stand) || walkingPath(from, stand).length) ?? null;
 }
 
-export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, controls, stones = [], sound = () => {}, begin = () => {}, still = () => false }) {
-  const button = document.getElementById('fish-toggle'), status = document.getElementById('activity-status'), touch = matchMedia('(pointer: coarse)').matches, say = text => { if (status.textContent !== text) status.textContent = text; };
-  const pad = document.createElement('div'); pad.className = 'fishing-pad'; pad.hidden = true;
-  pad.innerHTML = '<p id="fish-distance"></p><button id="fish-action" type="button"><span>Cast</span></button><meter aria-label="Line tension" min="0" max="1.2" low=".55" high=".9" optimum=".4" value="0"></meter>'; status.insertAdjacentElement('afterend', pad);
-  const action = pad.querySelector('button'), label = action.firstChild, meter = pad.querySelector('meter'), far = pad.querySelector('p'), buzz = pattern => { try { navigator.vibrate?.(pattern); } catch { /* not every browser */ } };
+export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill = () => {}, river, walking, camera, controls, stones = [], sound = () => {}, begin = () => {}, still = () => false }) {
+  const button = document.getElementById('fish-toggle'), { touch, say } = pad, buzz = pattern => { try { navigator.vibrate?.(pattern); } catch { /* not every browser */ } };
   const tackle = makeTackle(scene, avatar);
 
-  let phase = 'idle', t = 0, seconds = 0, pull = false, spot = null, koi = null, plan = null, bait = 0, duel = null, caught = 0, best = 0, first = true, hands = 'rod', turned = 0, clicked = 0, steer = false, camSide = 1, lineLength = LINE, hooked = false, lineShown = true, dip = 0, dipSpeed = 0, dripping = 0, swing = 0, nibbled = -1, taken = 0, lastRun = false;
+  let phase = 'idle', t = 0, seconds = 0, pull = false, spot = null, koi = null, plan = null, bait = 0, duel = null, caught = 0, best = 0, first = true, hands = 'rod', turned = 0, clicked = 0, steer = false, camSide = 1, lineLength = LINE, hooked = false, lineShown = true, dip = 0, dipSpeed = 0, dripping = 0, swing = 0, nibbled = -1, taken = 0, lastRun = false, casts = 0;
   const S = V(), E = V(), out = V(), across = V(), laidGrip = V(), laidAim = V(), target = V(), hook = V(), M = V(), a = V(), b = V(), c = V(), goal = V(), drift = V(), toward = V(), q = new THREE.Quaternion(), away = { yaw: 0, stand: 0 };
   const bob = { p: V(), last: V() }, swim = { p: V(), heading: 0, pitch: 0, roll: 0, vigour: 1, speed: 0 }, eye = { p: V(), v: V(), t: V(), w: V() };
   // Every part of the pose is a well-damped spring, so one movement flows into the next. `quick` is how eagerly they follow.
   const names = ['gx', 'gy', 'gz', 'ax', 'ay', 'az', 'kneel', 'lean', 'twist', 'tilt', 'look', 'nod', 'brace', 'sway', 'reeling', 'step'], want = {}, now = {}, rate = {}, STILL = { gx: -.13, gy: 1.0, gz: .24, ax: .06, ay: .46, az: .88, kneel: 0, lean: .05, twist: .06, tilt: 0, look: 0, nod: .20, brace: 0, sway: 0, reeling: 0, step: 0 };
   for (const name of names) { now[name] = want[name] = STILL[name]; rate[name] = 0; } let quick = 5; const open = [V(), V()], openWant = [V(), V()];
-  const spring = (object, speeds, key, to, w, dt) => { const f = Math.exp(-w * dt), d = object[key] - to, n = (speeds[key] + w * d) * dt; object[key] = to + (d + n) * f; speeds[key] = (speeds[key] - w * n) * f; };
-  const glide = (p, v, to, w, dt) => { for (const k of ['x', 'y', 'z']) spring(p, v, k, to[k], w, dt); };
   const local = (point, into) => avatar.root.worldToLocal(into.copy(point)), world = (x, y, z, into) => avatar.root.localToWorld(into.set(x, y, z)), angleTo = point => { local(point, c); return Math.atan2(c.x, c.z); };
   const floor = (x, z) => { world(x, 0, z, c); return footing(c.x, c.z) - avatar.root.position.y; };
 
-  const labels = { walk: '…', take: '…', ready: 'Cast', cast: '…', wait: 'Strike', fight: 'Hold to reel', land: '…', hold: 'Let it go', free: '…', haul: '…' };
-  function enter(next) { phase = next; t = 0; label.textContent = labels[next] ?? ''; action.classList.toggle('busy', label.textContent === '…'); pad.classList.toggle('fighting', next === 'fight'); if (next !== 'fight') { meter.value = 0; pad.style.setProperty('--strain', 0); far.textContent = ''; } }
+  const labels = { walk: '…', take: '…', ready: 'Cast', cast: '…', wait: 'Strike', land: '…', hold: 'Let it go', keep: '…', free: '…', haul: '…' }, small = () => koi && !isKoi(koi.kind), full = () => pail.kept.length;
+  function enter(next) { phase = next; t = 0; if (labels[next]) pad.label(next === 'hold' && small() && pail.room ? 'Keep it' : labels[next]); pad.mark('fighting', next === 'fight'); pad.loose(); if (next !== 'fight') { pad.ring(0); pad.mark('danger', false); pad.note(full() ? `${full()} in the bucket` : ''); } pad.offer(next === 'hold' && small() && pail.room ? 'Let it go' : ['ready', 'wait'].includes(next) && full() ? 'Grill the catch' : ''); }
   const rest = (over = {}) => Object.assign(want, STILL, over);
 
   // ── Start and stop ──
@@ -63,23 +60,31 @@ export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, 
     a.copy(laidGrip).addScaledVector(laidAim, .66); const bottom = footing(a.x, a.z); const tall = clamp((a.y - bottom + .14) / .62, .8, 1.8); tackle.rest.position.set(a.x, a.y - .455 * tall, a.z); tackle.rest.rotation.y = away.yaw; tackle.rest.scale.set(1, tall, 1);
     tackle.show(true); tackle.hold(false); hands = 'open'; hooked = false; lineShown = true; first = true; lineLength = LINE; bob.p.copy(laidGrip).addScaledVector(laidAim, 3).setY(WATER + .5); bob.last.copy(bob.p); steer = false; dip = dipSpeed = 0;
     for (const name of names) rate[name] = 0;
-    button.textContent = 'Put rod away'; button.setAttribute('aria-pressed', 'true'); pad.hidden = false; document.body.classList.add('angling'); enter('walk'); say('The rod is waiting by the water.');
+    button.textContent = pad.short ? 'Stop' : 'Put rod away'; button.setAttribute('aria-pressed', 'true'); document.body.classList.add('angling'); pad.claim(line);
+    // The pail stands at the angler's left. Standing next to it, they bring it along.
+    a.copy(E).addScaledVector(across, .58).addScaledVector(out, -.02); a.y = Math.max(footing(a.x, a.z), WATER - .1) - .015; away.pail = a.clone(); if (pail.root.visible && pail.root.position.distanceTo(avatar.root.position) < 2.6 && pail.root.position.distanceTo(a) > .8) { avatar.load = true; avatar.walk(0, false); pail.carry(true); } else pail.set(a.x, a.y, a.z, away.yaw);
+    enter('walk'); say('The rod is waiting by the water.');
     if (Math.hypot(S.x - avatar.root.position.x, S.z - avatar.root.position.z) < .3) arrive(); else if (!walking.goTo({ x: S.x, z: S.z }, arrive)) cancel('Walk to a clear stretch of the riverbank, then choose Fish.');
   }
   function arrive() {
-    walking.set(false); enter('take'); say(''); rest({ gx: -.36, gy: .17, gz: .1 }); for (const name of names) now[name] = STILL[name];
+    walking.set(false); if (pail.carried) { pail.set(away.pail.x, away.pail.y, away.pail.z, away.yaw); sound('wood', .5); } enter('take'); say(''); rest({ gx: -.36, gy: .17, gz: .1 }); for (const name of names) now[name] = STILL[name];
     away.from = avatar.root.position.clone(); away.turn = avatar.root.rotation.y; for (const i of [0, 1]) open[i].set(i ? .275 : -.275, .80, .06); eyeFrom(); steer = true;
   }
   function eyeFrom() { eye.p.copy(camera.position); eye.t.copy(controls.target); eye.v.set(0, 0, 0); eye.w.set(0, 0, 0); }
   /** Everything away again. The koi, if there is one, finds its own way home. */
   function cancel(message = '') {
-    if (phase !== 'idle') { status.textContent = message; tackle.show(false); if (phase !== 'walk') { avatar.root.position.copy(S); avatar.walk(0, false); } else if (walking.pending) walking.goTo(null); if (koi) leave(0); }
-    else if (message) status.textContent = message;
-    phase = 'idle'; pull = steer = false; pad.hidden = true; pad.classList.remove('fighting'); button.textContent = 'Fish'; button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('angling');
+    if (phase !== 'idle') { pad.leave(line); pad.clear(message); if (pail.carried) { world(.42, 0, .10, a); pail.set(a.x, walkHeight(a.x, a.z), a.z, avatar.root.rotation.y); } tackle.show(false); if (phase !== 'walk') { avatar.root.position.copy(S); avatar.walk(0, false); } else if (walking.pending) walking.goTo(null); if (koi) leave(0); }
+    else if (message) say(message);
+    phase = 'idle'; pull = steer = false; button.textContent = 'Fish'; button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('angling');
   }
 
   // ── The koi ──
-  function invite() { if (!koi) { koi = ecosystem.lure(target); if (!koi) return; swim.p.copy(koi.position); swim.heading = koi.heading; swim.pitch = swim.roll = 0; } koi.leaving = 0; swim.vigour = 1; }
+  /** A stream fish out of the deep water below: the same manners as a koi from the shoal (ecosystem.js). */
+  function fromTheDeep({ kind, length }) {
+    const body = stream.add(kind, length), home = target.clone().add(V(0, -.75, 6.5)), up = V(0, 1, 0), none = V(), ahead = V(), m = new THREE.Matrix4(), tip = new THREE.Quaternion(), long = V(0, 0, 1); inside(home); const position = home.clone().add(V(0, .15, -3.2)); inside(position);
+    return { kind, length, body, scale: body.scale, position, heading: Math.PI, home: () => home, farewell() { stream.remove(body); }, place(p, heading, pitch = 0, roll = 0, vigour = 1) { ahead.set(Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)); body.position.copy(p); body.quaternion.setFromRotationMatrix(m.lookAt(ahead, none, up)).multiply(tip.setFromAxisAngle(long, roll)); body.vigour = vigour; } };
+  }
+  function invite() { if (!koi) { const what = nextFish(casts++); koi = what ? fromTheDeep(what) : ecosystem.lure(target); if (!koi) return; swim.p.copy(koi.position); swim.heading = koi.heading; swim.pitch = swim.roll = 0; } koi.leaving = 0; swim.vigour = 1; }
   function leave(full) { if (!koi) return; koi.leaving = 1e-3; koi.full = full; }
   const inside = p => { const w = riverWidth(p.z) - .45, x = riverX(p.z); p.x = clamp(p.x, x - w, x + w); };
   /** Swim towards a point; nearby, slow down, hang in the current and face `facing`. */
@@ -96,15 +101,18 @@ export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, 
   // ── The hand on the line ──
   function press(down) {
     if (phase === 'idle' || !down) { pull = false; return; }
-    if (phase === 'ready') cast(); else if (phase === 'wait') strike(); else if (phase === 'hold' && t > .6) free(); else if (phase === 'fight') pull = true;
+    if (phase === 'ready') cast(); else if (phase === 'wait') strike(); else if (phase === 'hold' && t > .6) { if (small() && pail.room) keep(); else free(); } else if (phase === 'fight') pull = true;
   }
+  /** What the button and the space bar are holding on to. */
+  const line = { press, holds: () => phase === 'fight', other() { if (phase === 'hold' && t > .6) free(); else if (['ready', 'wait'].includes(phase)) grill(); } };
+  function keep() { enter('keep'); say(''); }
   function cast() {
-    enter('cast'); say('Casting…'); steer = true; eyeFrom(); swing = 0; hooked = false; lineShown = true; far.textContent = ''; target.copy(S).addScaledVector(out, 4.5 + Math.random() * .5).addScaledVector(across, .15 + (Math.random() - .5) * .7); target.y = WATER;
+    enter('cast'); say('Casting…'); steer = true; eyeFrom(); swing = 0; hooked = false; lineShown = true; target.copy(S).addScaledVector(out, 4.5 + Math.random() * .5).addScaledVector(across, .15 + (Math.random() - .5) * .7); target.y = WATER;
   }
   function strike() {
     quick = 20; rest({ gy: 1.12, gz: .18, ax: 0, ay: .86, az: .42, lean: -.10, brace: .35 }); sound('swish', .4);
-    if (koi && hooks(bait, plan)) { hooked = true; pull = true; mouthOf(M); a.subVectors(M, S).setY(0); duel = newFight(lerp(.8, 1.05, clamp((koi.scale - .54) / .36, 0, 1)), Math.max(2.6, a.length() - .15)); swing = Math.atan2(a.dot(across), a.dot(out)); taken = 0; enter('fight'); far.textContent = ''; say(touch ? 'Hooked! Hold to reel, let go when it runs.' : 'Hooked! Hold the button or Space to reel, let go when it runs.'); river.stir(M.x, M.z, .9); tackle.splash(M.x, WATER, M.z, 14, .8, .14); sound('splash', .5); buzz([60, 40, 90]); return; }
-    if (koi && bait > plan.arrive) { leave(0); say('Too soon! The koi felt the line and turned away. Wait until the float goes under.'); buzz(30); } else say('You reel in. The koi had not found the bait yet.');
+    if (koi && hooks(bait, plan)) { hooked = true; pull = true; mouthOf(M); a.subVectors(M, S).setY(0); duel = newFight(small() ? lerp(.62, .76, clamp((koi.length - 22) / 20, 0, 1)) : lerp(.8, 1.05, clamp((koi.scale - .54) / .36, 0, 1)), Math.max(2.6, a.length() - .15)); swing = Math.atan2(a.dot(across), a.dot(out)); taken = 0; enter('fight'); say(touch ? 'Hooked! Hold to reel, let go when it runs.' : 'Hooked! Click to reel, click again when it runs. Or hold Space.'); river.stir(M.x, M.z, .9); tackle.splash(M.x, WATER, M.z, 14, .8, .14); sound('splash', .5); buzz([60, 40, 90]); return; }
+    if (koi && bait > plan.arrive) { leave(0); say('Too soon! The fish felt the line and turned away. Wait until the float goes under.'); buzz(30); } else say('You reel in. Nothing had found the bait yet.');
     haul();
   }
   function haul() { lineLength = tackle.tip.distanceTo(tackle.float.position); bob.p.copy(tackle.float.position); bob.last.copy(bob.p); enter('haul'); }
@@ -143,11 +151,11 @@ export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, 
         if (state === 'bite') { if (nibbled !== 99) { nibbled = 99; dipSpeed -= 1.6; river.stir(target.x, target.z, .6); sound('plop', .5); buzz([90, 50, 90]); say('It is under — strike now!'); } }
         if (state === 'missed') { leave(0); say('It let go of the bait. Cast again when you like.'); haul(); return; }
       }
-      const under = state === 'bite' ? -.42 : state === 'nibble' ? -.045 - .03 * Math.sin(bait * 31) : 0; pad.classList.toggle('bite', state === 'bite');
+      const under = state === 'bite' ? -.42 : state === 'nibble' ? -.045 - .03 * Math.sin(bait * 31) : 0; pad.mark('bite', state === 'bite');
       dipSpeed += ((under - dip) * 170 - dipSpeed * 11) * dt; dip += dipSpeed * dt;
     },
     fight(dt) {
-      const before = duel.distance, end = fight(duel, dt, pull), spent = 1 - duel.stamina; pad.classList.remove('bite');
+      const before = duel.distance, end = fight(duel, dt, pull), spent = 1 - duel.stamina; pad.mark('bite', false);
       // It swings from side to side on the line; ever closer to the surface as it tires.
       const wide = duel.side * (.18 + .55 * duel.force) * rise(duel.distance, .6, 2.6); swing += (wide - swing) * Math.min(1, dt * (.5 + 1.3 * duel.force)); const level = M.y; M.copy(S).addScaledVector(out, .15 + Math.cos(swing) * duel.distance).addScaledVector(across, Math.sin(swing) * duel.distance).setY(level); inside(M);
       const running = duel.run && !(pull && duel.stamina < .25), face = running ? Math.atan2(out.x, out.z) + duel.side * 1.15 : Math.atan2(tackle.tip.x - swim.p.x, tackle.tip.z - swim.p.z) + Math.sin(seconds * 3.1) * .35 * duel.force;
@@ -158,10 +166,10 @@ export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, 
       const side = clamp(-angleTo(M), -1, 1), load = duel.tension; quick = 6; rest({ gx: -.11 + side * .05, gy: 1.06 + load * .05, gz: .21, ax: side * .52, ay: .84 - Math.max(0, load - .6) * .35, az: .56, lean: -.05 - load * .13, twist: -side * .30, look: -side * .8, nod: .22, brace: clamp(load * .95, 0, 1), sway: side * .03 + Math.sin(seconds * 13) * .004 * load, reeling: pull ? 1 : 0 });
       // The drum follows the line: in with the crank, out with a purr when the koi takes some.
       turned += pull ? dt * (6.5 + 3 * (1 - load)) : -(duel.distance - before) * 22;
-      meter.value = Math.min(1.2, load); pad.style.setProperty('--strain', clamp(load / 1.1, 0, 1).toFixed(3)); far.textContent = `${Math.max(0, duel.distance - .8).toFixed(1)} m`; pad.classList.toggle('danger', load > .9); if (load > .9 && seconds - (away.warned ?? 0) > .35) { away.warned = seconds; buzz(25); }
+      pad.ring(load / 1.1, load); pad.note(`${Math.max(0, duel.distance - .8).toFixed(1)} m`); pad.mark('danger', load > .9); pad.label(pull ? pad.latched ? 'Let go' : 'Reeling' : touch ? 'Hold to reel' : 'Reel'); if (load > .9 && seconds - (away.warned ?? 0) > .35) { away.warned = seconds; buzz(25); }
       if (duel.time > 2.2) say(load > .9 ? 'Too tight! Let go and give it line.' : duel.run && duel.stamina > .2 ? 'It is running. Let it go.' : pull ? 'Reeling in…' : 'It is resting. Reel now!');
-      if (!end) return; pull = false; pad.classList.remove('danger');
-      if (end === 'landed') { caught++; away.record = caught > 1 && koi.length > best; best = Math.max(best, koi.length); enter('land'); say('It is tired now. Reach down with both hands…'); return; }
+      if (!end) return; pull = false; pad.loose();
+      if (end === 'landed') { caught++; if (!small()) { away.record = best > 0 && koi.length > best; best = Math.max(best, koi.length); } else away.record = false; enter('land'); say('It is tired now. Reach down with both hands…'); return; }
       hooked = false; leave(20); buzz(end === 'snapped' ? [120] : [40]); if (end === 'snapped') { sound('snap'); lineShown = false; } river.stir(M.x, M.z, .9); tackle.splash(M.x, WATER, M.z, 16, .8, .16); sound('splash', .6);
       say(end === 'snapped' ? 'The line snapped! When it runs, let go and give it line.' : 'The hook slipped out. Keep the line a little tight.'); haul();
     },
@@ -171,19 +179,28 @@ export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, 
       const lift = rise(t, 1.65, 2.6); world(0, lerp(water - .05, .60, lift), lerp(.59, .52, lift), goal); swim.p.lerp(goal, Math.min(1, dt * (t < 1.6 ? 3.2 : 14))); const face = away.yaw + side * Math.PI / 2, off = Math.atan2(Math.sin(face - swim.heading), Math.cos(face - swim.heading)); swim.heading += off * Math.min(1, dt * 3.4); swim.roll += (Math.sin(seconds * 9) * .12 * (1 - lift) - swim.roll) * Math.min(1, dt * 6); swim.vigour += ((lift > .1 ? 1.5 : .8) - swim.vigour) * Math.min(1, dt * 5); mouthOf(M); place();
       if (t > .85 && hands === 'rod') { hands = 'open'; for (const i of [0, 1]) open[i].copy(tackle.wrists[i]); tackle.hold(false); sound('click', .6); } cradle(t < 1.45 ? -.06 : 0);
       if (t > 1.6) { want.lean = .16; want.brace = 0; want.nod = .45; } if (t > 1.72 && taken !== -9) { taken = -9; river.stir(swim.p.x, swim.p.z, 1); tackle.splash(swim.p.x, WATER, swim.p.z, 34, .85, .24); sound('splash', .9); sound('flap', .7); buzz(60); }
-      if (t > 2.75) { enter('hold'); dripping = 2.6; hooked = false; lineLength = 1.35; bob.p.copy(tackle.float.position); bob.last.copy(bob.p); const kilos = weigh(koi.length); say(`${VARIETIES[koi.kind]} · ${koi.length} cm · ${kilos.toFixed(1)} kg${away.record ? ' · your biggest yet!' : ''}`); }
+      if (t > 2.75) { enter('hold'); dripping = 2.6; hooked = false; lineLength = 1.35; bob.p.copy(tackle.float.position); bob.last.copy(bob.p); say(`${VARIETIES[koi.kind]} · ${koi.length} cm · ${inWords(weigh(koi.length, koi.kind))}${away.record ? ' · your biggest yet!' : small() ? pail.room ? '' : ' · the bucket is full' : ' · too big for the bucket'}`); }
     },
     hold(dt) {
       quick = 5; const kick = Math.max(0, Math.sin(seconds * 1.9)) ** 14 + Math.max(0, Math.sin(seconds * 1.13 + 2)) ** 20; rest({ kneel: 1, step: 1, lean: .16, nod: .42, look: 0, sway: Math.sin(seconds * 21) * .010 * kick }); laid(1);
       world(Math.sin(seconds * 21) * .012 * kick, .60 + Math.sin(seconds * 1.4) * .008 + .02 * kick, .52, goal); swim.p.lerp(goal, Math.min(1, dt * 16)); swim.vigour += (.28 + 1.25 * kick - swim.vigour) * Math.min(1, dt * 9); swim.roll = Math.sin(seconds * 17) * .10 * kick - .10; swim.pitch = Math.sin(seconds * 1.1) * .03; place(); cradle(0);
       if (kick > .6 && !away.flap) { away.flap = true; sound('flap', .45); buzz(20); } else if (kick < .2) away.flap = false;
       if (dripping > 0) { const n = dripping; dripping -= dt; if (Math.floor(n * 16) !== Math.floor(dripping * 16)) tackle.drip(a.copy(swim.p).add(b.set(Math.sin(swim.heading), 0, Math.cos(swim.heading)).multiplyScalar((Math.random() - .5) * .7 * koi.scale)).setY(swim.p.y - .09)); }
-      if (t > 11) free();
+      if (t > 14) small() && pail.room ? keep() : free();
+    },
+    // Round to the pail at their left, and in it goes.
+    keep(dt) {
+      quick = 6; local(pail.root.position, a); const px = a.x, py = a.y, pz = a.z, k = rise(t, .05, .75), down = rise(t, .75, 1.15); rest({ kneel: 1, step: 1, lean: lerp(.20, .52, k), twist: .62 * k, look: .35 * k, nod: .55 }); laid(1);
+      if (koi) {
+        world(lerp(0, px, k), lerp(.60, py + PAIL.rim + .20, k) - down * .20, lerp(.52, pz, k), goal); swim.p.lerp(goal, Math.min(1, dt * 14)); swim.roll *= 1 - Math.min(1, dt * 5); swim.pitch += (-.5 * down - swim.pitch) * Math.min(1, dt * 8); swim.vigour += (1.1 - swim.vigour) * Math.min(1, dt * 4); place(); cradle(0);
+        if (t > 1.12) { const { body, kind, length } = koi; koi = null; pail.put(body); sound('splash', .45); sound('plop', .7); buzz(25); a.copy(pail.root.position); tackle.splash(a.x, a.y + PAIL.water, a.z, 9, .42, .10); say(pail.room ? `${VARIETIES[kind]}, ${length} cm, into the bucket.` : 'The bucket is full. Time to light the fire!'); pad.note(`${full()} in the bucket`); }
+      } else { openWant[0].set(px - .20, py + PAIL.rim + .16, pz + .04); openWant[1].set(px + .04, py + PAIL.rim + .18, pz - .04); }
+      if (t > 1.65) { enter('free'); t = 1.2; }
     },
     free(dt) {
       quick = 5; const water = WATER - avatar.root.position.y;
       if (t < 1.15) { rest({ kneel: 1, step: 1, lean: .98, brace: 1, nod: .62 }); laid(1); world(0, lerp(.60, water - .07, rise(t, 0, .85)), lerp(.52, .68, rise(t, 0, .85)), goal); swim.p.lerp(goal, Math.min(1, dt * 12)); swim.vigour += (.8 - swim.vigour) * Math.min(1, dt * 3); swim.roll *= 1 - Math.min(1, dt * 4); place(); cradle(0); return; }
-      if (koi && !koi.leaving) { leave(75); swim.speed = .9; river.stir(swim.p.x, swim.p.z, .8); tackle.splash(swim.p.x, WATER, swim.p.z, 10, .5, .16); sound('splash', .32); say(`Off it goes, unharmed. ${caught === 1 ? 'Your first koi' : `${caught} koi so far, the biggest ${best} cm`}.`); }
+      if (koi && !koi.leaving) { leave(75); swim.speed = .9; river.stir(swim.p.x, swim.p.z, .8); tackle.splash(swim.p.x, WATER, swim.p.z, 10, .5, .16); sound('splash', .32); say(`Off it goes, unharmed.${best ? ` Your biggest koi: ${best} cm.` : ''}`); }
       if (t < 2.35) { rest({ kneel: 1, step: 1, lean: .42, twist: -.12, tilt: -.16, look: t < 1.75 ? .1 : -.4, nod: .4 }); laid(1); openWant[0].copy(t < 1.6 ? open[0] : tackle.wrists[0]); openWant[1].set(.19, .56, .30); }
       else { if (hands === 'open') { tackle.hold(true); hands = 'rod'; sound('click', .7); } quick = 4.6; rest({}); lineLength += (LINE - lineLength) * Math.min(1, dt * 2); if (t > 3.3) ready(); }
     },
@@ -193,7 +210,7 @@ export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, 
   /** The rod's place on the rest, seen from wherever the visitor has got to. */
   function laid(k) { local(laidGrip, a); b.copy(laidAim).applyAxisAngle(UP, -avatar.root.rotation.y); want.gx = a.x; want.gy = a.y; want.gz = a.z; want.ax = b.x; want.ay = b.y; want.az = b.z; if (hands === 'open') for (const name of names.slice(0, 6)) { now[name] = want[name]; rate[name] = 0; } }
   /** Both palms under the koi, a hand's width either side of its middle. */
-  function cradle(lower) { local(swim.p, a); for (const i of [0, 1]) openWant[i].set(a.x + (i ? 1 : -1) * .19 * koi.scale, a.y - .105 * koi.scale - .035 + lower, a.z - .125); }
+  function cradle(lower) { local(swim.p, a); for (const i of [0, 1]) openWant[i].set(a.x + (i ? 1 : -1) * Math.max(.070, .19 * koi.scale), a.y - .105 * koi.scale - .035 + lower, a.z - .125); }
 
   function frame(dt, scenery) {
     seconds += dt; t += dt; parts[phase](dt); if (phase === 'idle') return;
@@ -224,26 +241,22 @@ export function makeFishing({ scene, avatar, ecosystem, river, walking, camera, 
 
   // ── Where to look from ──
   function look(dt) {
-    if (!steer || still() || phase === 'walk') return; const tall = camera.aspect < .8, near = phase === 'land' && t > .9 || phase === 'hold' || phase === 'free' && t < 1.9;
-    if (near) { a.copy(E).addScaledVector(out, tall ? 1.95 : 1.55).addScaledVector(across, camSide * (tall ? 1.10 : 1.25)); a.y = E.y + (tall ? 1.20 : 1.0); b.copy(E).addScaledVector(out, .30); b.y = E.y + (tall ? .80 : .66); }
+    if (!steer || still() || phase === 'walk') return; const tall = camera.aspect < .8, near = phase === 'land' && t > .9 || phase === 'hold' || phase === 'keep' || phase === 'free' && t < 1.9;
+    if (near) { const close = small() || phase === 'keep' ? .74 : 1; a.copy(E).addScaledVector(out, .3 + (tall ? 1.65 : 1.25) * close).addScaledVector(across, camSide * (tall ? 1.10 : 1.25) * close); a.y = E.y + (tall ? 1.20 : 1.0); b.copy(E).addScaledVector(out, .30); b.y = E.y + (tall ? .80 : .66); if (phase === 'keep') { b.addScaledVector(across, .22); b.y -= .16; } }
     else {
       const lean = phase === 'wait' ? (koi && bait > plan.arrive ? 1.0 : .55) : phase === 'fight' ? (tall ? -.35 : .2) : 0, side = tall ? .66 : 1.05; a.copy(S).addScaledVector(out, -2.6 + lean).addScaledVector(across, camSide * (side + lean * .12)); a.y = S.y + 2.12 - lean * .12; b.copy(S).addScaledVector(out, 2.3 + lean).addScaledVector(across, camSide * (tall ? .10 : 0)); b.y = S.y + (tall ? .62 : .60) - lean * .35;
       if (phase === 'fight') { b.addScaledVector(across, Math.sin(swing) * duel.distance * .22 - camSide * (tall ? .22 : .1)); b.y += tall ? .34 : .22; }
     }
     glide(eye.p, eye.v, a, near ? 2.6 : 1.9, dt); glide(eye.t, eye.w, b, near ? 2.6 : 1.9, dt); camera.position.copy(eye.p); controls.target.copy(eye.t); camera.lookAt(controls.target);
   }
+  // Clicking on the water does the same as the button: at a bite, and with a mouse also while reeling.
+  let touched = null; const water = controls.domElement;
+  water.addEventListener('pointerdown', e => { touched = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null; });
+  water.addEventListener('pointerup', e => { const from = touched; touched = null; if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 7 || e.timeStamp - from.at > 600) return; if (phase === 'fight' && e.pointerType === 'mouse' || phase === 'wait' && plan && fishingPhase(plan, bait) === 'bite') pad.tap(); });
   controls.addEventListener('start', () => { steer = false; });
 
   // ── Buttons and keys ──
   button.addEventListener('click', () => { if (!avatar.root.visible) return; if (phase === 'idle') start(); else cancel('Rod put away.'); });
-  let finger = null, pulse = 0; const release = () => { finger = null; press(false); };
-  action.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); action.focus({ preventScroll: true }); finger = e.pointerId; try { action.setPointerCapture(e.pointerId); } catch { /* a made-up pointer */ } press(true); });
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) action.addEventListener(name, e => { if (finger === e.pointerId) release(); });
-  action.addEventListener('contextmenu', e => e.preventDefault());
-  // Screen readers and the Enter key click without a pointer: each click is one short pull.
-  action.addEventListener('click', e => { if (e.detail) return; press(true); clearTimeout(pulse); pulse = setTimeout(() => press(false), 550); });
-  const mine = e => e.code === 'Space' && phase !== 'idle' && !document.querySelector('dialog[open]') && (document.activeElement === action || !document.activeElement?.matches('input,textarea,select,button,a,[contenteditable=true]'));
-  window.addEventListener('keydown', e => { if (!mine(e)) return; e.preventDefault(); if (!e.repeat) press(true); }); window.addEventListener('keyup', e => { if (!mine(e)) return; e.preventDefault(); press(false); }); window.addEventListener('blur', release);
 
   return {
     get active() { return phase !== 'idle'; }, get busy() { return !['idle', 'ready'].includes(phase); }, get phase() { return phase; }, get state() { return { phase, t, bait, plan, duel, koi, steer, now, hands, S, E, out }; }, tackle, cancel, start, press,
