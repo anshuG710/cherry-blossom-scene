@@ -62,6 +62,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/listener.js` | The visitor who walks, sits and listens |
 | `src/house.js`, `src/farmhouse.js`, `src/japan.js`, `src/bridge.js`, `src/bench.js`, `src/joinery.js` | Buildings, gate, pagoda, bridge and benches, built from jointed timber |
 | `src/lanterns.js`, `src/haloes.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, the soft glow around each lantern, moon and stars, and fireflies along the river |
+| `src/fire.js` | The two burning torches beside the gate: lit after dark only, flames that lean with the wind, sparks and their glow |
 | `src/ambience.js` | Nature sounds |
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
 | `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |
