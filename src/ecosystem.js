@@ -6,6 +6,7 @@ import { daylight, sampleWind } from './weather.js';
 import { straw } from './places.js';
 import { herd, makeDeer, stepDeer, takeCover } from './herd.js';
 import { creature, deerCoat } from './creatures.js';
+import * as koiNear from './koi.js';
 import { shared, extend, hashGLSL } from './shared.js';
 
 export function fishPosition(time, index) {
@@ -15,7 +16,7 @@ export function fishPosition(time, index) {
     -.22 + Math.sin(phase * 2) * .06, z);
 }
 
-// A koi seen from above: rounded back, tapering tail, veil-like fins. The shader makes it swim.
+// A koi seen from above: rounded back, tapering tail, veil-like fins. The shader makes it swim. (koi.js has the one for close by.)
 function koiGeometry() {
   const position = [], index = [], rings = 13, sides = 10, girth = t => .118 * Math.pow(Math.sin(Math.PI * t ** .56), .78) + .004;
   for (let j = 0; j <= rings; j++) for (let i = 0; i < sides; i++) { const t = (j / rings) ** 1.5, a = i / sides * Math.PI * 2, r = girth(t); position.push(Math.cos(a) * r * .82, Math.sin(a) * r * 1.08, .46 - t * .84); }
@@ -29,8 +30,8 @@ function koiGeometry() {
 function koiMaterial() {
   const material = new THREE.MeshStandardMaterial({ roughness: .3, metalness: .05, side: THREE.DoubleSide });
   return extend(material, 'koi', { uTime: shared.uTime }, shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 kind;uniform float uTime;varying vec3 vScale;varying vec2 vKind;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScale=position;vKind=kind;float along=.46-position.z;transformed.x+=sin(along*5.2-uTime*(5.+kind.y*2.)+kind.y*40.)*along*along*.13;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kind;uniform float uTime;varying vec3 vScale;varying vec2 vKind;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScale=position;vKind=kind.xy;float along=.46-position.z;transformed.x+=sin(along*5.2-uTime*(5.+kind.y*2.)*(.6+.4*max(1.,kind.z))+kind.y*40.)*along*along*.13*kind.z;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vScale;varying vec2 vKind;${hashGLSL}`)
       .replace('#include <color_fragment>', `vec2 q=vec2(vScale.x*5.+vKind.y*31.,vScale.z*3.4+vKind.y*57.);float patch1=smoothstep(.47,.53,vnoise(q*1.7)*.7+vnoise(q*4.)*.3),ink=smoothstep(.66,.70,vnoise(q*3.1+9.));
         vec3 pearl=vec3(.78,.74,.68),red=vec3(.72,.13,.030),gold=vec3(.74,.38,.055),slate=vec3(.17,.20,.19);vec3 skin=vKind.x<.5?mix(pearl,red,patch1):vKind.x<1.5?mix(mix(pearl,red,patch1),vec3(.02),ink):vKind.x<2.5?gold:mix(slate,slate*1.7,patch1);
@@ -69,8 +70,10 @@ export function makeEcosystem(scene, bench, mobile) {
     const mesh = new THREE.Mesh(sphere, material); mesh.position.set(...position); mesh.scale.set(...scale);
     parent.add(mesh); return mesh;
   }
-  const flock = (geometry, material, count, attribute, fill) => { geometry.setAttribute(attribute, new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => fill(i)).flat()), 2)); const mesh = new THREE.InstancedMesh(geometry, material, count); mesh.frustumCulled = false; scene.add(mesh); return mesh; };
-  const fish = Array.from({ length: mobile ? 8 : 14 }, () => ({ position: new THREE.Vector3(), caughtUntil: 0 })), shoal = flock(koiGeometry(), koiMaterial(), fish.length, 'kind', i => [[0, 1, 3, 0, 2, 0, 3][i % 7], (i * .618) % 1]); shoal.name = 'koi';
+  const flock = (geometry, material, count, attribute, fill, size = 2) => { geometry.setAttribute(attribute, new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => fill(i)).flat()), size)); const mesh = new THREE.InstancedMesh(geometry, material, count); mesh.frustumCulled = false; scene.add(mesh); return mesh; };
+  const fish = Array.from({ length: mobile ? 8 : 14 }, () => ({ position: new THREE.Vector3(), full: 0 })), kindOf = i => [[0, 1, 3, 0, 2, 0, 3][i % 7], (i * .618) % 1, 1], bulk = i => .54 + .36 * ((i * .618) % 1), shoal = flock(koiGeometry(), koiMaterial(), fish.length, 'kind', kindOf, 3); shoal.name = 'koi';
+  // The koi that comes to the angler's bait leaves the shoal and is drawn on its own, finer.
+  const guest = { i: -1 }, solo = flock(koiNear.koiGeometry(), koiNear.koiMaterial(), 1, 'kind', () => [0, 0, 1], 3); solo.name = 'visiting koi'; solo.visible = false;
   const birds = mobile ? 4 : 7, cranes = flock(craneGeometry(), craneMaterial(), birds, 'beat', () => [0, 0]); cranes.name = 'cranes';
   // Deer wander a few steps, crop the grass, and now and then look up to listen. At night and in the rain they stand under a roof (herd.js).
   const coat = deerCoat(), chain = [-1, 0, 1, 0, 0, 0, 0, 3, 4, 5, 6, 0];
@@ -95,17 +98,24 @@ export function makeEcosystem(scene, bench, mobile) {
   const lamp = new THREE.PointLight('#ffc078',0,16,2);if(!build.lite){lamp.userData.keep=true;lantern.add(lamp);}
   if(build.lite)fuse(hanging);
   const wind={};let sway=0,velocity=0,fishClock=0,lastTime=0;
-  return { deer:deer.map(one=>one.root),catchFish(target){
-    const available=fish.filter(f=>!f.caughtUntil||f.caughtUntil<=lastTime).sort((a,b)=>a.position.distanceToSquared(target)-b.position.distanceToSquared(target));
-    if(!available.length)return null;available[0].caughtUntil=lastTime+45;return {name:'River trout',length:Math.round(18+Math.random()*18)};
+  const koiAt = new THREE.Matrix4(), ahead = new THREE.Vector3(), level = new THREE.Vector3(0, 1, 0), origin = new THREE.Vector3();
+  return { deer:deer.map(one=>one.root),
+  /** The nearest hungry koi turns towards the bait. Until `farewell` its body is placed by whoever called it. */
+  lure(target) {
+    let best = -1; for (const hungry of [true, false]) if (best < 0) fish.forEach((f, i) => { if (f.full <= lastTime === hungry && (best < 0 || f.position.distanceToSquared(target) < fish[best].position.distanceToSquared(target))) best = i; });
+    if (best < 0) return null; const kind = kindOf(best), scale = bulk(best); guest.i = best; solo.geometry.attributes.kind.setXYZ(0, ...kind); solo.geometry.attributes.kind.needsUpdate = true;
+    return { kind: kind[0], scale, length: Math.round(scale * 106), position: fish[best].position.clone(), heading: fish[best].heading ?? 0, home: () => fish[best].position,
+      /** heading, pitch and roll in radians; `vigour` 1 is an easy swim, 0 still, 2 a struggle. */
+      place(position, heading, pitch = 0, roll = 0, vigour = 1) { ahead.set(Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)); pose.position.copy(position); pose.up.copy(level); pose.scale.setScalar(scale); koiAt.lookAt(ahead, origin, level); pose.quaternion.setFromRotationMatrix(koiAt); pose.rotateZ(roll); pose.updateMatrix(); solo.setMatrixAt(0, pose.matrix); solo.instanceMatrix.needsUpdate = true; solo.visible = true; solo.geometry.attributes.kind.setZ(0, vigour); solo.geometry.attributes.kind.needsUpdate = true; },
+      farewell(rest = 0) { if (guest.i !== best) return; fish[best].full = lastTime + rest; guest.i = -1; solo.visible = false; } };
   }, update(dt,time,settings) {
     lastTime=time;
     const {night}=daylight(settings.day), activity=1-night*.65;
     fishClock+=dt*activity*(.65+settings.river*.35);
     fish.forEach((f,i)=>{
       const p=fishPosition(fishClock,i), next=fishPosition(fishClock+.04,i);f.position.copy(p);
-      if(f.caughtUntil>time){shoal.setMatrixAt(i,away);return;}
-      pose.position.copy(p);pose.scale.setScalar(.72+.36*((i*.618)%1));pose.up.set(0,1,0);pose.lookAt(next);pose.updateMatrix();shoal.setMatrixAt(i,pose.matrix);
+      f.heading=Math.atan2(next.x-p.x,next.z-p.z);if(i===guest.i){shoal.setMatrixAt(i,away);return;}
+      pose.position.copy(p);pose.scale.setScalar(bulk(i));pose.up.set(0,1,0);pose.lookAt(next);pose.updateMatrix();shoal.setMatrixAt(i,pose.matrix);
     });
     shoal.instanceMatrix.needsUpdate=true;
     // The cranes leave for their roost at nightfall and stay under cover in heavy rain.

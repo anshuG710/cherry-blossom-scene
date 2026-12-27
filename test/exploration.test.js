@@ -10,17 +10,35 @@ import { initialQuality, adaptiveQuality, litePacer, liteSteps, clearest, frameP
 import * as THREE from 'three';
 import { makeScenery } from '../src/scenery.js';
 import { assetGeometry } from '../src/materials.js';
-import { reelStep, fishingPhase } from '../src/fishing.js';
+import { visit, fishingPhase, hooks, newFight, fight, weigh, VARIETIES } from '../src/angling.js';
+import { fishingSpot } from '../src/fishing.js';
+import { koiGeometry } from '../src/koi.js';
 import { hutPlaces, benchPlaces, secondTree, torii, torches } from '../src/places.js';
 import { riverX, riverWidth } from '../src/landscape.js';
 import { afterDark } from '../src/weather.js';
 
-let reeling={progress:0,tension:0};
-for(let i=0;i<9;i++){reeling=reelStep(reeling.progress,reeling.tension,.8,true);assert.ok(reeling.tension<1,'Measured pulls preserve the line.');}
-assert.equal(reeling.progress,1,'Steady reeling lands the fish.');
-let rushed={progress:0,tension:0};for(let i=0;i<5;i++)rushed=reelStep(rushed.progress,rushed.tension,0,true);
-assert.ok(rushed.tension>=1,'Rapid pulling breaks the line.');
-assert.equal(fishingPhase(3,3),'bite');assert.equal(fishingPhase(5.5,3),'missed');
+// Fishing: when a koi bites, how the fight goes for different anglers, and where one can stand.
+const dice=seed=>()=>(seed=(seed*1664525+1013904223)%4294967296)/4294967296;
+const play=(size,seed,pulls)=>{const random=dice(seed),duel=newFight(size,4.3),slow=[];let pull=true,end=null;while(!end&&duel.time<120){slow.push(pulls(duel,pull));if(slow.length>20)pull=slow.shift();end=fight(duel,1/60,pull,random);assert.ok(Number.isFinite(duel.tension)&&duel.distance<=5.91&&duel.stamina>=0);}return {end,time:duel.time};};
+for(let seed=1;seed<=60;seed++)for(const size of [.8,.92,1.05]){
+  const calm=play(size,seed,(duel,pull)=>pull?duel.tension<.82:duel.tension<.55);
+  assert.equal(calm.end,'landed','Reeling while it rests and letting go when it runs lands every koi.');assert.ok(calm.time>6&&calm.time<30,'A fight is neither a moment nor an evening.');
+  assert.equal(play(size,seed,duel=>!(duel.run&&duel.stamina>.2)).end,'landed','Doing what the messages say lands every koi.');
+  assert.equal(play(size,seed,duel=>Math.floor(duel.time*2.5)%2===0).end,'landed','Short taps work too.');
+  assert.equal(play(size,seed,()=>false).end,'slipped','Without any pull it shakes the hook off.');
+}
+assert.ok(Array.from({length:60},(_,i)=>play(1.05,i+1,()=>true).end).filter(end=>end==='snapped').length>25,'A big koi breaks the line of anyone who never lets go.');
+assert.ok(Array.from({length:60},(_,i)=>play(1.05,i+1,()=>true)).every(({end,time})=>end!=='snapped'||time>3),'After the strike there is time to notice the warning.');
+for(let seed=1;seed<=200;seed++){const plan=visit(dice(seed*97)),{bite,hold,arrive,nibbles}=plan;
+  assert.ok(arrive>1&&bite<20&&nibbles.every((t,i)=>t>arrive&&t<bite-.5&&(!i||t>nibbles[i-1]+.5)),'It arrives, nibbles now and then, and bites.');
+  assert.equal(fishingPhase(arrive,plan),'waiting');assert.equal(fishingPhase(bite+.01,plan),'bite');assert.equal(fishingPhase(bite+hold,plan),'missed');if(nibbles.length)assert.equal(fishingPhase(nibbles[0]+.1,plan),'nibble');
+  assert.ok(!hooks(bite-.5,plan)&&hooks(bite+.1,plan)&&!hooks(bite+hold+.1,plan));}
+assert.equal(VARIETIES.length,4);assert.ok(weigh(60)>3&&weigh(60)<4&&weigh(90)>11&&weigh(90)<13);
+for(let x=-40;x<=42;x+=8)for(let z=-46;z<=38;z+=8){const from={x,z};if(!canWalk(x,z))continue;
+  const spot=fishingSpot(from,[]);assert.ok(spot,'There is always somewhere to fish.');const {stand,out}=spot,at=reach=>Math.abs(stand.x+out.x*reach-riverX(stand.z+out.z*reach))-riverWidth(stand.z+out.z*reach);
+  assert.ok(canWalk(stand.x,stand.z)&&at(0)>.5&&at(.4)>-.1&&at(4.5)<-2.5,'From dry ground the float lands well out in the water.');assert.equal(Math.sign(stand.x-riverX(stand.z)),Math.sign(from.x-riverX(from.z)),'Nobody has to cross the bridge for it.');
+}
+{const g=koiGeometry(),p=g.attributes.position;assert.ok(p.array.every(Number.isFinite)&&g.attributes.normal.array.every(Number.isFinite)&&g.index.array.every(i=>i<p.count)&&g.index.count/3<9000);g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3());assert.ok(size.z>1&&size.z<1.1&&size.x<.45&&size.y<.36,'The koi has the build of a koi.');}
 for(const hut of hutPlaces){assert.equal(canWalk(hut.x,hut.z),false);assert.ok(Math.abs(hut.x-riverX(hut.z))>riverWidth(hut.z)+4);}
 assert.ok(Math.hypot(benchPlaces[1].x-secondTree.x,benchPlaces[1].z-secondTree.z)<3,'Far bench is under its tree.');
 

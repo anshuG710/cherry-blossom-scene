@@ -14,6 +14,12 @@ export const torii = { x: -7, z: 13, span: 1.95, angle: Math.PI / 2 };
 const byGate = (along, front) => ({ x: torii.x + along * Math.sin(torii.angle) - front * Math.cos(torii.angle), z: torii.z + along * Math.cos(torii.angle) + front * Math.sin(torii.angle) });
 export const torches = [byGate(-3.15, .75), byGate(3.15, .75)];
 export const pagoda = { x: -36, z: -60 };
+/** Lantern posts stand on both banks at these heights along the river. */
+export const postRows = Array.from({ length: 16 }, (_, k) => -40 + 4.6 * k);
+/** No posts by the bridge, so no string of lanterns either. */
+export const bareRow = z => Math.abs(z - 9) < 3.4;
+/** Where along the river the paper lanterns hang: three between each pair of posts. */
+export const lanternRows = postRows.flatMap((z, k) => k && !bareRow(z) && !bareRow(postRows[k - 1]) ? [.25, .5, .75].map(t => z - 4.6 * (1 - t)) : []);
 // Open-sided shelters where the deer spend the night and wait out the rain, one on each bank. The front is local +z.
 export const shelterPlaces = [{ x: -18, z: -2, angle: .7 }, { x: 30, z: -6, angle: -.7 }];
 /** Half the distance between the posts, and half the ground the roof keeps dry. */

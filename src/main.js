@@ -86,7 +86,10 @@ const nightSky=makeNight(scene);
 const house=makeHouse(scene,ground),shelters=makeShelters(scene);
 listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();walking.set(true);},onMove:dt=>zoom.follow(dt)});
-const fishing=makeFishing(scene,listener,ecosystem);
+const fishing=makeFishing({scene,avatar:listener,ecosystem,river,walking,camera,controls,stones:meadow.stones,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
+ begin(){window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}$('walk-toggle').textContent='Walk around';panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}});
+/** The visitor is up and about: the camera keeps close to them. */
+const onFoot=()=>walking.enabled||fishing.active;
 // Yozakura: after dark warm lamps light the old cherry from below, at its foot, on the bank and from the water's edge.
 const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);if(!lite)scene.add(blossomLight);
 // One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
@@ -189,16 +192,16 @@ function pick(caster){
  const far=hit=>ray.origin.distanceTo(hit.point)-(hit.point===flower?.9:0);return inside.sort((a,b)=>far(a)-far(b))[0];
 }
 const zoom=makeZoom({camera,controls,canvas,pick,ready:()=>controls.enabled&&!listenShot&&!resetting,home(){
- if(walking.enabled){home.target.copy(listener.root.position);home.target.y+=1.1;home.far=6;}else if(listenerActive){home.target.copy(shotTarget);home.far=shotPosition.distanceTo(shotTarget);}else{home.target.copy(target);home.far=start.distanceTo(target);}
+ if(onFoot()){home.target.copy(listener.root.position);home.target.y+=1.1;home.far=6;}else if(listenerActive){home.target.copy(shotTarget);home.far=shotPosition.distanceTo(shotTarget);}else{home.target.copy(target);home.far=start.distanceTo(target);}
  return home;
 }});
 // Walls the camera would sink into on its way round: it rises over the roof instead. x, z, reach and height of each building.
 const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19],...shelterPlaces.map(s=>[s.x,s.z,3.6,4.8])];
-const overRoofs=p=>{let top=0;if(!walking.enabled&&!listenerActive)for(const [x,z,reach,height] of roofs)top=Math.max(top,height*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-x,p.z-z),reach*.72,reach*1.7)));return top?top+ground(p.x,p.z):0;};
+const overRoofs=p=>{let top=0;if(!onFoot()&&!listenerActive)for(const [x,z,reach,height] of roofs)top=Math.max(top,height*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-x,p.z-z),reach*.72,reach*1.7)));return top?top+ground(p.x,p.z):0;};
 /** Far off, the camera stays above the valley; close to a branch it may look up from below. */
 function bounds(){
- const near=zoom.closeness;controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(panel.photo?.56:walking.enabled?.46:.53,.74,near);
- const floor=listenerActive?.35:panel.photo?.45:walking.enabled?THREE.MathUtils.lerp(1,.4,near):THREE.MathUtils.lerp(1.5,.5,near);
+ const near=zoom.closeness;controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(panel.photo?.56:onFoot()?.46:.53,.74,near);
+ const floor=listenerActive?.35:panel.photo?.45:fishing.active?.55:walking.enabled?THREE.MathUtils.lerp(1,.4,near):THREE.MathUtils.lerp(1.5,.5,near);
  camera.position.y=Math.max(camera.position.y,Math.max(ground(camera.position.x,camera.position.z),.1)+floor,zoom.closeness<.05?overRoofs(camera.position):0);
 }
 const gusts=()=>settings.wind+weather.storm*Math.max(0,1.45-settings.wind)+weather.rain*.15;
@@ -225,7 +228,7 @@ function stand(){
  document.body.classList.remove('listening');document.body.classList.add('exploring');
 }
 // Messages leave by themselves once read, except while a line is in the water.
-let hush=0;new MutationObserver(()=>{clearTimeout(hush);if($('activity-status').textContent)hush=setTimeout(()=>{if(!fishing.active)$('activity-status').textContent='';},7000);}).observe($('activity-status'),{childList:true,characterData:true,subtree:true});
+let hush=0;new MutationObserver(()=>{clearTimeout(hush);if($('activity-status').textContent)hush=setTimeout(()=>{if(!fishing.busy)$('activity-status').textContent='';},7000);}).observe($('activity-status'),{childList:true,characterData:true,subtree:true});
 $('walk-toggle').addEventListener('click',()=>{
  if(!avatarUnlocked)return;
  const wasWalking=walking.enabled;stand();walking.set(!wasWalking);$('walk-toggle').textContent=wasWalking?'Walk around':'Stop walking';
@@ -344,10 +347,10 @@ function advance(rawDt){
  closeup.update(camera);
  // Grass gives way under whoever is walking.
  [listener,...remoteAvatars.values()].slice(0,4).forEach((visitor,i)=>{const on=visitor.root.visible;if(on)visitor.root.getWorldPosition(press);shared.uPress.value[i].set(on?press.x:0,on?press.z:0,on?1:0);});
- shared.uSight.value.w+=((walking.enabled&&!panel.photo&&controls.target.distanceTo(listener.root.position)<2.4?1:0)-shared.uSight.value.w)*Math.min(1,dt*4);if(walking.enabled){const p=listener.root.position;shared.uSight.value.set(p.x,p.y+1.4,p.z,shared.uSight.value.w);}
+ shared.uSight.value.w+=((onFoot()&&!panel.photo&&controls.target.distanceTo(listener.root.position)<(fishing.active?4.5:2.4)?1:0)-shared.uSight.value.w)*Math.min(1,dt*4);if(onFoot()){const p=listener.root.position;shared.uSight.value.set(p.x,p.y+1.4,p.z,shared.uSight.value.w);}
  meadow.update(camera);
  if(!lite&&renderFrame%10===1)for(const tree of cherries)tree.detail(camera,qualityIndex===2);
- fishing.update(dt);panel.update(dt);
+ fishing.update(dt,{wind:breeze,ambient:river.uniforms.ambient.value,sun:shared.uSunColor.value,night:sky.state.night,eager:1+.3*weather.rain+.35*Math.max(0,1-Math.abs(settings.day-.72)*6)});panel.update(dt);
  fogbank.drift.value.x-=(.25+breeze.x*1.3)*dt;fogbank.drift.value.y-=(.1+breeze.z*1.3)*dt;
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
  ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera});
@@ -365,7 +368,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},

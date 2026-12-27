@@ -119,6 +119,22 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(between(.16, .24), at + .025); g.gain.exponentialRampToValueAtTime(.02, at + .12); g.gain.linearRampToValueAtTime(.07, at + .15); g.gain.exponentialRampToValueAtTime(.0008, at + .30); s.connect(f); f.connect(g); g.connect(creatures); s.start(at, rand() * 5, .32); s.onended = () => g.disconnect();
     voice(at, [[0, 105, 0], [.012, 98, .8], [.07, 62, 0]], { far: 0, loud: .10 });
   }
+  /** A breath of noise through a moving filter: `points` are [seconds, hertz, loudness]. */
+  function hush(at, type, q, points) {
+    if (!loops.air) return; const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), end = points[points.length - 1][0]; s.buffer = loops.air.buffer; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(points[0][1], at); g.gain.setValueAtTime(0, at); for (const [t, hz, a] of points) { f.frequency.linearRampToValueAtTime(hz, at + t + .001); g.gain.linearRampToValueAtTime(a, at + t + .001); }
+    s.connect(f); f.connect(g); g.connect(creatures); s.start(at, rand() * 5, end + .1); s.onended = () => g.disconnect();
+  }
+  // Rod, reel and fish. `much` runs from 0 to 1.
+  const tackle = {
+    swish(at, much) { hush(at, 'bandpass', 1.6, [[0, 420, 0], [.12, 900, .25 * much], [.24, 2300, .95 * much], [.34, 1300, .35 * much], [.52, 500, 0]]); },
+    plop(at, much) { songs.plop(at, { pan: 0 }); hush(at, 'highpass', .5, [[0, 1500, 0], [.008, 1500, .22 * much], [.10, 2600, .07 * much], [.26, 3200, 0]]); },
+    splash(at, much) { hush(at, 'bandpass', .35, [[0, 700, 0], [.012, 1300, 1.05 * much], [.09, 1900, .75 * much], [.30, 2600, .28 * much], [.75, 3400, 0]]); for (let i = whole(2, 5); i > 0; i--) { const f = between(420, 1100), t = at + between(.04, .5); voice(t, [[0, f, 0], [.005, f, .8], [.035, f * 1.7, .3], [.06, f * 2.1, 0]], { far: .1, loud: .05 * much }); } },
+    // The pawl of a wooden reel falling into its ratchet.
+    click(at, much) { const f = between(1500, 1700); voice(at, [[0, f, 0], [.001, f, 1], [.007, f * .7, .25], [.016, f * .5, 0]], { far: 0, loud: .05 * much, overtone: .5 }); hush(at, 'highpass', .7, [[0, 3600, 0], [.001, 3600, .16 * much], [.010, 3600, 0]]); },
+    snap(at) { hush(at, 'highpass', .7, [[0, 1800, 0], [.002, 1800, .75], [.03, 2600, .2], [.08, 3000, 0]]); voice(at, [[0, 1900, 0], [.002, 1700, 1], [.05, 620, .3], [.12, 340, 0]], { far: 0, loud: .09, overtone: .3 }); },
+    flap(at, much) { for (let i = 0, t = at; i < 3; i++, t += between(.06, .10)) hush(t, 'lowpass', .8, [[0, 900, 0], [.006, 900, .8 * much], [.05, 380, 0]]); },
+  };
   // Who sings when, and how long they rest between songs.
   const due = {}, casts = {
     warbler: s => [s.light * (1 - s.rain), 11, 26], tit: s => [s.light * (1 - s.rain), 8, 21], whiteeye: s => [s.light * (1 - s.rain) * (1 - s.dusk), 13, 34], sparrow: s => [s.light * (1 - s.rain * .7), 5, 15], dove: s => [s.light * (1 - s.rain), 28, 60],
@@ -137,7 +153,7 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
       const pan = Math.sin(rand() * TAU - yaw) * .85; songs[name](at + .05, { pan: name === 'plop' ? bearing * .7 : pan, far: between(.25, .95) });
     }
   }
-  return { tick, songs, footstep, master };
+  return { tick, songs, footstep, tackle, master };
 }
 
 /** The live soundscape: silent until the first touch, quiet under music, asleep in a hidden tab. */
@@ -164,6 +180,7 @@ export function makeAmbience() {
     get on() { return on; }, set on(v) { on = !!v; if (on && volume < .02) volume = .55; start(); if (ctx && on) ctx.resume(); settle(.25); store(); },
     get running() { return !!ctx && ctx.state === 'running'; }, onChange(f) { listeners.push(f); f(); },
     footstep(soaked) { if (nature && on && ctx.state === 'running') nature.footstep(ctx.currentTime + .01, soaked); },
+    tackle(kind, much = 1) { if (nature && on && ctx.state === 'running') nature.tackle[kind](ctx.currentTime + .005, much); },
     update(dt, state) {
       if (!nature || !on || ctx.state !== 'running' || (since += dt) < .125) return; since = 0;
       const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
