@@ -73,7 +73,7 @@ export function makeSky(scene, renderer, assets) {
         c=mix(c,mix(uHaze,uGlow,facing*uAir.w),clamp(veil+smoothstep(.10,-.02,d.y)*.55,0.,1.));
         c+=flash;
         // In thick mist the sky sinks into the same air as the hills in front of it.
-        float murk=max(uAir.y-.004,0.);if(murk>0.){float rise=clamp(d.y*60.,-20.,20.),shape=abs(rise)>.01?(1.-exp(-rise))/rise:1.;c=mix(c,mix(uHaze,uGlow,pow(clamp(dot(d,uSunDir)*.5+.5,0.,1.),7.)*uAir.w),1.-exp(-murk*400.*shape));}
+        float murk=max(uAir.y-.0014,0.);if(murk>0.){float rise=clamp(d.y*60.,-20.,20.),shape=abs(rise)>.01?(1.-exp(-rise))/rise:1.;c=mix(c,mix(uHaze,uGlow,pow(clamp(dot(d,uSunDir)*.5+.5,0.,1.),7.)*uAir.w),1.-exp(-murk*400.*shape));}
         if(uFogReach.w>.5){vec4 fog=fogAt(d*uFogReach.y*1.2,uFogReach.y*1.2);c=c*fog.a+fog.rgb;}
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>

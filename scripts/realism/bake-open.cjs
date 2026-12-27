@@ -1,6 +1,6 @@
 // How much of the sky each spot in the valley sees: looks down on the finished scene from a hundred directions spread
 // over the sky, using the sun's own shadow map, and counts how often the spot is in the open.
-//   npm run dev -- --port 5199 &   then   node scripts/realism/bake-open.cjs 5199
+//   npm run dev -- --port 5199 &   then   node scripts/realism/bake-open.cjs 5199      (needs Playwright: npm i --no-save playwright)
 // Writes src/assets/real/open.png: r at the ground, g four metres up, b height of whatever covers the spot (16 m = 1).
 // Covers x -64..64, z -76..52, like the ground plan. Run it again after moving a building or a tree.
 const { chromium } = require('playwright'), fs = require('fs'), path = require('path');

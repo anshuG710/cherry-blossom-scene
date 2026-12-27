@@ -137,7 +137,9 @@ function light(){
  sun.position.copy(state.direction).multiplyScalar(130).add(sun.target.position);
  scene.environmentIntensity=state.env;
  shared.uSunColor.value.copy(state.sunColor).multiplyScalar(Math.min(1.4,state.intensity*.28));
- shared.uAir.value.set(state.air*(.35+settings.fog*1.85),settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004,.15,(1-cover.amount)*.78);
+ // A tall screen shows the valley from twice as far away: thinner mist leaves the tree in sight.
+ const thin=camera.aspect<.8?.68:1;
+ shared.uAir.value.set(state.air*(.35+settings.fog*1.85),(settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004)*thin,.15,(1-cover.amount)*.78);
  shared.uWind.value=settings.wind;
  shared.uSun.value.copy(state.sunColor).multiplyScalar(state.intensity);
  river.uniforms.ambient.value.copy(state.ambient);
