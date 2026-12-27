@@ -62,11 +62,11 @@ export function troutMaterial() {
         done=mix(vState.y,vState.z,smoothstep(-.020,.020,vScale.x))*(vState.x<-.01?1.:0.);
         if(done>.001){
           float patchy=vnoise(q*22.)*.6+vnoise(q*60.)*.4,d=done+(patchy-.5)*.55*smoothstep(.15,.6,done)+(isFin>.5?.30:0.)*smoothstep(.2,.6,done);
-          vec3 pale=mix(skin,vec3(.50,.44,.31),.55),gold=mix(vec3(.50,.255,.070),vec3(.34,.135,.030),smoothstep(.35,.75,patchy))*(vPart.z>1.5?.6:1.),coal=vec3(.018,.014,.012);
+          vec3 pale=mix(skin,vec3(.50,.44,.31),.55),gold=mix(vec3(.40,.175,.038),vec3(.235,.080,.017),smoothstep(.35,.75,patchy))*(vPart.z>1.5?.6:1.),coal=vec3(.018,.014,.012);
           skin=mix(skin,pale,smoothstep(.0,.35,done));skin=mix(skin,gold,smoothstep(.40,.95,d));skin=mix(skin,vec3(.055,.028,.014),smoothstep(.98,1.30,d)*.85);skin=mix(skin,coal,smoothstep(1.40,1.80,d));
           if(vPart.z>1.5)skin=mix(skin,vec3(.62,.58,.48),smoothstep(.3,.7,done)*smoothstep(1.7,1.4,done));
         }
-        if(vState.x<-.01){float grain=vnoise(vScale.zy*150.)*.6+vnoise(vScale.yz*70.)*.4,crust=isFin>.5?smoothstep(.02,.30,t)*(.50+.55*smoothstep(.35,.65,grain)):.22*smoothstep(.52,.64,grain);skin=mix(skin,vec3(.86,.84,.79)*mix(1.,.55,smoothstep(1.,1.7,done)),crust);}   // coarse salt, thick on the fins so they do not burn
+        if(vState.x<-.01){float grain=vnoise(vScale.zy*150.)*.6+vnoise(vScale.yz*70.)*.4,crust=isFin>.5?smoothstep(.02,.30,t)*(.50+.55*smoothstep(.35,.65,grain)):.22*smoothstep(.52,.64,grain);skin=mix(skin,vec3(.86,.84,.79)*mix(1.,.55,smoothstep(.5,1.5,done)),crust*mix(1.,.62,smoothstep(.4,1.,done)));}   // coarse salt, thick on the fins so they do not burn
         if(!gl_FrontFacing&&vPart.z<.5)skin=mix(vec3(.62,.46,.36),vec3(.80,.72,.58),smoothstep(.2,.8,done))*(.8+.35*vnoise(vScale.zy*vec2(40.,160.)));
         diffuseColor.rgb=skin;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=vPart.z>1.5?mix(.07,.6,min(1.,done)):mix(isFin>.5?.40:roughness,.52,smoothstep(.1,.6,done));')

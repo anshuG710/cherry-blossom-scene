@@ -242,7 +242,7 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
   // ── Where to look from ──
   function look(dt) {
     if (!steer || still() || phase === 'walk') return; const tall = camera.aspect < .8, near = phase === 'land' && t > .9 || phase === 'hold' || phase === 'keep' || phase === 'free' && t < 1.9;
-    if (near) { const close = small() || phase === 'keep' ? .74 : 1; a.copy(E).addScaledVector(out, .3 + (tall ? 1.65 : 1.25) * close).addScaledVector(across, camSide * (tall ? 1.10 : 1.25) * close); a.y = E.y + (tall ? 1.20 : 1.0); b.copy(E).addScaledVector(out, .30); b.y = E.y + (tall ? .80 : .66); if (phase === 'keep') { b.addScaledVector(across, .22); b.y -= .16; } }
+    if (near) { const close = small() || phase === 'keep' ? .74 : 1; a.copy(E).addScaledVector(out, .3 + (tall ? 1.65 : 1.25) * close).addScaledVector(across, camSide * (tall ? 1.10 : 1.25) * close); a.y = E.y + (tall ? 1.20 : 1.0); b.copy(E).addScaledVector(out, .30); b.y = E.y + (tall ? .80 : .66); if (phase === 'keep') { b.addScaledVector(across, .22); b.y -= .16; } if (!tall) { b.y += .07; a.sub(b).multiplyScalar(.56 / Math.tan(camera.fov * Math.PI / 360)).add(b); } }
     else {
       const lean = phase === 'wait' ? (koi && bait > plan.arrive ? 1.0 : .55) : phase === 'fight' ? (tall ? -.35 : .2) : 0, side = tall ? .66 : 1.05; a.copy(S).addScaledVector(out, -2.6 + lean).addScaledVector(across, camSide * (side + lean * .12)); a.y = S.y + 2.12 - lean * .12; b.copy(S).addScaledVector(out, 2.3 + lean).addScaledVector(across, camSide * (tall ? .10 : 0)); b.y = S.y + (tall ? .62 : .60) - lean * .35;
       if (phase === 'fight') { b.addScaledVector(across, Math.sin(swing) * duel.distance * .22 - camSide * (tall ? .22 : .1)); b.y += tall ? .34 : .22; }

@@ -1,7 +1,7 @@
 // Where the deer go and when. They wander and graze around their homes, and at nightfall or when it rains they walk
 // to the shelter on their own bank and stay there until it is over. Only positions and moods: ecosystem.js bends the legs.
 import { canWalk, walkingPath } from './navigation.js';
-import { shelterPlaces, outOfShelter, underRoof } from './places.js';
+import { hearth, shelterPlaces, outOfShelter, underRoof } from './places.js';
 
 // Everyone has a place of their own under the roof. `side` is the open end it is entered from, `lane` how far forward it lies:
 // the deer stand head to head and nobody has to push past anybody else. Those in front leave by the open front.
@@ -14,8 +14,8 @@ export const herd = [
   { home: { x: -22, z: 9 }, size: .90, shelter: 0, side: -1, front: false },
 ];
 const lane = d => d.front ? .55 : -.62, inShelter = (d, x, z) => outOfShelter(shelterPlaces[d.shelter], x, z);
-/** In the open, and not beneath a roof somebody may be resting under. */
-export const pasture = (x, z) => canWalk(x, z) && !underRoof(x, z, .5);
+/** In the open, not beneath a roof somebody may be resting under, and well away from the fire. */
+export const pasture = (x, z) => canWalk(x, z) && !underRoof(x, z, .5) && Math.hypot(x - hearth.x, z - hearth.z) > 3.3;
 
 /** Is it a time to be under a roof? Once inside, they wait until it is well over before they leave again. */
 export const takeCover = (covered, night, rain) => covered ? night > .6 || rain > .15 : night > .9 || rain > .35;

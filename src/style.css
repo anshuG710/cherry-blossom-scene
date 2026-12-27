@@ -162,7 +162,7 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
   .walking .music-card{left:152px;right:10px;top:auto;bottom:96px;width:auto;padding:12px 14px 8px}.angling:not(.walking) .music-card{left:12px;right:12px;top:auto;bottom:218px;width:auto;padding:12px 14px 8px}:is(.walking,.angling) .music-card :is(#music-seek,.song-times,.volume-row,.feature-note){display:none}:is(.walking,.angling) .music-card .player-heading{margin:0}:is(.walking,.angling) .music-card h2{font-size:14px}:is(.walking,.angling) .music-card .transport{grid-template-columns:repeat(4,1fr);gap:0;margin:4px 0 0}:is(.walking,.angling) .music-card .transport>span{display:none}
  .listening .music-card{bottom:16px!important;top:auto!important;max-height:40dvh!important}
 }
-@media(max-width:345px){.explore-tools{gap:5px}.explore-tools button{padding-inline:9px;font-size:12px}}
+@media(max-width:345px){header{gap:6px}.top-right{gap:4px}.top-right .round{width:36px}.top-right .feature-button:not(.round):not(#music-open){padding:0 9px}#music-open{padding:0 11px 0 9px!important}.explore-tools{gap:5px}.explore-tools button{padding-inline:9px;font-size:12px}}
 @media(max-height:500px){.explore-tools{top:72px}#walk-pad{bottom:16px}}
 
 /* ── Phones and slow machines ──
