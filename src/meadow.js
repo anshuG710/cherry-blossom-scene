@@ -84,7 +84,7 @@ function liteBlades(own) {
         float dry=smoothstep(.3,.75,vLeaf.y);vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
         fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7)*(.78+.5*vLeaf.w);fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
         float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));vec4 s=uShadeAt*vec4(rootPoint+vec3(0.,.25,0.),1.);vec3 q=s.xyz/s.w;float lit=q.x>.01&&q.y>.01&&q.x<.99&&q.y<.99&&q.z<1.?shadeTap(q.xy,q.z-.0015):1.;
-        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.-.25*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
+        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO*openAt(rootPoint,vec3(0.,1.,0.))),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.-.25*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
     fragmentShader: `varying vec3 vLight;varying vec3 vAdd;void main(){gl_FragColor=vec4(vLight+vAdd,1.);${leafEnd}}` });
 }
 

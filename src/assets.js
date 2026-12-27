@@ -14,6 +14,7 @@ import glowDusk from './assets/real/sky-dusk.bin';
 import glowNight from './assets/real/sky-night.bin';
 import glowRain from './assets/real/sky-rain.bin';
 import glowMist from './assets/real/sky-mist.bin';
+import open from './assets/real/open.png';
 import landHeight from './assets/real/land-height.webp';
 import landNormal from './assets/real/land-normal.webp';
 import landMask from './assets/real/land-mask.webp';
@@ -128,6 +129,7 @@ export async function loadAssets(skyNames, anisotropy, onProgress) {
   });
   for (const key of skyNames) job(out.sky, key, out.loadSky(key));
   job(out.data, 'landNormal', texture(build.lite ? smallLandNormal : landNormal, { anisotropy })); job(out.data, 'landMask', texture(build.lite ? smallLandMask : landMask));
+  job(out.data, 'open', texture(open, { mips: false }));
   job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin));
   await Promise.all(jobs);
   return out;

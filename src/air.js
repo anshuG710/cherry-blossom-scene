@@ -28,18 +28,18 @@ export function makeAir(renderer, tier) {
       uniform vec4 uAir;uniform vec3 uHaze,uGlow,uSun,uSunDir;uniform sampler2D uNoise,uShade,uLampMap;uniform mat4 uShadeAt;uniform float uLamps;uniform vec4 uUplight;uniform vec3 uLampArea;
       uniform vec3 eye,corner,across,upward;uniform vec2 drift;uniform float dust,steam,lamp;${valleyGLSL}
       // Billows: slow large shapes bend the small ones, so the mist curls instead of sliding past like a picture.
-      float billow(vec3 p){vec2 q=p.xz+drift;vec4 wide=texture2D(uNoise,(q*.55+p.y*vec2(1.3,-.9))*.0061);vec2 bend=(wide.ab-.5)*9.;vec4 fine=texture2D(uNoise,(q*1.25+bend+p.y*vec2(-1.7,1.1))*.0113);
-       return wide.a*.42+wide.b*.20+fine.a*.24+fine.b*.14;}
+      float billow(vec3 p){vec2 q=p.xz+drift;vec4 wide=texture2D(uNoise,(q*.55+p.y*vec2(1.3,-.9))*.0061);vec2 bend=(wide.ab-.5)*9.;vec4 fine=texture2D(uNoise,(q*1.25+bend+p.y*vec2(-1.7,1.1))*.0068);
+       return wide.a*.46+wide.b*.25+fine.a*.20+fine.b*.09;}
       float sunAt(vec3 p){vec4 c=uShadeAt*vec4(p,1.);vec3 q=c.xyz/c.w;if(q.x<.01||q.y<.01||q.x>.99||q.y>.99||q.z>1.)return 1.;float lit=step(q.z-.0008,unpackRGBAToDepth(texture2D(uShade,q.xy)));vec2 rim=min(q.xy,1.-q.xy);return mix(1.,lit,smoothstep(.01,.06,min(rim.x,rim.y)));}
       void main(){
         vec3 at=cellAt();if(at.z>=SLICES){gl_FragColor=vec4(0.);return;}
         vec3 dir=normalize(corner+across*at.x+upward*at.y);float from=at.z<.5?.05:sliceAt(at.z),to=sliceAt(at.z+1.);
         float mu=dot(dir,uSunDir),facing=pow(clamp(mu*.5+.5,0.,1.),7.),turn=fract(52.9829189*fract(dot(floor(at.xy*uFogGrid.xy),vec2(.06711056,.00583715))+at.z*.137));
         // Light leans forward through mist: strongest when looking towards the sun.
-        float ahead=.0383/pow(max(1.5184-1.44*mu,.02),1.5),round=.0796;vec3 sum=vec3(0.);float thick=0.;
+        float ahead=.0509/pow(max(1.36-1.2*mu,.02),1.5),round=.0796;vec3 sum=vec3(0.);float thick=0.;
         for(int i=0;i<${looks};i++){
           float d=from*pow(to/from,(float(i)+turn)/${looks}.);vec3 p=eye+dir*d;
-          float cloud=smoothstep(.34,.68,billow(p))*1.9+.06,height=exp(-uAir.z*max(p.y-1.,-2.));
+          float cloud=smoothstep(.30,.72,billow(p))*1.75+.14,height=exp(-uAir.z*max(p.y-1.,-2.));
           float mist=uAir.y*height*cloud;                                            // the weather's own mist
           mist+=steam*exp(-max(bankAt(p.xz),0.)*.30-max(p.y-.2,0.)*.85)*cloud;     // breath of the river on a cool morning
           float motes=dust*exp(-max(p.y-1.,0.)*.035)*(.55+.45*cloud),all=mist+motes,sun=uSun.r+uSun.g+uSun.b>.001?sunAt(p):1.;
@@ -71,8 +71,6 @@ export function makeAir(renderer, tier) {
   }
   return {
     scattered, gathered, drift, dust, steam, lamp,
-    /** Keep the reflection out of it: the river's own camera sees the plain haze. */
-    pause(on) { reach.w = on ? 0 : 1; },
     update(camera) {
       size(camera.aspect); camera.updateMatrixWorld(); reach.w = 1;
       const t = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / camera.zoom, e = camera.matrixWorld.elements; eye.value.setFromMatrixPosition(camera.matrixWorld);

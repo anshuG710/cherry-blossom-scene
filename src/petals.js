@@ -58,7 +58,7 @@ export function makePetals(scene, assets, trees, tier) {
 /** Weather you can see in the air: a wrapped volume of rain, splashes, and gusts thick with blossom. All motion is on the GPU. */
 export function makeWeatherAir(scene, assets, tier) {
   const amounts = { rain: { value: 0 }, storm: { value: 0 } }, eye = { value: new THREE.Vector3() }, light = { value: new THREE.Color(1, 1, 1) };
-  const instanced = (base, count) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, base.attributes[k]); const a = new Float32Array(count * 4); for (let i = 0; i < a.length; i++) a[i] = rand(); g.setAttribute('seed4', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count; return g; };
+  const instanced = (base, count, ranked) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, base.attributes[k]); const a = new Float32Array(count * 4); for (let i = 0; i < a.length; i++) a[i] = i % 4 === 3 && ranked ? (i >> 2) / count : rand(); g.setAttribute('seed4', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count; return g; };
   const base = { uTime: shared.uTime, uWind: shared.uWind, eye, light };
   const common = `attribute vec4 seed4;uniform vec3 eye;${windGLSL}`;
   const rain = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1), [2600, 6500, 12000][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.rain }, side: THREE.DoubleSide,
@@ -79,20 +79,20 @@ export function makeWeatherAir(scene, assets, tier) {
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` }));
-  // Hanami-fubuki: a blizzard of blossom.
+  // Petals the wind carries through the picture: a few on any day, a blizzard (hanami-fubuki) in the petal storm.
   const flurryMaterial = petalMaterial(assets.color.blossom);
   extend(flurryMaterial, 'flurry', { ...base, amount: amounts.storm }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${common}uniform float amount;
       mat3 tumble(vec3 a){vec3 s=sin(a),c=cos(a);return mat3(c.y*c.z,c.y*s.z,-s.y,s.x*s.y*c.z-c.x*s.z,s.x*s.y*s.z+c.x*c.z,s.x*c.y,c.x*s.y*c.z+s.x*s.z,c.x*s.y*s.z-s.x*c.z,c.x*c.y);}mat3 spin;`)
-      .replace('#include <beginnormal_vertex>', 'spin=tumble(vec3(uTime*(2.+seed4.w*3.)+seed4.x*40.,uTime*(1.+seed4.y*2.)+seed4.z*40.,sin(uTime*1.7+seed4.y*30.)*1.4));vec3 objectNormal=spin*normal;')
+      .replace('#include <beginnormal_vertex>', 'spin=tumble(vec3(uTime*(2.+fract(seed4.w*97.)*3.)+seed4.x*40.,uTime*(1.+seed4.y*2.)+seed4.z*40.,sin(uTime*1.7+seed4.y*30.)*1.4));vec3 objectNormal=spin*normal;')
       .replace('#include <begin_vertex>', `vec3 box=vec3(46.,20.,46.);vec3 w=windAt(eye.xz*.2);
-        vec3 p=seed4.xyz*box+vec3(w.x*2.2,-.85-seed4.w*.5,w.z*2.2)*uTime*1.4;p+=vec3(sin(uTime*1.3+seed4.w*50.+p.y*.7),sin(uTime*.9+seed4.x*50.)*.6,cos(uTime*1.1+seed4.z*50.+p.x*.4))*.8;
-        p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*seed4.w)*step(seed4.w,amount)*smoothstep(.5,1.6,d)*smoothstep(23.,17.,d);`);
+        vec3 p=seed4.xyz*box+vec3(w.x*2.2,-.85-fract(seed4.w*97.)*.5,w.z*2.2)*uTime*1.4;p+=vec3(sin(uTime*1.3+seed4.w*50.+p.y*.7),sin(uTime*.9+seed4.x*50.)*.6,cos(uTime*1.1+seed4.z*50.+p.x*.4))*.8;
+        p=mod(p-eye+box*.5,box)-box*.5+eye;float d=distance(p,cameraPosition);vec3 transformed=p+spin*position*(.9+.6*fract(seed4.w*53.))*step(seed4.w,amount)*smoothstep(.5,1.6,d)*smoothstep(23.,17.,d);`);
   });
-  const flurry = new THREE.Mesh(instanced(petalGeometry(.075), [1400, 4200, 8500][tier]), flurryMaterial);
+  const most = [1400, 4200, 8500][tier], flurry = new THREE.Mesh(instanced(petalGeometry(.075), most, true), flurryMaterial);
   for (const mesh of [rain, splash, flurry]) { mesh.frustumCulled = false; mesh.layers.set(2); mesh.visible = false; scene.add(mesh); } rain.renderOrder = splash.renderOrder = 5;
   return { rain, splash, flurry, update(camera, target, sky) {
     eye.value.copy(camera.position); if (target) { const d = Math.min(16, camera.position.distanceTo(target) * .5); eye.value.lerp(target, d / Math.max(1, camera.position.distanceTo(target))); }
-    rain.visible = splash.visible = amounts.rain.value > .01; flurry.visible = amounts.storm.value > .01; if (sky) light.value.copy(sky);
+    rain.visible = splash.visible = amounts.rain.value > .01; flurry.visible = amounts.storm.value > .004; flurry.geometry.instanceCount = Math.min(most, Math.ceil(most * amounts.storm.value) + 1); if (sky) light.value.copy(sky);
   }, set(rainAmount, stormAmount) { amounts.rain.value = rainAmount; amounts.storm.value = stormAmount; } };
 }

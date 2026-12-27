@@ -16,7 +16,7 @@ export function makePost(renderer, scene, camera) {
   const main = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
   const shade = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), rays = half(), beams = half(), blur = half(), mips = Array.from({ length: 6 }, () => half());
   const lens = { value: new THREE.Vector2() }, range2 = { value: new THREE.Vector2() }, texel = { value: new THREE.Vector2() }, depth = { value: main.depthTexture };
-  const settings = { bloom: .3, exposure: 1, saturation: 1, night: 0, rays: .5, ao: 1, blur: 0, focus: 20, grain: 1 };
+  const settings = { bloom: .3, exposure: 1, saturation: 1, night: 0, rays: .5, ao: 1, murk: 0, blur: 0, focus: 20, grain: 1 };
 
   const occlusion = pass(`varying vec2 vUv;uniform float reach;${depthGLSL}${hashGLSL}
     void main(){vec3 p=viewAt(vUv);float z=-p.z;if(z>95.){gl_FragColor=vec4(1.);return;}
@@ -43,7 +43,7 @@ export function makePost(renderer, scene, camera) {
      for(int i=1;i<56;i++){float r=sqrt(float(i)/56.),a=float(i)*2.39996;vec2 uv=vUv+vec2(cos(a),sin(a))*r*texel*22.;float c=coc(uv),z=viewZ(texture2D(depth,uv).r);
       float reach=z>z0?min(c,c0*1.6):c;float w=smoothstep(r-.12,r+.12,reach);vec3 s=min(texture2D(map,uv).rgb,vec3(30.));w*=1.+dot(s,vec3(.12));sum+=s*w;total+=w;}
      gl_FragColor=vec4(sum/total,1.);}`, { map: { value: main.texture }, depth, lens, range2, texel, aperture: { value: 0 }, focus: { value: 20 } });
-  const finish = pass(`varying vec2 vUv;uniform sampler2D map;uniform sampler2D ao;uniform sampler2D glow;uniform sampler2D shafts;uniform vec2 texel;uniform float bloom,exposure,saturation,time,aoAmount,shaftAmount,grain;${depthGLSL}${hashGLSL}
+  const finish = pass(`varying vec2 vUv;uniform sampler2D map;uniform sampler2D ao;uniform sampler2D glow;uniform sampler2D shafts;uniform vec2 texel;uniform float bloom,exposure,saturation,time,aoAmount,murk,shaftAmount,grain;${depthGLSL}${hashGLSL}
     uniform float toneMappingExposure;
     ${'${TONE}'}
     // Film grain from an integer hash: float hashes leave faint columns in clear sky.
@@ -56,7 +56,8 @@ export function makePost(renderer, scene, camera) {
       vec3 a=texture2D(map,vUv+vec2(texel.x,0.)).rgb,b=texture2D(map,vUv-vec2(texel.x,0.)).rgb,d=texture2D(map,vUv+vec2(0.,texel.y)).rgb,e=texture2D(map,vUv-vec2(0.,texel.y)).rgb;
       vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));c=clamp(c+(c-(a+b+d+e)*.25)*.32,lo,hi);
       #endif
-      if(aoAmount>0.){float k=softAO();float l=dot(c,vec3(.2126,.7152,.0722));k=mix(k,1.,smoothstep(.6,3.,l)*.6);c*=mix(vec3(1.),mix(vec3(.10,.09,.12),vec3(1.),k),aoAmount);}
+      if(aoAmount>0.){float k=mix(1.,softAO(),exp(-viewZ(texture2D(depth,vUv).r)*murk));   // mist in front of a dark corner lights it up again
+        float l=dot(c,vec3(.2126,.7152,.0722));k=mix(k,1.,smoothstep(.6,3.,l)*.6);c*=mix(vec3(1.),mix(vec3(.10,.09,.12),vec3(1.),k),aoAmount);}
       c+=texture2D(glow,vUv).rgb*bloom;if(shaftAmount>0.){vec2 q=texel*5.;c+=(texture2D(shafts,vUv).rgb*2.+texture2D(shafts,vUv+q).rgb+texture2D(shafts,vUv-q).rgb+texture2D(shafts,vUv+vec2(q.x,-q.y)).rgb+texture2D(shafts,vUv+vec2(-q.x,q.y)).rgb+texture2D(shafts,vUv+vec2(q.x*1.7,0.)).rgb+texture2D(shafts,vUv-vec2(0.,q.y*1.7)).rgb)*.125*shaftAmount;}
       c=max(c,0.)*exposure;
       c=CustomToneMapping(c);                                    // the film stock: tone curve, grade and vignette (film.js)
@@ -64,7 +65,7 @@ export function makePost(renderer, scene, camera) {
       c=pow(c,vec3(1./2.2));
       c+=grains()*.011*grain*(1.-.6*l);
       gl_FragColor=vec4(clamp(c,0.,1.),1.);}`.replace('${TONE}', filmCurve()),
-  { map: { value: main.texture }, ao: { value: shade.texture }, glow: { value: mips[0].texture }, shafts: { value: rays.texture }, depth, lens, range2, texel: { value: new THREE.Vector2() }, bloom: { value: .1 }, exposure: { value: 1 }, saturation: { value: 1 }, ...gradeUniforms, time: { value: 0 }, aoAmount: { value: 1 }, shaftAmount: { value: 0 }, grain: { value: 1 }, toneMappingExposure: { value: 1 } });
+  { map: { value: main.texture }, ao: { value: shade.texture }, glow: { value: mips[0].texture }, shafts: { value: rays.texture }, depth, lens, range2, texel: { value: new THREE.Vector2() }, bloom: { value: .1 }, exposure: { value: 1 }, saturation: { value: 1 }, ...gradeUniforms, time: { value: 0 }, aoAmount: { value: 1 }, murk: { value: 0 }, shaftAmount: { value: 0 }, grain: { value: 1 }, toneMappingExposure: { value: 1 } });
   finish.defines = { SHARPEN: 1 };
 
   // One pixel that answers "how far away is what I am pointing at?" for tap-to-focus.
@@ -94,7 +95,7 @@ export function makePost(renderer, scene, camera) {
     camera.getWorldDirection(ahead); const facing = ahead.dot(shared.uSunDir.value); sun.copy(shared.uSunDir.value).multiplyScalar(500).add(camera.position).project(camera);
     const visible = facing > 0 ? THREE.MathUtils.smoothstep(facing, .25, .7) : 0; finish.uniforms.shaftAmount.value = settings.rays * visible;
     if (visible * settings.rays > .001) { shaft.uniforms.sun.value.set(sun.x * .5 + .5, sun.y * .5 + .5, 1); draw(shaft, beams); comb.uniforms.map.value = beams.texture; draw(comb, rays); }
-    const u = finish.uniforms; u.map.value = picture; u.bloom.value = settings.bloom; u.exposure.value = settings.exposure; u.saturation.value = settings.saturation; u.time.value = time; u.aoAmount.value = settings.ao; u.grain.value = settings.grain;
+    const u = finish.uniforms; u.map.value = picture; u.bloom.value = settings.bloom; u.exposure.value = settings.exposure; u.saturation.value = settings.saturation; u.time.value = time; u.aoAmount.value = settings.ao; u.murk.value = settings.murk; u.grain.value = settings.grain;
     draw(finish, null); renderer.shadowMap.autoUpdate = shadows;
   }
   const spare = []; function scratch(i) { const m = mips[i]; spare[i] ||= half(); if (spare[i].width !== m.width || spare[i].height !== m.height) spare[i].setSize(m.width, m.height); return spare[i]; }

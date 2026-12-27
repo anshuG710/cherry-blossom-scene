@@ -26,6 +26,7 @@ import { ground } from './landscape.js';
 import { sampleWind } from './weather.js';
 import { makeNight } from './night.js';
 import { makeAir } from './air.js';
+import { makeMotes } from './motes.js';
 import { installSoftShadows, makeOccluders } from './shade.js';
 import { makeHouse } from './house.js';
 import { makeBridge } from './bridge.js';
@@ -71,7 +72,7 @@ scene.updateMatrixWorld(true);
 const meadow=makeMeadow(scene,assets,tier,land);
 const river=makeRiver(scene,renderer,assets,meadow.stones,tier);
 const petals=makePetals(scene,assets,cherries,tier);
-const air=makeWeatherAir(scene,assets,tier);
+const air=makeWeatherAir(scene,assets,tier),motes=makeMotes(scene,tier);
 makeBridge(scene);
 const bench=makeBench(scene,ground);
 const benches=[bench,makeBench(scene,ground,benchPlaces[1])];
@@ -112,7 +113,7 @@ function applyQuality(index){
  if(lite){qualityIndex=0;renderer.toneMapping=THREE.CustomToneMapping;return applyStep(pacer.step);}
  qualityIndex=index;const q=qualityLevels[index];
  const ratio=capture?+(query.get('ratio')||1):Math.min(devicePixelRatio,q.ratio,Math.sqrt(2500000/(innerWidth*innerHeight)));
- renderer.setPixelRatio(ratio);post.setSize(innerWidth,innerHeight,ratio);
+ renderer.setPixelRatio(ratio);post.setSize(innerWidth,innerHeight,ratio);shared.uView.value=innerHeight*ratio;
  // The full pipeline tone-maps in its last pass; otherwise every material applies the same film curve itself.
  const tone=q.effects?THREE.NoToneMapping:THREE.CustomToneMapping,changed=renderer.toneMapping!==tone||renderer.shadowMap.enabled!==q.shadows;
  renderer.toneMapping=tone;renderer.shadowMap.enabled=q.shadows;
@@ -136,14 +137,16 @@ function light(){
  sun.position.copy(state.direction).multiplyScalar(130).add(sun.target.position);
  scene.environmentIntensity=state.env;
  shared.uSunColor.value.copy(state.sunColor).multiplyScalar(Math.min(1.4,state.intensity*.28));
- shared.uAir.value.set(state.air*(.35+settings.fog*1.85),settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004,.15,(1-cover.amount)*.9);
+ shared.uAir.value.set(state.air*(.35+settings.fog*1.85),settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004,.15,(1-cover.amount)*.78);
  shared.uWind.value=settings.wind;
  shared.uSun.value.copy(state.sunColor).multiplyScalar(state.intensity);
  river.uniforms.ambient.value.copy(state.ambient);
  post.settings.bloom=.02+settings.bloom*(.16+night*.12);post.settings.exposure=state.exposure;post.settings.night=night;
- post.settings.rays=(1-cover.amount*.8)*(.06+settings.fog*.26)*(1-night*.8);shared.uFrame.value.z=.26+night*.10;shared.uFrame.value.w=night;
+ post.settings.rays=(1-cover.amount*.8)*(.03+settings.fog*.13)*(1-night*.8);shared.uFrame.value.z=.26+night*.10;shared.uFrame.value.w=night;
  // Dust that shows the beams, steam over cool water, and shadows that lose their edge as cloud spreads the sun.
- fogbank.dust.value=(.0007+settings.fog*.0052)*(1-cover.amount*.75)*(1-night*.35);fogbank.steam.value=state.steam*(.006+settings.fog*.045);fogbank.lamp.value=1+cover.amount;
+ fogbank.dust.value=(.0004+settings.fog*.0019)*(1-cover.amount*.75)*(1-night*.35);fogbank.steam.value=state.steam*(.006+settings.fog*.045);fogbank.lamp.value=1+cover.amount;
+ post.settings.murk=shared.uAir.value.x+shared.uAir.value.y*1.4+fogbank.dust.value;
+ motes.amount.value=(.35+settings.fog*.9)*(1-cover.amount)*(1-night*.7);
  sun.shadow.radius=259/76*(.016+cover.amount*.06);
  renderer.toneMappingExposure=state.exposure;eye.day=eye.now=state.exposure;
  nightSky.set(night*(1-cover.amount),state.direction);
@@ -269,22 +272,24 @@ let shadowsRest=0;
 const amid=()=>closeup.kinds[1].mesh.visible;
 function frameUp(){renderer.getDrawingBufferSize(frameSize);shared.uFrame.value.x=1/frameSize.x;shared.uFrame.value.y=1/frameSize.y;}
 const frameSize=new THREE.Vector2();
-/** Once the sun's shadow map is redrawn: hand it to everyone who looks it up, and refresh the map of casters. */
-function shaded(drawn){shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;if(drawn)occluders.update();}
+// Drawn before anything else and right after the sun's shadow map: hands a fresh map to everyone who looks it up by hand.
+let recast=false;const herald=new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,0,0,0,0],3)),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,fog:false}));
+herald.name='herald';herald.frustumCulled=false;herald.renderOrder=-1e6;herald.layers.set(2);herald.onBeforeRender=()=>{if(!recast)return;recast=false;shaded();occluders.update();};scene.add(herald);
+function shaded(){shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;}
 function drawLite(){
- let drawn=false;if(shadowsDue&&--shadowsRest<=0){drawn=renderer.shadowMap.needsUpdate=true;shadowsDue=false;shadowsRest=5;}
+ if(shadowsDue&&--shadowsRest<=0){recast=renderer.shadowMap.needsUpdate=true;shadowsDue=false;shadowsRest=5;}
  river.reflect(camera,amid()?16:4,mirrored.prepare,mirrored.finish);
  if(renderFrame%2||capture)fogbank.update(camera);
- frameUp();renderer.setRenderTarget(null);renderer.render(scene,camera);shaded(drawn);
+ frameUp();renderer.setRenderTarget(null);renderer.render(scene,camera);shaded();
 }
 function draw(){
  if(lite)return drawLite();
  const every=qualityLevels[qualityIndex].reflectionEvery;
- let drawn=false;if(shadowsDue||renderFrame%[6,3,2][qualityIndex]===0){drawn=renderer.shadowMap.needsUpdate=true;shadowsDue=false;}
+ if(shadowsDue||renderFrame%[6,3,2][qualityIndex]===0){renderer.shadowMap.needsUpdate=true;recast=renderer.shadowMap.enabled;shadowsDue=false;}
  river.reflect(camera,amid()?every*4:every,mirrorPrepare,mirrorFinish);
  fogbank.update(camera);frameUp();
  if(qualityLevels[qualityIndex].effects)post.render(elapsed);else{renderer.setRenderTarget(null);renderer.render(scene,camera);}
- shaded(drawn&&renderer.shadowMap.enabled);
+ shaded();
 }
 function advance(rawDt){
  const dt=Math.min(rawDt,.05);elapsed+=dt;renderFrame++;
@@ -293,7 +298,7 @@ function advance(rawDt){
  ease('wet',weather.rain,weather.name==='rain'?.35:.07,dt);
  if(changed)light();
  const wind=gusts();shared.uTime.value=elapsed;shared.uWind.value=wind;shared.uWet.value=weather.wet;shared.uRain.value=weather.rain;shared.uPetals.value=Math.min(1.35,.35+settings.petals*.75+weather.storm*.4);
- air.set(weather.rain,weather.storm);air.update(camera,controls.target,clouded);
+ air.set(weather.rain,Math.max(weather.storm,settings.petals*(.02+.09*Math.min(1,wind))*(1-weather.rain*.8)));motes.update(camera,controls.target);air.update(camera,controls.target,clouded);
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4),settings.river);
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
@@ -341,11 +346,11 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={lite,shared,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},
-  async step(seconds=.4,dt=.05){shadowsRest=0;await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw();},
+  async step(seconds=.4,dt=.05){shadowsRest=0;river.refresh();await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw();},
   sky(name){return assets.loadSky(name);},info(){const i=renderer.info;i.autoReset=false;i.reset();advance(.02);draw();const seen={calls:i.render.calls,triangles:i.render.triangles};i.autoReset=true;return {...seen,textures:i.memory.textures,programs:i.programs.length};}};
 }
 if(lite){

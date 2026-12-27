@@ -72,6 +72,8 @@ export function makeSky(scene, renderer, assets) {
         float facing=pow(clamp(mu*.5+.5,0.,1.),7.);
         c=mix(c,mix(uHaze,uGlow,facing*uAir.w),clamp(veil+smoothstep(.10,-.02,d.y)*.55,0.,1.));
         c+=flash;
+        // In thick mist the sky sinks into the same air as the hills in front of it.
+        float murk=max(uAir.y-.004,0.);if(murk>0.){float rise=clamp(d.y*60.,-20.,20.),shape=abs(rise)>.01?(1.-exp(-rise))/rise:1.;c=mix(c,mix(uHaze,uGlow,pow(clamp(dot(d,uSunDir)*.5+.5,0.,1.),7.)*uAir.w),1.-exp(-murk*400.*shape));}
         if(uFogReach.w>.5){vec4 fog=fogAt(d*uFogReach.y*1.2,uFogReach.y*1.2);c=c*fog.a+fog.rgb;}
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
@@ -92,11 +94,12 @@ export function makeSky(scene, renderer, assets) {
       gl_FragColor=vec4(mix(up,below,smoothstep(.02,-.18,d.y)),1.);}`,
   })); lightScene.add(probe);
   const pmrem = build.lite ? null : new THREE.PMREMGenerator(renderer), nine = new THREE.LightProbe(); if (build.lite) scene.add(nine);
+  const bright = { value: 1 };
   // Phones: the same sky and ground unrolled into one small picture, whose softer copies serve rougher surfaces.
   const unrolled = build.lite ? new THREE.WebGLRenderTarget(256, 128, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, wrapS: THREE.RepeatWrapping }) : null;
-  const unroll = unrolled && new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms, vertexShader: 'varying vec2 at;void main(){at=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
-    fragmentShader: `varying vec2 at;${skyGLSL}
-      void main(){float a=(at.x-.5)*6.2831853,e=(at.y-.5)*3.14159265;vec3 d=vec3(sin(a)*cos(e),sin(e),-cos(a)*cos(e)),up=min(skyColor(normalize(vec3(d.x,max(d.y,.03),d.z))),vec3(9.));gl_FragColor=vec4(mix(up,below,smoothstep(.02,-.18,d.y)),1.);}` })), flat = new THREE.Camera(), unrollStage = new THREE.Scene();
+  const unroll = unrolled && new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { ...uniforms, uBright: bright }, vertexShader: 'varying vec2 at;void main(){at=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `varying vec2 at;uniform float uBright;${skyGLSL}
+      void main(){float a=(at.x-.5)*6.2831853,e=(at.y-.5)*3.14159265;vec3 d=vec3(sin(a)*cos(e),sin(e),-cos(a)*cos(e)),up=min(skyColor(normalize(vec3(d.x,max(d.y,.03),d.z))),vec3(9.));gl_FragColor=vec4(mix(up,below,smoothstep(.02,-.18,d.y))*uBright,1.);}` })), flat = new THREE.Camera(), unrollStage = new THREE.Scene();
   if (unroll) { unroll.frustumCulled = false; unrollStage.add(unroll); shared.uEnv.value = unrolled.texture; }
   let environment = null, dirty = true, lastKey = '', wait = 0;
   const state = { ready: false, sunColor: new THREE.Color(), intensity: 0, env: 1, exposure: 1, air: .002, direction: new THREE.Vector3(0, 1, 0), night: 0, ambient: new THREE.Color() };
@@ -124,7 +127,7 @@ export function makeSky(scene, renderer, assets) {
     const lerp3 = (key) => {
       const clear = (1 - mix) * A[key] + mix * B[key]; return C ? clear + (C[key] - clear) * amount : clear;
     };
-    state.env = lerp3('env'); state.exposure = lerp3('exposure') * (1 + amount * (dusk * .35 + night * .25)); state.air = lerp3('air');
+    state.env = lerp3('env'); state.exposure = lerp3('exposure') * (1 + amount * (dusk * .35 + night * .25)); state.air = lerp3('air'); bright.value = state.env;
     state.intensity = ((1 - mix) * A.light + mix * B.light) * (1 - amount * (1 - (C ? C.light / 5 : 1)));
     state.sunColor.set(A.sun).lerp(tint.set(B.sun), mix); if (C) state.sunColor.lerp(tint.set(C.sun), amount * .6);
     a.copy(direction(A.azimuth, A.elevation)); b.copy(direction(B.azimuth, B.elevation));

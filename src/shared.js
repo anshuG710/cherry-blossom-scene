@@ -121,11 +121,12 @@ export const bakedNoise = glsl => glsl.replace(NOISE, 'uniform sampler2D uNoise;
 
 // ── Light from the photographed sky ──────────────────────────────────────────
 // How much of the sky a spot can see, measured once from every direction (scripts/realism/bake-open.cjs): skylight is
-// dim under the cherry, beneath eaves and between houses. r at the ground, g four metres up, b eight.
+// dim under the cherry, beneath eaves and between houses. r at the ground, g four metres up, b height of the roof or
+// crown overhead (16 m = 1). What light the ground and walls throw back keeps even a closed-in corner from going black.
 const openGLSL = `
 uniform sampler2D uOpen;
-float openAt(vec3 p,vec3 n){vec2 q=(p.xz+n.xz*.55+vec2(64.,76.))/128.;if(q.x<.0||q.y<.0||q.x>1.||q.y>1.)return 1.;vec3 c=texture2D(uOpen,q).rgb;float y=p.y+max(n.y,-.2)*.4;
- float seen=mix(mix(mix(c.r,c.g,smoothstep(1.4,4.,y)),c.b,smoothstep(4.,8.,y)),1.,smoothstep(8.,13.,y));vec2 rim=min(q,1.-q);return mix(1.,seen,smoothstep(0.,.05,min(rim.x,rim.y)));}
+float openAt(vec3 p,vec3 n){vec2 q=(p.xz+n.xz*.55+vec2(64.,76.))/128.;if(q.x<.0||q.y<.0||q.x>1.||q.y>1.)return 1.;vec3 c=textureLod(uOpen,q,0.).rgb;float y=p.y+max(n.y,-.2)*.4,top=c.b*16.;
+ float seen=mix(mix(c.r,c.g,smoothstep(1.4,4.,y)),1.,max(smoothstep(4.,13.,y),top>.5?smoothstep(top-.8,top-.15,y):0.));vec2 rim=min(q,1.-q);return mix(1.,.3+.7*seen,smoothstep(0.,.05,min(rim.x,rim.y)));}
 `;
 // The light build has no filtered cube of the sky; one small unrolled picture with soft copies does the same work.
 const envGLSL = `
@@ -158,7 +159,7 @@ float shadeTap(vec2 q,float z){return step(z,unpackRGBAToDepth(texture2D(uShade,
 float shadeAt(vec3 p){vec4 c=uShadeAt*vec4(p,1.);vec3 q=c.xyz/c.w;if(q.x<.01||q.y<.01||q.x>.99||q.y>.99||q.z>1.)return 1.;q.z-=.0012;
  return .25*(shadeTap(q.xy+vec2(-.0011,.0004),q.z)+shadeTap(q.xy+vec2(.0011,-.0004),q.z)+shadeTap(q.xy+vec2(.0004,.0011),q.z)+shadeTap(q.xy+vec2(-.0004,-.0011),q.z));}
 `;
-export const leafGLSL = () => `${lightGLSL()}
+export const leafGLSL = () => `${lightGLSL()}${openGLSL}
 /** Light on a thin surface at p facing n. through: what glows through it; open: how much sky it sees; lit: sunlight that gets there. */
 void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
  vec3 look=p-cameraPosition;float facing=dot(n,uSunDir);
@@ -166,7 +167,7 @@ void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
  vec3 sky=skyAt(n)*open,c=uSun*.31831*(soft+through*glow)*lit+sky;if(uLamps>.001)c+=lampLight(p,n);
  vec4 air=hazeAt(look);vLight=c*air.a;vAdd=air.rgb+(uSun*.31831*soft*lit+sky)*air.a*SHEEN;}
 `;
-export const leafUniforms = () => pick([...hazeUniforms, 'uLampMap', 'uLamps', 'uUplight', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise']);
+export const leafUniforms = () => pick([...hazeUniforms, 'uLampMap', 'uLamps', 'uUplight', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
 export const leafEnd = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir', 'uFog', 'uFogGrid', 'uFogReach', 'uFogView', 'uGradeLow', 'uGradeHigh', 'uFrame'];
 const patched = new WeakSet();
