@@ -9,6 +9,7 @@ import { makeYards, POLES } from './yard.js';
 import { makeFields } from './fields.js';
 import { makeCrowd } from './crowd.js';
 import { makeBeasts } from './beasts.js';
+import { makeLife } from './life.js';
 import { gather, objectMaterial, place } from './objects.js';
 import { villageMaterials, kit, settle, raise, box, timber, slab, round, turned, paint } from './build.js';
 import { shoji } from '../joinery.js';
@@ -45,7 +46,7 @@ export function makeVillage(scene, tier, world) {
   shared.uHomeMap.value = homeMap();
   const coarse = {}, fine = {}, things = {}, lamps = [], doors = [], smoke = [], pools = [], info = {}, matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
   const at = ({ x, z, angle = 0 }, make, s = null) => { const c = kit(), f = kit(), y = ground(x, z), out = make(c, f, s); matrix.compose(new THREE.Vector3(x, y, z), turn.setFromAxisAngle(up, angle), new THREE.Vector3(1, 1, 1)); settle(c, coarse[quarter(x, z)] ??= {}, matrix, y); const cell = `${Math.round(x / 17)},${Math.round(z / 17)}`; settle(f, fine[cell] ??= {}, matrix, y);
-    for (const k of [c, f]) for (const t of k.things ?? []) { const m = matrix.clone().multiply(place(t.x, t.y, t.z, t.ry, t.scale, t.rx, t.rz)), px = m.elements[12], pz = m.elements[14]; (things[`${Math.round(px / 15)},${Math.round(pz / 15)}`] ??= []).push({ name: t.name, matrix: m, base: s && Math.abs(t.x) < s.w / 2 && Math.abs(t.z) < s.d / 2 ? -9 : ground(px, pz), tint: t.tint, light: t.light }); } return out; };
+    for (const k of [c, f]) for (const t of k.things ?? []) { const m = matrix.clone().multiply(place(t.x, t.y, t.z, t.ry, t.scale, t.rx, t.rz)), px = m.elements[12], pz = m.elements[14]; (things[`${Math.round(px / 15)},${Math.round(pz / 15)}`] ??= []).push({ name: t.name, matrix: m, base: s && Math.abs(t.x) < s.w / 2 && Math.abs(t.z) < s.d / 2 ? -9 : ground(px, pz), tint: t.tint, light: t.light, low: t.low }); } return out; };
   for (const id of IDS) {
     if (!BUILD[id]) continue; const s = sites[id], y = ground(s.x, s.z), made = at(s, BUILD[id], s); info[id] = made;
     for (const d of made.doors) doors.push({ ...d, id, site: s, y, open: 0 }); for (const [lx, ly, lz, power, reach] of made.lamps) { const p = toWorld(s, lx, lz); lamps.push({ x: p.x, y: y + ly, z: p.z, power, reach, tall: 2, color: [1, .66, .36] }); }
@@ -57,7 +58,7 @@ export function makeVillage(scene, tier, world) {
   const near = Object.entries(fine).filter(([, piles]) => Object.keys(piles).length).map(([cell, piles]) => { const group = new THREE.Group(), meshes = raise(group, piles, { name: 'household', shadow: tier === 2, still: false }), sphere = new THREE.Sphere(), one = new THREE.Box3(); meshes.forEach(m => one.expandByObject(m)); one.getBoundingSphere(sphere); group.name = `near things ${cell}`; root.add(group); return { group, sphere }; });
 
   // Scanned things, cell by cell: all of them close by, a light copy of the bigger ones from there to the middle distance.
-  const scans = Object.entries(things).map(([cell, list]) => { const make = (geometry, name) => { const mesh = new THREE.Mesh(geometry, objectMaterial()); mesh.name = `${name} ${cell}`; mesh.castShadow = tier > 0; mesh.receiveShadow = true; geometry.computeBoundingSphere(); mesh.visible = false; root.add(mesh); return mesh; }, big = list.filter(t => !t.light), light = list.filter(t => t.light); const parts = [big.length && gather(big, build.lite), light.length && gather(light, true)].filter(Boolean), close = make(parts.length > 1 ? mergeGeometries(parts) : parts[0], 'things'), away = big.length ? make(gather(big, true), 'far things') : null; return { close, away, sphere: close.geometry.boundingSphere }; });
+  const scans = Object.entries(things).map(([cell, list]) => { const make = (geometry, name) => { const mesh = new THREE.Mesh(geometry, objectMaterial()); mesh.name = `${name} ${cell}`; mesh.castShadow = tier > 0; mesh.receiveShadow = true; geometry.computeBoundingSphere(); mesh.visible = false; root.add(mesh); return mesh; }, big = list.filter(t => !t.light && !t.low), light = list.filter(t => t.light || t.low), afar = list.filter(t => !t.light); const parts = [big.length && gather(big, build.lite), light.length && gather(light, true)].filter(Boolean), close = make(parts.length > 1 ? mergeGeometries(parts) : parts[0], 'things'), away = afar.length ? make(gather(afar, true), 'far things') : null; return { close, away, sphere: close.geometry.boundingSphere }; });
   // ── Doors ──
   const leaf = {}, unit = { shoji: k => shoji(k, 0, 0, 0, 1, 2.1, { columns: 3, rows: 6, board: .4 }), glass: k => { for (const s of [-1, 1]) k.add('wood', timber(.06, 2.1, .04), s * .47, 1.05, 0); for (const y of [.05, .75, 2.05]) k.add('wood', timber(1, .09, .04), 0, y, 0); k.add('wood', slab(.9, .62, .02), 0, .4, 0); k.add('glass', slab(.9, 1.25, .01), 0, 1.4, 0); }, boards: k => { for (let i = 0; i < 5; i++) k.add('cladding', slab(.195, 2.1, .04, .8 + (i * .37 % .4)), -.4 + i * .2, 1.05, 0); for (const y of [.4, 1.7]) k.add('wood', timber(.96, .12, .03), 0, y, .035); }, red: k => { k.add('paint', box(1, 2.1, .04, '#a3261c', .02), 0, 1.05, 0); for (let i = 1; i < 4; i++) k.add('paint', box(.96, .03, .02, '#7d1b14'), 0, i * .52, .03); k.add('glass', slab(.7, .4, .05), 0, 1.65, 0); } };
   for (const d of doors) for (let i = 0; i < d.panels; i++) (leaf[d.kind] ??= []).push({ d, i });
@@ -73,20 +74,21 @@ export function makeVillage(scene, tier, world) {
   if (build.lite) scene.traverse(o => { if (o.name.startsWith?.('village ')) o.castShadow = o.castShadow && !/wire|glass/.test(o.name); });
 
   const crowd = makeCrowd(root, world, tier), beasts = makeBeasts(root, world, tier, POLES.map(p => ({ ...p, y: ground(p.x, p.z) })));
+  const life = makeLife(root, world, smoke, id => info[id]?.tall ?? (sites[id].kind === 'home' ? 6.6 : 5));
   const lit = shared.uHomeLit.value;
   function showScans(eye) { for (const s of scans) { const d = eye.distanceTo(s.sphere.center) - s.sphere.radius, here = d < (s.close.visible ? 17 : 14) * (build.lite ? .55 : 1); s.close.visible = here; if (s.away) s.away.visible = !here && d < (build.lite ? 34 : 78); } } let doorsStill = false, mirrored = false;
   /** Each frame: `dt` seconds, `dark` how far lamps are on, `eye` the camera. */
-  function update(dt, dark, camera, visitor = null) {
+  function update(dt, dark, camera, visitor = null, tone = null) {
     const eye = camera.position;
     const { works, present, now, climate } = world; if (!mirrored) for (const { group, sphere } of near) group.visible = eye.distanceTo(sphere.center) - sphere.radius < (group.visible ? 34 : 30) * (build.lite ? .6 : 1); if (!mirrored) showScans(eye);
     IDS.forEach(id => { const s = sites[id], here = present[id] ?? 0, up = s.kind === 'home' ? now.hour > 5.2 && now.hour < 22.6 : s.vital ? true : now.hour > 6.5 && now.hour < 21.6, own = id === 'store' && now.hour > 18 && now.hour < 22.4, day = s.open && here && up ? .16 + climate.cloud * .16 : 0, night = dark * (here && up ? 1 : own ? .8 : s.kind === 'home' && !up ? .06 : s.vital || id === 'busstop' ? .3 : .02), goal = works.on[id] * Math.max(day, night) * (s.kind === 'home' ? .85 : 1); lit[INDEX[id]] += (goal - lit[INDEX[id]]) * Math.min(1, dt * 1.6); });
     materials.streetlight.emissiveIntensity = dark * 4.5 * (works.lamps ?? 1);
     let moved = !doorsStill; for (const d of doors) { const s = d.site, busy = world.people.some(p => !p.away && !p.hidden && Math.abs(p.x - s.x) < 9 && Math.abs(p.z - s.z) < 9 && nearDoor(d, p)) || (visitor && nearDoor(d, visitor)), here = present[d.id] ?? 0, airy = climate.temperature > (s.kind === 'home' ? 13 : 9) && climate.rain < 1 && !climate.snowfall && climate.storm < .3, hours = now.hour > (s.kind === 'home' ? 6.6 : 7.6) && now.hour < 18.3, goal = busy || (here && airy && hours) || (d.id === 'firehouse' && world.fire?.known) || (d.id === 'barn' && now.hour > 5.5 && now.hour < 18.5 && climate.storm < .5) || (d.id === 'store' && here && hours) ? 1 : 0; if (Math.abs(goal - d.open) > .001) { d.open = clamp(d.open + Math.sign(goal - d.open) * dt * 1.1); moved = true; } }
     if (moved) { hangDoors(); doorsStill = true; } spin.rotation.z -= dt * (.35 + works.flow * .5) * (1 - world.wild.debris * .6) * (climate.temperature < -3 ? .3 : 1);
-    fields.update(world); crowd.update(dt, camera, visitor, dark); beasts.update(dt, camera, visitor, dark);
+    fields.update(world); crowd.update(dt, camera, visitor, dark); beasts.update(dt, camera, visitor, dark); life.update(dt, camera, dark, tone); if (life.smoke.burn > .02) lit[INDEX[world.fire?.at ?? 'barn']] = Math.max(lit[INDEX[world.fire?.at ?? 'barn']], life.smoke.burn * (2.2 + Math.sin(shared.uTime.value * 13) * .5 + Math.sin(shared.uTime.value * 7.3) * .5));
   }
   const nearDoor = (d, p) => { const s = d.site, c = Math.cos(s.angle), n = Math.sin(s.angle), dx = p.x - s.x, dz = p.z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c; return lx > d.x0 - .4 && lx < d.x1 + .4 && Math.abs(lz - d.z) < 1.5; };
-  return { root, crowd, beasts, lamps, smoke, info, doors, fields, near, wheel, update, materials, poles: POLES,
+  return { root, crowd, beasts, life, lamps, smoke, info, doors, fields, near, wheel, update, materials, poles: POLES,
     /** Buildings the camera should rise over: x, z, reach, height. */
     roofs: IDS.filter(id => BUILD[id] && sites[id].kind !== 'bus' && sites[id].kind !== 'waste').map(id => [sites[id].x, sites[id].z, Math.hypot(sites[id].w, sites[id].d) / 2 + 1.6, info[id].tall + 1.6]),
     mirror(on) { mirrored = on; for (const { group } of near) if (on) { group.userData.was = group.visible; group.visible = false; } else group.visible = group.userData.was ?? group.visible; for (const s of scans) for (const m of [s.close, s.away]) if (m) { if (on) { m.userData.was = m.visible; m.visible = false; } else m.visible = m.userData.was ?? m.visible; } fields.mirror(on); crowd.mirror(on); beasts.mirror(on); } };

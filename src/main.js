@@ -39,7 +39,7 @@ import { makeFishing } from './fishing.js';
 import { makeJapan } from './japan.js';
 import { makeControls } from './controls.js';
 import { makeAmbience } from './ambience.js';
-import { createWorld } from './village/world.js';
+import { createWorld, startFire } from './village/world.js';
 import { makeVillage } from './village/village.js';
 import { makeHours } from './village/hours.js';
 import { makeStorm } from './village/storm.js';
@@ -180,7 +180,7 @@ for(const name of Object.keys(labels)){const input=$(name);const change=event=>{
 /** The light moves on by itself: the slider and its label follow along. */
 function showDay(day,dawn){settings.day=day;settings.dawn=dawn;const input=$('day');input.value=day;$('day-value').value=dawn>0?'Daybreak':labels.day(day);input.style.setProperty('--value',`${day*100}%`);light();}
 hours=makeHours(world,showDay,{flowing:!capture});
-const ambience=makeAmbience();listener.onStep=()=>ambience.footstep(weather.wet);
+const ambience=makeAmbience();listener.onStep=()=>ambience.footstep(weather.wet);storm.onThunder=bolt=>ambience.thunder(bolt);
 const panel=makeControls({hours,settings,weather,camera,controls,renderer,canvas,post,ambience,mobile,walking,
  // A photo is one frame drawn larger than the screen, then the canvas goes back to its usual size.
  snapshot(){
@@ -355,7 +355,7 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4)*shed,settings.river);petals.resting.visible=petals.raft.visible=shed>.04;
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
- const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);const dark=afterDark(settings.day);village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,walking.enabled?listener.root.position:null);lightGate(dark);japan.update(lamps,elapsed,dark);
+ const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);const dark=afterDark(settings.day);village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,walking.enabled?listener.root.position:null,clouded);lightGate(dark);japan.update(lamps,elapsed,dark);
  if(listenerActive){
   listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
   if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),smooth=t*t*t*(t*(t*6-15)+10);
@@ -386,7 +386,7 @@ function advance(rawDt){
  fishing.update(dt);panel.update(dt);
  fogbank.drift.value.x-=(.25+breeze.x*1.3)*dt;fogbank.drift.value.y-=(.1+breeze.z*1.3)*dt;
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
- ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera});
+ ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera,world,village,wet:weather.wet,warm:THREE.MathUtils.smoothstep(world.climate.temperature,3,13),indoor:!!siteAt(camera.position.x,camera.position.z)&&camera.position.y<ground(camera.position.x,camera.position.z)+3.2});
 }
 let stepDue=false,warmth=0;
 const keep=()=>{if(capture)return;try{localStorage.setItem(KEEP,JSON.stringify(world.save()));}catch{/* a private window keeps nothing */}};window.addEventListener('pagehide',keep);
@@ -403,7 +403,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={world,hours,storm,village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={world,hours,storm,fire:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm','snow'])weather[key]=name===key?1:0;weather.grey=0;if(name==='thunder'){weather.rain=1;weather.storm=.8;weather.grey=.9;}weather.wet=weather.rain;weather.lying=name==='snow'?.85:0;light();},

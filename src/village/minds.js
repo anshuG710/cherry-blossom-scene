@@ -48,6 +48,8 @@ function findSpot(w, p, at, tag) {
 function begin(w, p) {
   const s = p.plan.steps[p.plan.i]; if (!s) return finish(p); const found = findSpot(w, p, s.at, s.tag) ?? (s.tag !== 'any' && !s.act ? findSpot(w, p, s.at, 'any') : null);
   if (!found) { p.plan.waited = (p.plan.waited ?? 0) + 1; if (p.plan.waited > 2 && !p.carry) return finish(p); if (p.plan.waited > 6) { p.plan.i++; return; } p.pause = 5; return; }
+  // A brigade doesn't queue at the door: hoses side by side in front, helpers a few steps behind them.
+  if (found.spot.door && p.plan.kind === 'alarm') { const n = VOLUNTEERS.indexOf(p.id), a = found.spot.turn - Math.PI, side = (n % 4 - 1.5) * 1.5, back = n < 4 ? 1.6 : 3.4; found.spot = { ...found.spot, x: found.spot.x + Math.cos(a) * side + Math.sin(a) * back, z: found.spot.z - Math.sin(a) * side + Math.cos(a) * back }; }
   const path = route(p, s.at, found.spot); p.exit = p.inside && p.at && p.at !== s.at ? places()[p.at].site?.front ? 1 : 2 : 0; if (!p.exit && p.at !== s.at) p.at = null; p.path = path; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
   p.toPose = s.pose ?? found.spot.pose; p.toHidden = !!found.spot.hidden || (s.hide ?? false); p.row = found.spot.row ? { ...found.spot.row, x: found.spot.x, z: found.spot.z, s: p.row?.at === s.at ? p.row.s : (p.n * .37) % 1, dir: 1, at: s.at } : null;
 }

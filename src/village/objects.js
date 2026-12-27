@@ -11,7 +11,7 @@ export function useObjects(data) { buffer = data.props; color = data.objects; su
 export const known = name => name in table, boxOf = name => table[name].box, hullOf = name => table[name].hull, names = Object.keys(table);
 /** Geometry of `name`; `far` picks the light copy. Position in metres, standing on y = 0 at its middle. */
 export function shapeOf(name, far = build.lite) {
-  const key = name + (far ? '-far' : ''); if (shapes[key]) return shapes[key]; const r = table[name][far ? 'far' : 'near'], g = new THREE.BufferGeometry(), n8 = new Int8Array(buffer, r.normal, r.vertices * 4), n = new Float32Array(r.vertices * 3), white = new Float32Array(r.vertices * 3).fill(1);
+  if (far && !build.lite && table[name].near.indices < 600) far = false; const key = name + (far ? '-far' : ''); if (shapes[key]) return shapes[key]; const r = table[name][far ? 'far' : 'near'], g = new THREE.BufferGeometry(), n8 = new Int8Array(buffer, r.normal, r.vertices * 4), n = new Float32Array(r.vertices * 3), white = new Float32Array(r.vertices * 3).fill(1);
   g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(new Int16Array(buffer, r.position, r.vertices * 3)).map(v => v / 32767 * r.size), 3)); for (let i = 0; i < r.vertices; i++) for (let k = 0; k < 3; k++) n[i * 3 + k] = n8[i * 4 + k] / 127;
   g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(new Uint16Array(buffer, r.uv, r.vertices * 2)).map(v => v / 65535), 2)); g.setAttribute('color', new THREE.BufferAttribute(white, 3)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, r.index, r.indices), 1)); return shapes[key] = g;
 }
