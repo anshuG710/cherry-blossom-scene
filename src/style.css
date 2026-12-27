@@ -66,6 +66,7 @@ input[type=range]:disabled{opacity:.5}
 .controls output{font-size:11px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
 .camera-controls{display:flex;flex-direction:column;justify-content:center;gap:2px}
 .camera-controls button{display:flex;align-items:center;gap:10px;min-height:32px;border:0;background:none;font-size:12.5px;text-align:left;padding:0;white-space:nowrap}
+#pace{grid-column:1/-1;margin:-6px 0 -4px;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}#pace:empty{display:none}
 #reset{color:var(--soft)}#reset span{font-size:16px;width:27px;text-align:center}
 .toggle{width:27px;height:16px;background:#fff4e033;border-radius:9px;display:inline-flex;align-items:center;padding:3px;transition:background .25s}
 .toggle i{width:10px;height:10px;background:var(--cream);border-radius:50%;transition:transform .25s}
