@@ -9,6 +9,7 @@ import { extend, shared, hashGLSL } from '../shared.js';
 import { build } from '../performance.js';
 import { clamp, smooth } from './random.js';
 import { isChild } from './people.js';
+import { blobMesh } from './beasts.js';
 
 const WEAR = { // hair, clothes over the shirt, hat, colour of the outer garment
   yukimori: ['bun', 'apron', 'straw', '#6f8078'], hanamori: ['tail', 'skirt', null, '#5a5d85'], tomimori: ['bun', 'coat', null, '#5b5468'], meiono: ['bob', 'skirt', null, '#4a5268'], sachihara: ['bun', 'apron', null, '#d8d2c2'], genzohara: ['', 'coat', 'cap', '#3f4650'], takumihara: ['', '', 'straw'], kenjimori: ['', '', 'straw'], kojimaeda: ['', '', 'cap', '#b7a26a'],
@@ -58,15 +59,16 @@ export function makeCrowd(parent, world, tier) {
   const along = (a, P, size = 1) => { v.set(P[TOOL], P[TOOL + 1], P[TOOL + 2]).applyMatrix4(a.root); w.set(P[TOOL + 3], P[TOOL + 4], P[TOOL + 5]).applyAxisAngle(up, a.yaw).normalize(); m1.makeRotationY(a.yaw); q.setFromUnitVectors(up, w); m2.makeRotationFromQuaternion(q).multiply(m1); return m2.scale(one.setScalar(size)).setPosition(v); };
   const palm = (a, hand, ry = 0, size = 1) => { jointMatrix(crew, a.row, 14 + hand, M); v.set(hand ? .272 : -.272, .835, .055).applyMatrix4(M); return m2.compose(v, q.setFromAxisAngle(up, a.yaw + ry), one.setScalar(size)); };
   const worn = (a, joint) => jointMatrix(crew, a.row, joint, M);
-  let clock = 0, shown = 0;
+  let clock = 0, shown = 0; const blobs = lite ? blobMesh(world.people.length) : null, flat = new THREE.Matrix4(); if (blobs) root.add(blobs);
   function update(dt, camera, visitor, dark) {
-    clock += dt; const { climate, now } = world, wetOut = climate.rain > .7, sunny = climate.rain < .3 && now.hour > 6 && now.hour < 18 && climate.temperature > 12, still = 1 - Math.exp(-dt * 11); M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(M); crew.begin(); props.begin(); shown = 0; let fullLeft = 8;
+    clock += dt; const { climate, now } = world, wetOut = climate.rain > .7, sunny = climate.rain < .3 && now.hour > 6 && now.hour < 18 && climate.temperature > 12, still = 1 - Math.exp(-dt * 11); M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(M); crew.begin(); props.begin(); shown = 0; if (blobs) blobs.count = 0; let fullLeft = 8;
     propMaterials().glow.emissiveIntensity = dark * 2.6;
     for (const a of actors) {
       const p = a.p; if (p.hidden || p.away) { a.seen = false; a.clip = ''; continue; }
       const gone = Math.hypot(p.x - a.x, p.z - a.z); if (gone > 4 || !a.seen) { a.x = p.x; a.z = p.z; a.yaw = p.turn; a.y = walkHeight(p.x, p.z); a.seen = true; } const ox = a.x, oz = a.z; a.x += (p.x - a.x) * still; a.z += (p.z - a.z) * still; const went = Math.hypot(a.x - ox, a.z - oz); a.speed = went / Math.max(dt, .001);
       const far = Math.hypot(a.x - camera.position.x, a.y + 1 - camera.position.y, a.z - camera.position.z); a.near = far; const pace = clamp(a.speed / (.8 * a.size)); a.pace += (pace - a.pace) * (1 - Math.exp(-dt * 9)); a.phase += Math.min(went * 4.36 / a.size, dt * 15);
       ball.center.set(a.x, a.y + .9, a.z); if (far > REACH[2] || !frustum.intersectsSphere(ball)) { a.clip = ''; continue; }
+      if (blobs && far < 40) { const s = a.size * (p.pose === 'sit' ? .62 : .5); blobs.setMatrixAt(blobs.count++, flat.makeScale(s, 1, s).setPosition(a.x, a.y + .025, a.z)); }
       // Which way to face: where they are going, whoever they are talking to, or a visitor who has just walked up.
       let turn = p.turn, meet = false; const friend = p.talk && world.people.find(o => o.id === p.talk), idle = !p.moving && !BUSY.has(p.pose), dv = visitor ? Math.hypot(visitor.x - a.x, visitor.z - a.z) : 99; if (friend && !p.moving && p.pose === 'stand') turn = Math.atan2(friend.x - a.x, friend.z - a.z);
       if (dv < 2.9 && clock - a.met > 75 && !p.moving && !['hose', 'fish'].includes(p.pose)) { a.met = clock; a.greet = 0; api.onGreet?.(p); } if (dv > 9) a.met = Math.min(a.met, clock - 60); a.greet += dt / 2.4; meet = a.greet < 1 && idle && p.pose === 'stand'; if (meet && dv < 5) turn = Math.atan2(visitor.x - a.x, visitor.z - a.z); a.yaw += angle(turn - a.yaw) * (1 - Math.exp(-dt * 7));
@@ -90,7 +92,7 @@ export function makeCrowd(parent, world, tier) {
       if (torch) props.put('lantern', palm(a, 0)); if (clip === 'water') props.put('can', palm(a, 0, -Math.PI / 2)); if (clip === 'milk') { props.put('pail', placed(a, 0, .34, .52, 0, 1)); props.put('stool', placed(a, 0, 0, -.12, 0, 1)); } if (clip === 'pick' || clip === 'sow' || clip === 'plant') props.put('basket', placed(a, .42, .20, .25, .4, 1)); if (clip === 'hang' && P[HAND[0] + 1] > .7) { v.set((P[HAND[0]] + P[HAND[1]]) / 2, P[HAND[0] + 1] - .04, P[HAND[0] + 2] + .06); props.put('sheet', placed(a, v.x, v.y, v.z, 0, .8), tint.set(a.luck > .5 ? '#dfe3e4' : '#9db0c4')); } if (clip === 'teach') props.put('book', placed(a, .06, 1.10, .36, 0, 1)); if (clip === 'floor' && a.eats) props.put('cup', palm(a, 0));
       if (load === 'crate') { props.put('crate', placed(a, 0, .93, .42, 0, 1)); props.put('heap', placed(a, 0, .93, .42, 0, 1), tint.set(PRODUCE[p.carry.good] ?? '#b59a6a')); } else if (load === 'cart') { props.put('cart', placed(a, 0, 0, .30, 0, 1)); props.put('load', placed(a, 0, 0, .30, 0, 1), tint.set(PRODUCE[p.carry.good] ?? '#8a7a50')); } else if (load === 'logs') props.put('logs', placed(a, -.21, 1.70, .02, 0, 1)); else if (load === 'basket' || load === 'bag' || load === 'churn') props.put(load, palm(a, 0, load === 'bag' ? Math.PI / 2 : 0));
     }
-    crew.end(); props.end();
+    crew.end(); props.end(); if (blobs) blobs.instanceMatrix.needsUpdate = true;
   }
   const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3();
   const api = { root, update, actors, onGreet: null, get shown() { return shown; }, mirror(on) { root.visible = !on; }, of: id => actors.find(a => a.p.id === id),

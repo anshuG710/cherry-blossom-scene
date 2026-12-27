@@ -103,6 +103,14 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 
 /* ── Small screens ── */
 @media(max-width:1080px){.intro{top:22%}h1{font-size:56px}.controls{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* Where hours and skies no longer fit side by side, each folds into one button. */
+@media(max-width:1110px){
+  .dock-head{gap:0;padding:5px}.rule{display:none}
+  .pick{position:static}.pick-open,.tool{display:inline-flex;flex-direction:column;gap:3px;height:52px;min-width:66px;padding:0 8px;font-size:10.5px}
+  .choices{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 10px);width:max-content;max-width:calc(100vw - 24px);margin:0 auto;left:50%;transform:translateX(-50%);right:auto;padding:6px;border:1px solid var(--line);border-radius:28px;background:var(--sheet);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);animation:none}
+  .pick.open .choices{display:flex}.pick-open[aria-expanded=true]{color:var(--petal)}
+  .choices button{min-width:48px;height:48px;padding:0 10px}
+}
 @media(max-width:760px){
   :root{--edge:max(16px,env(safe-area-inset-left))}
   header{top:max(16px,env(safe-area-inset-top))}
@@ -110,11 +118,6 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
   .top-right{gap:6px}.top-right .feature-button:not(#music-open) span{display:none}.top-right .feature-button:not(.round){padding:0 11px}#music-open{padding:0 14px 0 11px!important}
   .feature-button,.round{min-height:40px}.round{width:40px}
   .intro{top:104px}.eyebrow{font-size:9px;margin-bottom:12px}h1{font-size:38px;margin:0}.description,.place{display:none}
-  .dock-head{gap:0;padding:5px}.rule{display:none}
-  .pick{position:static}.pick-open,.tool{display:inline-flex;flex-direction:column;gap:3px;height:52px;min-width:66px;padding:0 8px;font-size:10.5px}
-  .choices{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 10px);width:max-content;max-width:calc(100vw - 24px);margin:0 auto;left:50%;transform:translateX(-50%);right:auto;padding:6px;border:1px solid var(--line);border-radius:28px;background:var(--sheet);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);animation:none}
-  .pick.open .choices{display:flex}.pick-open[aria-expanded=true]{color:var(--petal)}
-  .choices button{min-width:48px;height:48px;padding:0 10px}
   .controls{grid-template-columns:1fr 1fr;gap:12px 20px;padding:18px 18px 14px;max-height:56dvh;overflow:auto;border-radius:22px}.controls label{font-size:12px}
   .listening .dock{display:none}
   #photo-bar{gap:12px;padding:10px 12px 10px 18px;max-width:calc(100vw - 20px)}#photo-bar label{width:78px}#photo-grid{display:none}

@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
-import { ground, riverX, riverWidth } from './landscape.js';
-import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, siteAt } from './village/plan.js';
+import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
+import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, siteAt } from './village/plan.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches } from './places.js';
 export { secondTree } from './places.js';
 
@@ -16,7 +16,13 @@ export function onBridge(x, z) {
 }
 export const onPier = (x, z) => Math.abs(z - pier.z) < .75 && x > pier.from && x < pier.to;
 /** Floors lie above the ground around them. */
-export function floorAt(x, z) { const id = siteAt(x, z, .1); return id ? sites[id].floor : 0; }
+export function floorAt(x, z) {
+  const id = siteAt(x, z, .1); if (id) return sites[id].floor;
+  for (const s of RAMPS) { const p = toLocal(s, x, z), up = p.z - s.d / 2 - .1; if (up < s.ramp.long && up > -.1 && Math.abs(p.x - s.ramp.x) < s.ramp.wide / 2) return s.floor * (1 - Math.max(0, up) / s.ramp.long); }
+  for (const s of slabs) if (within(s, x, z)) return slabTop(s) - ground(x, z); return 0;
+}
+/** Doors that everybody can roll or walk up to; the handrails on both sides are solid. */
+const RAMPS = Object.values(sites).filter(s => s.ramp);
 export const PIER = .62;
 export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? PIER : ground(x, z) + floorAt(x, z);
 const within = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.abs(p.x) < s.w / 2 + grow && Math.abs(p.z) < s.d / 2 + grow; };
@@ -30,7 +36,9 @@ function openGround(x, z) {
     if (p.z > s.d / 2 - .45) { if (!door) return false; } else if (ex > -.45 || ez > -.45) return false;
     else if (p.z < s.d * -.12 && s.kind !== 'barn') return false;                     // furniture stands along the back
   }
+  for (const s of RAMPS) { const p = toLocal(s, x, z), up = p.z - s.d / 2 - .1; if (up > 0 && up < s.ramp.long && Math.abs(Math.abs(p.x - s.ramp.x) - s.ramp.wide / 2) < .16) return false; }
   for (const p of paddies) if (within(p, x, z, -.2)) return false;
+  { const { off, width } = brookNear(x, z); if (off < width / 2 + .12 && !slabs.some(s => within(s, x, z, .02))) return false; }
   if (within(pond, x, z, .2) || within(reedbed, x, z, -.3) || within(compost, x, z)) return false;
   { const p = toLocal(pasture, x, z), ex = Math.abs(p.x) - pasture.w / 2, ez = Math.abs(p.z) - pasture.d / 2; if (Math.max(ex, ez) > -.3 && Math.max(ex, ez) < .3 && !(ex > -.3 && p.x > 0 && Math.abs(p.z + 4.4) < 1.2)) return false; }
   if (Math.hypot(x - plaza.tree.x, z - plaza.tree.z) < 1.1) return false;

@@ -27,11 +27,11 @@ export const sites = {
     spots: [spot(2.6, .6, 0, 'stand', 'keeper'), spot(2.4, 2.3, N, 'stand', 'buyer'), spot(1.2, 2.5, N, 'stand', 'buyer'), spot(-1.4, 1.0, W, 'stand', 'buyer'), spot(-2.4, -1, 0, 'reach', 'stock')] },
   workshop: { name: 'Carpentry and smithy', kind: 'works', gap: [-3.4, 3.4], x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
     spots: [spot(-1.9, .5, N, 'hammer', 'work'), spot(1.7, .7, N, 'saw', 'work'), spot(0, 2.2, 0, 'stand', 'buyer')] },
-  hall: { name: 'Community hall', kind: 'hall', gap: [-2.6, 5.4], x: 55, z: 7, angle: W, w: 12, d: 8, floor: .28, open: true, load: .5, solar: 7,
+  hall: { name: 'Community hall', kind: 'hall', gap: [-2.6, 5.4], x: 55, z: 7, angle: W, w: 12, d: 8, ramp: { x: -1.6, wide: 1.7, long: 2.52 }, floor: .28, open: true, load: .5, solar: 7,
     spots: [spot(-4.2, .2, 0, 'cook', 'cook'), ...row(4, -1.6, 3.8, x => spot(x, -.55, 0, 'floor', 'table')), ...row(4, -1.6, 3.8, x => spot(x, 1.25, N, 'floor', 'table')), ...row(4, -3.6, 4.2, x => spot(x, 3.55, 0, 'sit', 'veranda'))] },
-  clinic: { name: 'Clinic and pharmacy', kind: 'clinic', gap: [-1.1, 1.1], x: 54, z: 21.8, angle: W, w: 9, d: 7, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
+  clinic: { name: 'Clinic and pharmacy', kind: 'clinic', gap: [-1.1, 1.1], x: 54, z: 21.8, angle: W, w: 9, d: 7, ramp: { x: 0, wide: 1.9, long: 1.62 }, front: 4.62, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
     spots: [spot(-2.4, -.9, E, 'stand', 'doctor'), spot(-1.1, -.9, W, 'sit', 'patient'), spot(2.7, -.2, 0, 'stand', 'nurse'), spot(2.7, 1.5, N, 'stand', 'collect'), ...row(3, -.6, 1.4, x => spot(x, 1.9, 0, 'sit', 'wait'))] },
-  school: { name: 'Village school', kind: 'school', gap: [3.5, 5.7], x: 55, z: -13, angle: W, w: 13, d: 7, floor: .28, open: true, load: .9, solar: 6,
+  school: { name: 'Village school', kind: 'school', gap: [3.5, 5.7], x: 55, z: -13, angle: W, w: 13, d: 7, ramp: { x: 4.6, wide: 2.0, long: 2.52 }, front: 5.52, level: 1.62, floor: .28, open: true, load: .9, solar: 6,
     spots: [spot(-4.7, .1, E, 'teach', 'teacher'), ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => spot(x, z, W, 'desk', 'desk'))), spot(4.9, .2, W, 'stand', 'teacher')] },
   firehouse: { name: 'Volunteer fire station', kind: 'fire', gap: [-2.5, 2.5], x: 50, z: 34.5, angle: W, w: 6, d: 6, floor: .08, open: true, load: .2, vital: true,
     spots: [spot(-1.6, 2.2, 0, 'stand', 'crew'), spot(0, 2.6, 0, 'stand', 'crew'), spot(1.6, 2.2, 0, 'stand', 'crew')] },
@@ -69,7 +69,7 @@ export const hallOf = id => { const s = sites[id]; return toWorld(s, middle(s), 
 // ── Working land ─────────────────────────────────────────────────────────────
 // Nine paddies step down from the western slope to the river. Each is a small basin behind a grassed bund.
 export const paddies = [];
-for (const [c, x] of [[0, -57], [1, -46], [2, -35]]) for (const [r, z] of [[0, -8.2], [1, 3.4], [2, 15]]) paddies.push({ id: `paddy${paddies.length + 1}`, name: `Paddy ${'ABC'[c]}${r + 1}`, x, z, angle: 0, w: 10, d: 10.4, level: [2.42, 1.92, 1.42][c] + [.24, .10, 0][r], column: c, row: r });
+for (const [c, x] of [[0, -57], [1, -46], [2, -35]]) for (const [r, z] of [[0, -8.2], [1, 3.4], [2, 15]]) paddies.push({ id: `paddy${paddies.length + 1}`, name: `Paddy ${'ABC'[c]}${r + 1}`, x, z, angle: 0, w: 10, d: 10.4, level: [2.18, 1.84, 1.42][c] + [.24, .10, 0][r], column: c, row: r });
 export const plots = [
   { id: 'plot1', name: 'North kitchen field', x: -9.4, z: 23.6, angle: 0, w: 8, d: 5.6 },
   { id: 'plot2', name: 'Middle kitchen field', x: -9.4, z: 31.2, angle: 0, w: 8, d: 5.6 },
@@ -82,7 +82,7 @@ export const reedbed = { id: 'reedbed', name: 'Reed bed', x: 26, z: 45, angle: 0
 export const hives = [[-14.6, 45.4], [-13.2, 46], [-15.9, 46.2]].map(([x, z]) => ({ x, z }));
 export const compost = { x: -34, z: 43.4, angle: 0, w: 5, d: 2.6 };
 export const woodyard = { x: -53, z: -47.5, angle: .5, w: 7, d: 5 };
-export const playground = { x: 45, z: -10.6, angle: 0, w: 10.6, d: 14 };
+export const playground = { x: 43.9, z: -10.6, angle: 0, w: 7.6, d: 14 };
 export const plaza = { x: 43, z: 12, r: 7.6, tree: { x: 43.4, z: 12.2 } };
 export const stalls = [{ x: 40.1, z: 3.9, angle: .1 }, { x: 43.1, z: 3.5, angle: 0 }, { x: 46.1, z: 3.9, angle: -.12 }];
 export const taps = [{ id: 'tapE', x: 37.4, z: 14.6, angle: E }, { id: 'tapW', x: -21.6, z: 9.4, angle: W }];
@@ -98,8 +98,8 @@ export const roadX = z => 41.6 - 5.5 * Math.sin((z - 50) * .035);
 export const ways = [
   { width: 2.5, line: jog([[23.4, 8.6], [30, 9.2], [37, 10.4]], .3) },                                   // main street
   { width: 3.1, line: jog([[43, 18.5], [40.6, 27], [40, 38], [41.6, 50]], .4) },                         // bus road
-  { width: 1.7, line: jog([[42.4, 6], [41.8, -2.6], [37, -5], [34.2, -7]]) }, { width: 1.5, line: jog([[41.8, -2.6], [44.6, -4.6]]) }, { width: 1.3, line: jog([[41.8, -2.6], [39.4, -10], [39.6, -18], [40.8, -22], [44.6, -26.2]], .3) },
-  { width: 1.8, line: [[48.6, 7], [50.6, 7]] }, { width: 1.8, line: jog([[46.6, 18], [50, 21.8]]) }, { width: 1.6, line: jog([[48, 1], [50.5, -4.5], [50.6, -13]]) },
+  { width: 1.7, line: jog([[42.4, 6], [41.8, -2.6], [37, -5], [34.2, -7]]) }, { width: 1.5, line: jog([[41.8, -2.6], [43.8, -3.4]]) }, { width: 1.3, line: jog([[41.8, -2.6], [39.4, -10], [39.6, -18], [40.8, -22], [44.6, -26.2]], .3) },
+  { width: 1.8, line: [[48.6, 7], [50.6, 7]] }, { width: 1.8, line: jog([[46.6, 18], [50, 21.8]]) }, { width: 1.6, line: jog([[48, 1], [49.4, -4.4], [48.8, -8.4]]) },
   { width: 2.4, line: jog([[40.4, 33], [46, 34.5]], .2) }, { width: 1.4, line: jog([[40.2, 42], [36, 42]]) }, { width: .9, line: jog([[38.6, 45], [34, 47.6], [30.6, 45]]) }, { width: 1, line: jog([[46, 38], [45.6, 40.6]]) },
   { width: 1.1, line: jog([[24.4, 24], [27.4, 30], [33, 33], [40, 33]], .8) }, { width: 1.1, line: jog([[34.5, 14.8], [34.6, 10.4]]) },
   { width: .9, line: jog([[46.6, -27], [52, -34], [50, -42.4]], .8) },
@@ -111,9 +111,13 @@ export const ways = [
 /** How far outside a paddy's bund a spot is; below zero is in the paddy. The bund runs along zero, round at the corners. */
 export const offBund = (p, x, z) => { const a = Math.abs(x - p.x) - p.w / 2 + .33, b = Math.abs(z - p.z) - p.d / 2 + .33; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - .45; };
 /** The block of ground the paddies take up, bunds and all: x and z from, to. */
-export const PADDY_BLOCK = [-63.4, -28.6, -14.8, 21.6];
-/** Stone-lined channels carry pond water to the paddies and what is left back to the river. */
-export const channels = [{ width: .42, line: [[-55, -24], [-55, -21], [-51.5, -18], [-51.5, 21.2]] }, { width: .34, line: [[-51.5, 21.2], [-40, 22], [-30.4, 21.6]] }];
+export const PADDY_BLOCK = [-63.4, -28.6, -25.6, 24.4];
+/** Stone-lined channels carry pond water past the paddies and what is left back to the river: x, z and the height of the water. */
+export const channels = [
+  { width: .52, line: [[-55, -23.4, 2.55], [-55, -21, 2.54], [-51.5, -17.6, 2.52], [-51.5, -4, 2.49], [-51.5, -.6, 2.36], [-51.5, 7.4, 2.34], [-51.5, 11, 2.25], [-51.5, 20.2, 2.22]] },
+  { width: .46, line: [[-51.5, 20.2, 2.22], [-50.6, 20.9, 1.62], [-40.4, 21.4, 1.56], [-39.4, 21.4, 1.38], [-32.6, 21.4, 1.32]] }];
+/** Slabs over the channels, where a bank between paddies meets them. */
+export const slabs = [[-51.5, -2.4, 0], [-51.5, 9.2, 0], [-46, 21.12, E], [-40.5, 21.4, E], [-35, 21.4, E], [-32.4, 21.4, E]].map(([x, z, angle]) => ({ x, z, angle, w: 1.15, d: .8 }));
 
 // ── Ground kept level ────────────────────────────────────────────────────────
 // Every building stands on a cut-and-filled terrace, as farmhouses on a slope do. Without a level the pad takes the mean height.
@@ -121,8 +125,9 @@ const pad = (s, extra = 1.1, soft = 3) => ({ x: s.x, z: s.z, angle: s.angle ?? 0
 export const terraces = [
   ...['store', 'workshop', 'hall', 'clinic', 'school', 'firehouse', 'recycling', 'mill', 'kura', 'barn', 'coop', 'tank', 'tower', 'homeE1', 'homeE2'].map(id => pad(sites[id], id === 'mill' ? .5 : 1.2)),
   { x: plaza.x, z: plaza.z, angle: 0, w: 15, d: 15, soft: 5, level: 1.62 }, pad(playground, .4, 4), pad(sites.busstop, 1.4),
+  { ...toWorld(sites.school, sites.school.ramp.x, sites.school.d / 2 + sites.school.ramp.long / 2), angle: sites.school.angle, w: 3.4, d: sites.school.ramp.long + .7, soft: 1.8, level: 1.6 },          // level ground where the school's ramp comes down
   ...paddies.map(p => ({ ...pad(p, .25, 1.6), level: p.level - .12 })), ...plots.map(p => pad(p, .3, 2)), pad(orchard, .5, 5), { ...pad(pasture, .5, 6), gentle: .55 },
-  { ...pad(pond, .2, 3.2), level: 2.62 }, { ...pad(reedbed, .3, 2.6), level: 1.0 }, pad(woodyard, .5, 4), pad(compost, .5, 2),
+  { ...pad(pond, .2, 3.2), level: 2.74 }, { ...pad(reedbed, .3, 2.6), level: 1.0 }, pad(woodyard, .5, 4), pad(compost, .5, 2),
 ];
 
 // ── What nobody walks or grows through ───────────────────────────────────────

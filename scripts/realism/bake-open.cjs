@@ -12,7 +12,8 @@ const [, , port = 5199, count = 96] = process.argv, out = path.join(__dirname, '
   await page.goto(`http://127.0.0.1:${port}/?quality=eco&capture=1&step=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__scene && document.querySelector('#loading').classList.contains('done'), null, { timeout: 90000 });
   const url = await page.evaluate(async count => {
-    const { THREE, renderer, scene, camera, sun, listener } = window.__scene, S = 256; listener.root.visible = false; for (const o of scene.children) if (/falling petals|resting petals/.test(o.name)) o.visible = false;
+    const { THREE, renderer, scene, camera, sun, listener } = window.__scene, S = 256; listener.root.visible = false; const { crowd, beasts, life } = window.__scene.village; for (const living of [crowd, beasts, life]) living.root.visible = false;   // who and what moves throws no lasting shade
+    for (const o of scene.children) if (/falling petals|resting petals/.test(o.name)) o.visible = false;
     sun.target.position.set(0, 2, -12); sun.target.updateMatrixWorld(); Object.assign(sun.shadow.camera, { left: -92, right: 92, top: 92, bottom: -92, near: 1, far: 320 }); sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.mapSize.set(3072, 3072); sun.shadow.map?.dispose(); sun.shadow.map = null;
     const { valleyGLSL } = await import('/src/shared.js');

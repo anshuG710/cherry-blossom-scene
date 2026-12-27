@@ -1,9 +1,9 @@
 // What grows and what lies wet: paddies, kitchen fields, reeds, orchard, pond and channels. Their state comes from the
 // simulation as four numbers per field; the GPU stands up every stalk from those, so growth costs nothing to update.
 import * as THREE from 'three';
-import { paddies, plots, orchard, pond, reedbed, channels, sites, toWorld } from './plan.js';
+import { paddies, plots, orchard, pond, reedbed, sites, toWorld } from './plan.js';
 import { shared, extend, hashGLSL, windGLSL } from '../shared.js';
-import { ground } from '../landscape.js';
+import { ground, brooks } from '../landscape.js';
 import { build } from '../performance.js';
 import { raise, paint, round, box, turned, timber, slab, sweep, villageMaterials } from './build.js';
 import { HOMES } from './people.js';
@@ -92,7 +92,7 @@ export function makeFields(parent) {
 
   // Water. One mesh of flat quads, each lifted to its own level.
   const water = stillWater(), sheets = [...paddies.map(p => ({ ...p, w: p.w + .1, d: p.d + .1, y: p.level - .12 })), { ...pond, w: pond.w * .96, d: pond.d * .96, y: ground(pond.x, pond.z) - .12, round: true }, { ...reedbed, w: reedbed.w - .2, d: reedbed.d - .2, y: ground(reedbed.x, reedbed.z) - .14 }], pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2), water, sheets.length), m = new THREE.Matrix4(); pools.name = 'standing water'; pools.receiveShadow = true; pools.frustumCulled = false; pools.renderOrder = 1; root.add(pools);
-  const brook = []; for (const { line, width } of channels) { const pts = []; for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 1.2); for (let k = i > 1 ? 1 : 0; k <= n; k++) { const x = ax + (bx - ax) * k / n, z = az + (bz - az) * k / n; pts.push(new THREE.Vector3(x, ground(x, z) + .055, z)); } } brook.push(sweep([[width / 2, 0], [-width / 2, 0]], pts, { closed: false })); }
+  const brook = brooks.map(({ width, points }) => sweep([[width / 2 + .03, 0], [-width / 2 - .03, 0]], points.map(p => [p.x, p.water, p.z]), { closed: false }));
   const streams = raise(root, { glass: brook }, { name: 'channel', shadow: false, still: false })[0]; streams.material = water; streams.renderOrder = 1;
 
   // Racks where cut rice dries for two days.
@@ -116,7 +116,7 @@ export function makeFields(parent) {
       for (let k = 0; k < 2; k++) { const on = s === 'racked' && f.rack > k * 24 ? 1 : 0; place.position.set(p.x, p.level - .1, p.z + (k ? 2.4 : -2.4)); place.scale.setScalar(on); place.updateMatrix(); for (const mesh of racks) mesh.setMatrixAt(i * 2 + k, place.matrix); } });
     plots.forEach((p, i) => { const f = land.fields[p.id], left = f.stage === 'ripe' ? (f.taken ?? 0) / Math.max(1, f.area * 2) : 0; field.value[9 + i].set(f.crop ? f.grow : 0, f.crop ? 1 : 0, f.stage === 'ripe' ? Math.min(.95, Math.max(left, f.work * .9)) : 0, KIND[f.crop] ?? 0); vigour.value[9 + i] = f.health; });
     field.value[HOME_BEDS].set(.35 + .6 * signs.green, 1, signs.snow > .5 ? 1 : 0, now.season === 1 ? 2 : now.season === 2 ? 4 : 1); field.value[REEDS].set(land.reeds * (.5 + .5 * Math.max(signs.green, signs.autumn)), .35 + land.reeds * .65, 0, 0);
-    const y0 = ground(pond.x, pond.z), full = works.pond / 95; for (const [i, s, y] of [[9, pond, y0 - .34 + full * .3], [10, reedbed, ground(reedbed.x, reedbed.z) + .02]]) { place.position.set(s.x, y, s.z); place.rotation.set(0, 0, 0); place.scale.set(s.w * .96, 1, s.d * .96); place.updateMatrix(); pools.setMatrixAt(i, place.matrix); } pools.instanceMatrix.needsUpdate = true; racks.forEach(r => { r.instanceMatrix.needsUpdate = true; }); streams.visible = works.sluice > .1 || world.climate.rain > 1;
+    const y0 = ground(pond.x, pond.z), full = works.pond / 95; for (const [i, s, y] of [[9, pond, y0 - .34 + full * .3], [10, reedbed, ground(reedbed.x, reedbed.z) + .02]]) { place.position.set(s.x, y, s.z); place.rotation.set(0, 0, 0); place.scale.set(s.w * .96, 1, s.d * .96); place.updateMatrix(); pools.setMatrixAt(i, place.matrix); } pools.instanceMatrix.needsUpdate = true; const hung = paddies.some(p => land.fields[p.id].stage === 'racked'); racks.forEach(r => { r.visible = hung; r.instanceMatrix.needsUpdate = true; }); crowns.visible = shared.uSeason.value.y > .16 || shared.uSeason.value.z > .01; streams.visible = works.sluice > .1 || world.climate.rain > 1;
     const o = land.orchard, show = o.ripe > 1 ? 1 : o.grow, left = o.ripe > 1 ? Math.min(1, o.ripe / (trees * 16)) : o.grow > .15 && !(now.yearDay > 17 && o.ripe < 1) ? 1 : 0; spots.forEach((p, i) => { const on = ((i * .618) % 1) < left ? .35 + .75 * show : 0; m.makeScale(on, on, on).setPosition(p.x, p.y, p.z); fruits.setMatrixAt(i, m); }); fruits.instanceMatrix.needsUpdate = true; fruits.visible = left > 0;
     [land.compost.raw, land.compost.mature, land.compost.mature * .5].forEach((kg, i) => { const c = toWorld({ x: -34, z: 43.4, angle: 0 }, -1.66 + i * 1.66, 0), s = Math.min(1.15, .45 + (kg / 900) ** .5 * .7); place.position.set(c.x, ground(c.x, c.z) - .02, c.z); place.scale.set(s, s * 1.05, s); place.updateMatrix(); heaps.setMatrixAt(i, place.matrix); }); heaps.instanceMatrix.needsUpdate = true;
   }

@@ -103,7 +103,7 @@ export function shell(c, { w, d, F, top, floor = 'pale', bays = 3, deep = 2, cei
   for (const s of [-1, 1]) { c.add('wood', timber(w + .5, .2, .15), 0, top, s * d / 2); c.add('wood', timber(.15, .2, d + .4), s * w / 2, top - .02, 0); } if (ceiling) c.add('wood', slab(w, .04, d, .55), 0, top - .06, 0);
 }
 /** A gentle ramp with a rail, 1 in 10 or flatter, so everybody comes in by the front door. */
-export function ramp(c, f, x, z, F, { wide = 1.5, long = Math.max(1.4, F * 9), rail = true } = {}) {
+export function ramp(c, f, { x, wide, long }, z, F, rail = true) {
   const g = new THREE.BufferGeometry(), a = wide / 2, y = F + .02, p = [[-a, y, 0], [a, y, 0], [a, .02, long], [-a, .02, long], [-a, -.3, 0], [a, -.3, 0], [a, -.3, long], [-a, -.3, long]], quad = [[0, 3, 2, 1], [0, 4, 7, 3], [1, 2, 6, 5], [3, 7, 6, 2]], position = [], uv = [], index = [];
   quad.forEach((q, n) => { q.forEach(i => { position.push(...p[i]); uv.push(p[i][0] + p[i][1] * (n ? 1 : 0), p[i][2]); }); index.push(n * 4, n * 4 + 1, n * 4 + 2, n * 4, n * 4 + 2, n * 4 + 3); }); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); c.add('concrete', g, x, 0, z);
   if (rail && F > .12) for (const s of [-1, 1]) { f.add('metal', strand([[x + s * a, F + .85, z], [x + s * a, .87, z + long]], .02, '#9aa09c', 6)); for (const t of [0, .5, 1]) f.add('metal', pipe(.018, .86, '#9aa09c', 6), x + s * a, F * (1 - t), z + long * t); }

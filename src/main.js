@@ -43,6 +43,7 @@ import { createWorld, startFire } from './village/world.js';
 import { makeVillage } from './village/village.js';
 import { makeHours } from './village/hours.js';
 import { makeStorm } from './village/storm.js';
+import { plaza } from './village/plan.js';
 import { feastLamps } from './village/feast.js';
 import { makeVillagePanel } from './village/panel.js';
 import './village/village.css';
@@ -82,7 +83,7 @@ const sky=makeSky(scene,renderer,assets);
 const sun=new THREE.DirectionalLight('#ffffff',3);sun.castShadow=true;Object.assign(sun.shadow.camera,{left:-38,right:38,top:34,bottom:-34,near:1,far:260});sun.shadow.bias=-.0004;sun.shadow.normalBias=.05;sun.shadow.radius=2.2;sun.target.position.set(0,2,-7);scene.add(sun,sun.target);
 const tier=lite?0:qualityStart;
 const land=makeLand(scene,assets,tier);
-const cherries=makeCherries(scene,assets,[{x:-2,y:ground(-2,-3)-.12,z:-3,scale:1.08,turn:0},{x:secondTree.x,y:ground(secondTree.x,secondTree.z)-.12,z:secondTree.z,scale:1,turn:1.7}],tier);
+const cherries=makeCherries(scene,assets,[{x:-2,y:ground(-2,-3)-.12,z:-3,scale:1.08,turn:0},{x:secondTree.x,y:ground(secondTree.x,secondTree.z)-.12,z:secondTree.z,scale:1,turn:1.7},{like:1,x:plaza.tree.x,y:ground(plaza.tree.x,plaza.tree.z)-.1,z:plaza.tree.z,scale:.62,turn:4.1}],tier);
 scene.updateMatrixWorld(true);
 const meadow=makeMeadow(scene,assets,tier,land);
 const river=makeRiver(scene,renderer,assets,meadow.stones,tier);
@@ -102,7 +103,7 @@ const world=createWorld(undefined,remembered());
 if(world.now.day||world.now.hour>6.2)world.advance((((6.1-world.now.hour)%24+24)%24)*60);
 const storm=makeStorm(scene),village=makeVillage(scene,tier,world);
 listener.root.visible=false;
-const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();villagers.release();walking.set(true);},onMove:dt=>zoom.follow(dt)});
+const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,bump:(from,to)=>bumps(from,to),onStart:()=>{stand();villagers.leave();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const fishing=makeFishing(scene,listener,ecosystem);
 // Yozakura: after dark warm lamps light the old cherry from below, at its foot, on the bank and from the water's edge.
 const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);if(!lite)scene.add(blossomLight);
@@ -195,6 +196,7 @@ const panel=makeControls({hours,settings,weather,camera,controls,renderer,canvas
 // ── Zoom ──
 const closeup=makeCloseup(scene,cherries),solids=makeSolids(),home={target:new THREE.Vector3(),far:0};
 scene.traverseVisible(object=>{if(object.isMesh&&!object.isSkinnedMesh&&!object.isInstancedMesh&&!object.material.isShaderMaterial&&!['hills','river bed','river bank'].includes(object.name)&&!object.geometry.isInstancedBufferGeometry)solids.add(object);});
+solids.add(...village.solid);
 {const pack=()=>{if(solids.prepare())setTimeout(pack,40);};setTimeout(pack,capture?0:2500);}
 /** What a finger points at: the nearest of a flower, anything built or carved, and the ground. */
 function pick(caster){
@@ -212,6 +214,8 @@ const zoom=makeZoom({camera,controls,canvas,pick,ready:()=>controls.enabled&&!li
  if(walking.enabled){home.target.copy(listener.root.position);home.target.y+=1.1;home.far=6;}else if(listenerActive){home.target.copy(shotTarget);home.far=shotPosition.distanceTo(shotTarget);}else{home.target.copy(target);home.far=start.distanceTo(target);}
  return home;
 }});
+/** Would a step from here run into something standing there: a table, a barrel, a wall? Felt for at knee and at chest height. */
+const feeler=new THREE.Ray(),bumps=(from,to)=>{const dx=to.x-from.x,dz=to.z-from.z,far=Math.hypot(dx,dz);if(far<1e-5)return false;const y=Math.max(walkHeight(from.x,from.z),walkHeight(from.x+dx/far*.4,from.z+dz/far*.4));for(const h of [.46,1.0]){feeler.origin.set(from.x,y+h,from.z);feeler.direction.set(dx/far,0,dz/far);if(solids.cast(feeler,.3+far))return true;}return false;};
 const villagers=makeVillagePanel({world,village,hours,camera,controls,canvas,solids,busy:()=>!!panel.photo||listenShot||resetting,onFollow(on){if(on){if(walking.enabled){walking.set(false);}cinematic(false);document.body.classList.add('exploring');zoom.stop();}}});
 // Walls the camera would sink into on its way round: it rises over the roof instead. x, z, reach and height of each building.
 const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19],...village.roofs];
@@ -235,7 +239,7 @@ function returnToLandscape(){
  panel.closePhoto();walking.setAvailable?.(false);
  fishing.cancel();walking.set(false);$('walk-toggle').textContent='Walk around';$('avatar-tools').hidden=true;avatarUnlocked=false;
  $('activity-status').textContent='';listenShot=null;listenerActive=false;listener.root.visible=false;controls.enabled=false;controls.enableDamping=false;controls.maxDistance=85;
- villagers.release();zoom.stop();cinematic(false);document.body.classList.remove('exploring','listening');resetting=true;
+ villagers.leave();zoom.stop();cinematic(false);document.body.classList.remove('exploring','listening');resetting=true;
  window.dispatchEvent(new Event('anshu:listen-cancel'));
 }
 function stand(){
@@ -259,7 +263,7 @@ window.addEventListener('anshu:listen-exit',returnToLandscape);
 window.addEventListener('anshu:music-state',event=>{musicPlaying=event.detail.playing;});
 function sit(index=0,offset=0){
  if(listenShot)return;
- fishing.cancel();villagers.release();walking.set(false);resetting=false;cinematic(false);controls.enabled=false;controls.enableDamping=false;zoom.stop();seatIndex=index;seatOffset=offset;
+ fishing.cancel();villagers.leave();walking.set(false);resetting=false;cinematic(false);controls.enabled=false;controls.enableDamping=false;zoom.stop();seatIndex=index;seatOffset=offset;
  listenerActive=true;listenerSeconds=0;listener.root.visible=true;
  benches[index].add(listener.root);listener.root.position.set(offset,0,0);listener.root.rotation.set(0,0,0);
  scene.updateMatrixWorld(true);shotPosition.set(mobile?-4.2:-3.8,mobile?3.3:2.8,mobile?9:6.2);benches[index].localToWorld(shotPosition);shotTarget.set(0,.95,0);benches[index].localToWorld(shotTarget);
