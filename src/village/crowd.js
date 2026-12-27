@@ -20,9 +20,11 @@ const PRODUCE = { greens: '#6f9c45', summer: '#c2452e', soy: '#b9a45c', daikon: 
 const HANDS = { hammer: 'hammer', saw: 'saw', cook: 'ladle', hoe: 'hoe', fork: 'fork', scythe: 'sickle', sweep: 'broom', fish: 'rod', hose: 'nozzle' }, BUSY = new Set(['hammer', 'saw', 'cook', 'hoe', 'fork', 'scythe', 'sweep', 'fish', 'hose', 'water', 'sow', 'plant', 'hang', 'milk', 'desk', 'pick', 'reach', 'exercise', 'dance', 'play', 'pray', 'floor', 'teach']);
 
 function villagerMaterial(crew) {
-  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), L = crew.looks; const five = 'flat varying vec3 vTop,vLegs,vSkin,vHair,vOver,vShoe;flat varying vec4 vMood;';
+  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), L = crew.looks; const five = 'flat varying vec3 vTop,vLegs,vSkin,vHair,vOver,vShoe;flat varying vec4 vMood;flat varying float vSeated;';
   material.userData.bare = true; return extend(material, 'villager', { uBones: crew.uBones, uWet: shared.uWet }, shader => {
-    crew.vertex(shader, five, `{vec4 l0=texelFetch(uBones,ivec2(${L},row),0),l1=texelFetch(uBones,ivec2(${L + 1},row),0),l2=texelFetch(uBones,ivec2(${L + 2},row),0),l3=texelFetch(uBones,ivec2(${L + 3},row),0),l4=texelFetch(uBones,ivec2(${L + 4},row),0),l5=texelFetch(uBones,ivec2(${L + 5},row),0);vTop=l0.rgb;vLegs=l1.rgb;vSkin=l2.rgb;vHair=l3.rgb;vOver=l4.rgb;vShoe=l5.rgb;vMood=vec4(l0.a,l1.a,l2.a,l3.a);}`);
+    crew.vertex(shader, five, `{vec4 l0=texelFetch(uBones,ivec2(${L},row),0),l1=texelFetch(uBones,ivec2(${L + 1},row),0),l2=texelFetch(uBones,ivec2(${L + 2},row),0),l3=texelFetch(uBones,ivec2(${L + 3},row),0),l4=texelFetch(uBones,ivec2(${L + 4},row),0),l5=texelFetch(uBones,ivec2(${L + 5},row),0);vTop=l0.rgb;vLegs=l1.rgb;vSkin=l2.rgb;vHair=l3.rgb;vOver=l4.rgb;vShoe=l5.rgb;vMood=vec4(l0.a,l1.a,l2.a,l3.a);vSeated=l4.a;}`);
+    // A skirt lies over the knees of someone sitting: cloth is drawn a hand's breadth nearer than the legs under it.
+    shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif(vSeated>.5&&vPaint.a>.41&&vPaint.a<.455)gl_Position.z-=.11*projectionMatrix[3][2]/(projectionMatrix[2][2]-1.)/gl_Position.w;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;${five}uniform float uWet;${hashGLSL}`)
       .replace('#include <color_fragment>', `
         float kind=vPaint.a*255.,isSkin=step(30.,kind)*step(kind,60.),isKnit=step(70.,kind)*step(kind,100.),isCloth=step(105.,kind)*step(kind,115.),isDenim=step(120.,kind)*step(kind,160.),isHair=step(180.,kind),shoe=step(vRest.y,.2);
@@ -79,7 +81,7 @@ export function makeCrowd(parent, world, tier) {
       // Feet find their own ground on slopes and steps.
       let lift = null; if (far < 18 && outside && !sits && !p.wheels) { lift = a.lift; const c = Math.cos(a.yaw), s = Math.sin(a.yaw); for (let i = 0; i < 2; i++) { const fx = P[12 + i * 5] * a.size, fz = P[14 + i * 5] * a.size, y = walkHeight(a.x + fx * c + fz * s, a.z - fx * s + fz * c); lift[i] += (clamp((y - a.y) / a.size, -.22, .22) - lift[i]) * (1 - Math.exp(-dt * 18)); } P[1] += Math.min(lift[0], lift[1]) * .8; }
       solve(crew, a.row, a.root, P, { wide: a.wide, headSize: a.headSize, breath: Math.sin(clock * 1.5 + a.luck * 6) * .010, lift });
-      a.blink -= dt; if (a.blink < -.13) a.blink = 1.5 + ((clock * 7.3 + a.luck * 11) % 4.2); crew.data[(a.row * crew.width + crew.looks) * 4 + 3] = a.blink < 0 ? 0 : p.pose === 'pray' ? .1 : p.age > 70 ? .72 : 1;
+      crew.data[(a.row * crew.width + crew.looks + 4) * 4 + 3] = sits || clip === 'desk' || p.wheels ? 1 : 0; a.blink -= dt; if (a.blink < -.13) a.blink = 1.5 + ((clock * 7.3 + a.luck * 11) % 4.2); crew.data[(a.row * crew.width + crew.looks) * 4 + 3] = a.blink < 0 ? 0 : p.pose === 'pray' ? .1 : p.age > 70 ? .72 : 1;
       const full = !lite && far < REACH[0] && fullLeft > 0; if (full) fullLeft--; crew.show(full ? 'near' : far < REACH[1] ? 'mid' : 'far', a.row); shown++; if (far < (lite ? 26 : 60)) { if (a.over) crew.show(a.over, a.row); if (a.hair) crew.show(a.hair, a.row); }
       if (far > (lite ? 32 : 80)) continue;
       // Hats, tools and burdens.

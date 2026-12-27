@@ -32,7 +32,7 @@ export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove}
   canvas.addEventListener('pointercancel',e=>{touches.delete(e.pointerId);pointer=null;});
   canvas.addEventListener('pointerup',e=>{
     touches.delete(e.pointerId);
-    if(!enabled||!pointer||pointer.id!==e.pointerId||Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>7)return;
+    if(e.villager||!enabled||!pointer||pointer.id!==e.pointerId||Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)>7)return;
     pointer=null;const rect=canvas.getBoundingClientRect();
     mouse.set((e.clientX-rect.left)/rect.width*2-1,-(e.clientY-rect.top)/rect.height*2+1);
     ray.setFromCamera(mouse,camera);const hit=ray.intersectObjects(surfaces,false)[0];

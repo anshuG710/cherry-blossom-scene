@@ -111,7 +111,7 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
   .feature-button,.round{min-height:40px}.round{width:40px}
   .intro{top:104px}.eyebrow{font-size:9px;margin-bottom:12px}h1{font-size:38px;margin:0}.description,.place{display:none}
   .dock-head{gap:0;padding:5px}.rule{display:none}
-  .pick{position:static}.pick-open,.tool{display:inline-flex;flex-direction:column;gap:3px;height:52px;min-width:72px;padding:0 8px;font-size:10.5px}
+  .pick{position:static}.pick-open,.tool{display:inline-flex;flex-direction:column;gap:3px;height:52px;min-width:66px;padding:0 8px;font-size:10.5px}
   .choices{display:none;position:absolute;left:0;right:0;bottom:calc(100% + 10px);width:max-content;max-width:calc(100vw - 24px);margin:0 auto;left:50%;transform:translateX(-50%);right:auto;padding:6px;border:1px solid var(--line);border-radius:28px;background:var(--sheet);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);animation:none}
   .pick.open .choices{display:flex}.pick-open[aria-expanded=true]{color:var(--petal)}
   .choices button{min-width:48px;height:48px;padding:0 10px}

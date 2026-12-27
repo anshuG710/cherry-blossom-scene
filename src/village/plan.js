@@ -108,6 +108,10 @@ export const ways = [
   { width: .8, line: jog([[-23.6, 9.2], [-29.4, 9.2]], .2) }, { width: .7, line: [[-29.5, -14.4], [-29.5, 21]] }, { width: .55, line: [[-29.5, 9.2], [-62, 9.2]] }, { width: .55, line: [[-29.5, -2.4], [-62, -2.4]] }, { width: .55, line: [[-40.5, -14], [-40.5, 20.8]] },
   { width: 1, line: jog([[-28.6, -14], [-29.5, -13]], .1) }, { width: .9, line: jog([[-32.6, -26], [-41, -25], [-48, -26.6]], .8) }, { width: 1, line: jog([[-39.4, -38], [-46, -42], [-50.6, -45]], .8) }, { width: 1, line: jog([[-26, -50], [-32, -52.6], [-36, -54.4]]) },
 ];
+/** How far outside a paddy's bund a spot is; below zero is in the paddy. The bund runs along zero, round at the corners. */
+export const offBund = (p, x, z) => { const a = Math.abs(x - p.x) - p.w / 2 + .33, b = Math.abs(z - p.z) - p.d / 2 + .33; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - .45; };
+/** The block of ground the paddies take up, bunds and all: x and z from, to. */
+export const PADDY_BLOCK = [-63.4, -28.6, -14.8, 21.6];
 /** Stone-lined channels carry pond water to the paddies and what is left back to the river. */
 export const channels = [{ width: .42, line: [[-55, -24], [-55, -21], [-51.5, -18], [-51.5, 21.2]] }, { width: .34, line: [[-51.5, 21.2], [-40, 22], [-30.4, 21.6]] }];
 

@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { kit, settle, raise, box, paint, round, strand, crate, timber, thing } from './build.js';
 import { gather, objectMaterial, place } from './objects.js';
 import { sites, stalls, hydrants, toWorld } from './plan.js';
-import { busAt } from './world.js';
+import { makeFeast } from './feast.js';
+import { busPose } from './life-paths.js';
 import { ground } from '../landscape.js';
 import { shared, extend, windGLSL } from '../shared.js';
 import { build } from '../performance.js';
@@ -12,13 +13,6 @@ import { clamp, smooth } from './random.js';
 
 const TAU = Math.PI * 2, HOMES = Object.keys(sites).filter(id => sites[id].kind === 'home');
 const matrixAt = (x, z, angle) => new THREE.Matrix4().compose(new THREE.Vector3(x, ground(x, z), z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), angle), new THREE.Vector3(1, 1, 1));
-
-/** Where the bus is and how it stands. Coming home it noses into the fire station's yard and backs up to the stop. */
-export function busPose({ at, s }) {
-  const p = busAt(s), q = busAt(s + .4), south = Math.atan2(q.x - p.x, q.z - p.z); if (at !== 'in' && at !== 'away') return { x: p.x, z: p.z, yaw: south, back: false };
-  if (s > 11) return { x: p.x, z: p.z, yaw: south + Math.PI, back: false }; if (s > 8) { const t = (11 - s) / 3; return { x: p.x + 2.1 * t * t, z: p.z, yaw: south + Math.PI * (1 - .5 * t), back: false }; }
-  const t = clamp((8 - s) / 3); return { x: p.x + 2.1 * (1 - t) ** 2, z: p.z, yaw: south + Math.PI * .5 * (1 - t), back: s > .1 };
-}
 
 function makeBus(parent) {
   const root = new THREE.Group(), W = 1.92; root.name = 'village bus'; parent.add(root);
@@ -104,7 +98,7 @@ function makeSmoke(parent, sources, light) {
   // Flames: tongues over the burning roof, brighter than anything else around, so the bloom takes them.
   const FL = build.lite ? 40 : 90, f = new THREE.InstancedBufferGeometry(); f.index = base.index; for (const k of ['position', 'uv']) f.setAttribute(k, base.attributes[k]); const fs = new Float32Array(FL * 4).map(() => Math.random()); f.setAttribute('seed4', new THREE.InstancedBufferAttribute(fs, 4)); f.instanceCount = FL; const seat = { value: new THREE.Vector4() }, burn = { value: 0 };
   const flames = new THREE.Mesh(f, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uTime: shared.uTime, uNoise: shared.uNoise, seat, burn }, vertexShader: `attribute vec4 seed4;uniform float uTime,burn;uniform vec4 seat;varying vec2 vUv;varying vec3 vF;void main(){vUv=uv;float life=fract(uTime*(.9+seed4.z*.7)+seed4.x),on=step(seed4.w,burn*1.1);vec2 spot=(seed4.xy-.5)*seat.w*(.35+.65*burn);float ridge=1.-abs(spot.x)/seat.w;vec3 at=seat.xyz+vec3(spot.x,(ridge-1.)*2.2+life*1.5*burn,spot.y);vec4 v=viewMatrix*vec4(at,1.);float h=(1.1+1.5*seed4.z)*(.4+burn);v.xy+=vec2(position.x*h*.55,(position.y+.5)*h);vF=vec3(on*(1.-life)*smoothstep(0.,.15,life),seed4.z,life);gl_Position=projectionMatrix*v;if(on<.5)gl_Position=vec4(2.);}`,
-    fragmentShader: `uniform sampler2D uNoise;uniform float uTime;varying vec2 vUv;varying vec3 vF;void main(){vec2 q=vec2(vUv.x*2.-1.,vUv.y);float n=texture2D(uNoise,vec2(vUv.x*.35+vF.y*9.,vUv.y*.3-uTime*.55+vF.y*3.)).g;q.x+=(n-.5)*1.1*vUv.y;float w=(1.-vUv.y)*(.35+.65*smoothstep(0.,.25,vUv.y));float a=smoothstep(w,w*.35,abs(q.x))*smoothstep(1.,.35,vUv.y+n*.35);vec3 c=mix(vec3(1.3,.20,.015),vec3(2.1,.98,.20),a*(1.-vUv.y));gl_FragColor=vec4(c*a*vF.x,a*vF.x*.8);
+    fragmentShader: `uniform sampler2D uNoise;uniform float uTime;varying vec2 vUv;varying vec3 vF;void main(){vec2 q=vec2(vUv.x*2.-1.,vUv.y);float n=texture2D(uNoise,vec2(vUv.x*.35+vF.y*9.,vUv.y*.3-uTime*.55+vF.y*3.)).g;q.x+=(n-.5)*1.1*vUv.y;float w=(1.-vUv.y)*(.35+.65*smoothstep(0.,.25,vUv.y));float a=smoothstep(w,w*.35,abs(q.x))*smoothstep(1.,.35,vUv.y+n*.35);vec3 c=mix(vec3(1.45,.46,.03),vec3(2.1,1.0,.20),a*(1.-vUv.y));a=(1.-(1.-a)*(1.-a))*vF.x;gl_FragColor=vec4(c*a,a*.92);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
       }` })); flames.name = 'flames'; flames.frustumCulled = false; flames.renderOrder = 6; flames.layers.set(2); flames.visible = false; parent.add(flames);
@@ -131,8 +125,8 @@ function makeSmoke(parent, sources, light) {
 /** Everything above together. `roofs(id)` tells how high a building stands; `light` is the colour smoke takes. */
 export function makeLife(parent, world, chimneys, roof) {
   const root = new THREE.Group(); root.name = 'signs of life'; parent.add(root); const light = { value: new THREE.Color(1, 1, 1) };
-  const thatch = HOMES.filter(id => !chimneys.some(c => c.id === id)).map(id => { const s = sites[id]; return { id, x: s.x, y: ground(s.x, s.z) + roof(id) - .25, z: s.z, thatch: true }; }), sources = [...chimneys, ...thatch], smoke = makeSmoke(root, sources, light), bus = makeBus(root), washing = makeWashing(root, world), market = makeMarket(root, world); let slow = 9;
-  return { root, bus, light, smoke, sources, update(dt, camera, dark, tone) {
+  const thatch = HOMES.filter(id => !chimneys.some(c => c.id === id)).map(id => { const s = sites[id]; return { id, x: s.x, y: ground(s.x, s.z) + roof(id) - .25, z: s.z, thatch: true }; }), sources = [...chimneys, ...thatch], smoke = makeSmoke(root, sources, light), bus = makeBus(root), washing = makeWashing(root, world), market = makeMarket(root, world), feast = makeFeast(root); let slow = 9;
+  return { root, bus, light, smoke, sources, feast, update(dt, camera, dark, tone) { feast.update(world, dark);
     if (tone) light.value.copy(tone); const { now, climate, present } = world, meal = Math.max(smooth(5.8, 6.4, now.hour) * (1 - smooth(7.4, 8, now.hour)), smooth(16.8, 17.6, now.hour) * (1 - smooth(19.2, 20, now.hour)));
     sources.forEach((s, i) => { const in1 = Math.min(1, (present[s.id] ?? 0)), of = s.of, goal = of === 'forge' ? world.people.some(p => p.at === 'workshop' && p.doing && p.pose === 'hammer') ? 1 : in1 * .15 : of === 'hall' ? world.people.some(p => p.at === 'hall' && p.pose === 'cook') ? .8 : 0 : in1 * Math.max(meal * .75, smooth(11, 2, climate.temperature) * .8) * (s.thatch ? .75 : 1) * (now.hour > 5 && now.hour < 22.8 ? 1 : .2); smoke.power[i] += (goal - smoke.power[i]) * Math.min(1, dt * .25); });
     smoke.update(dt, world, roof); bus.update(dt, world, dark, camera.position.distanceTo(bus.root.position) < 260); if ((slow += dt) > .5) { slow = 0; washing.update(); market.update(); }

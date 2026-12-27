@@ -95,7 +95,7 @@ vec3 applyHaze(vec3 c,vec3 look){vec4 h=hazeAt(look);return c*h.a+h.rgb;}
 // Lantern light without a light source per lantern: a plan of the valley holds the warmth each one spills around
 // it (colour in rgb, lamp height in a). Its slope tells which way the light comes from.
 const LAMPS = { size: 256, span: 128, x: -64, z: -84 }; shared.uLampArea.value.set(LAMPS.x, LAMPS.z, LAMPS.span);
-/** Lamps marked `afterDark` keep their own hours: the function that comes back sets how far they are lit, 0 to 1. */
+/** Lamps marked `afterDark` keep their own hours, and those marked `feast` theirs: the function that comes back sets how far each kind is lit, 0 to 1. */
 export function paintLamps(lamps) {
   const { size: S, span, x: x0, z: z0 } = LAMPS, k = S / span, out = new Uint16Array(S * S * 4), half = THREE.DataUtils.toHalfFloat;
   const gather = list => { const sum = new Float32Array(S * S * 4), heights = new Float32Array(S * S); for (const lamp of list) {
@@ -105,11 +105,11 @@ export function paintLamps(lamps) {
       const e = power * edge * edge / (1 + d2 / (tall * tall)) ** 1.5, n = (j * S + i) * 4; for (let c = 0; c < 3; c++) sum[n + c] += e * color[c]; sum[n + 3] += e; heights[n >> 2] += e * y;
     }
   } return { sum, heights }; };
-  const always = gather(lamps.filter(lamp => !lamp.afterDark)), late = gather(lamps.filter(lamp => lamp.afterDark)), touched = [];
-  const mix = (n, lit) => { const at = n * 4, all = always.sum[at + 3] + late.sum[at + 3] * lit; for (let c = 0; c < 3; c++) out[at + c] = half(always.sum[at + c] + late.sum[at + c] * lit); out[at + 3] = half(all ? (always.heights[n] + late.heights[n] * lit) / all : 0); };
-  let now = 0; for (let n = 0; n < S * S; n++) { mix(n, now); if (late.sum[n * 4 + 3]) touched.push(n); }
+  const always = gather(lamps.filter(lamp => !lamp.afterDark && !lamp.feast)), late = gather(lamps.filter(lamp => lamp.afterDark)), rare = gather(lamps.filter(lamp => lamp.feast)), touched = [];
+  const mix = (n, lit, feast) => { const at = n * 4, all = always.sum[at + 3] + late.sum[at + 3] * lit + rare.sum[at + 3] * feast; for (let c = 0; c < 3; c++) out[at + c] = half(always.sum[at + c] + late.sum[at + c] * lit + rare.sum[at + c] * feast); out[at + 3] = half(all ? (always.heights[n] + late.heights[n] * lit + rare.heights[n] * feast) / all : 0); };
+  let now = 0, then = 0; for (let n = 0; n < S * S; n++) { mix(n, 0, 0); if (late.sum[n * 4 + 3] || rare.sum[n * 4 + 3]) touched.push(n); }
   const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map;
-  return lit => { lit = Math.round(lit * 32) / 32; if (lit === now) return; now = lit; for (const n of touched) mix(n, lit); map.needsUpdate = true; };
+  return (lit, feast = 0) => { lit = Math.round(lit * 32) / 32; feast = Math.round(feast * 16) / 16; if (lit === now && feast === then) return; now = lit; then = feast; for (const n of touched) mix(n, lit, feast); map.needsUpdate = true; };
 }
 const upliftGLSL = first => `uniform vec4 uUplight[3];
 vec3 uplift(vec3 p,vec3 n){vec3 sum=vec3(0.);if(uUplight[1].w>.01)for(int i=${first};i<3;i++){vec3 up=uUplight[i].xyz-p;float d=length(up);if(d<30.){float open=1.-pow(d/30.,4.);sum+=vec3(1.,.66,.52)*uUplight[i].w*open*open*pow(max(d,.9),-1.45)*max(0.,dot(n,up/d)*.62+.38)*.38*(i==0?1.:smoothstep(.2,3.,-up.y));}}return sum;}`;
@@ -246,7 +246,7 @@ export function addAtmosphere(root) {
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
           .replace('#include <opaque_fragment>', `if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));
-            {vec3 spot=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz;vec4 home=homeAt(spot${material.userData.homeGlow ? '' : '+inverseTransformDirection(normal,viewMatrix)*.38'});float lamp=homeLit(home);float under=home.g*smoothstep(3.6,2.7,spot.y-home.b*16.)*step(-.7,spot.y-home.b*16.);outgoingLight+=(reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular)*(vec3(.86,.68,.50)-1.)*under;   // indoors the light has come off wood and plaster, not straight from the sky
+            {vec3 spot=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz;vec4 home=homeAt(spot${material.userData.homeGlow ? '' : '+inverseTransformDirection(normal,viewMatrix)*.38'});float lamp=homeLit(home);float under=home.g*smoothstep(3.6,2.7,spot.y-home.b*16.)*step(-.7,spot.y-home.b*16.);vec3 bounce=reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular;outgoingLight+=(mix(bounce*vec3(.86,.68,.50),dot(bounce,vec3(.3,.6,.1))*vec3(.92,.73,.55),.65)-bounce)*under;   // indoors the light has come off wood and plaster, not straight from the sky
             
             ${material.userData.homeGlow ? 'outgoingLight+=diffuseColor.rgb*vec3(1.,.66,.34)*(lamp*1.15);' : `if(home.g*lamp>.001){float low=spot.y-home.b*16.;outgoingLight+=diffuseColor.rgb*vec3(1.,.70,.43)*lamp*home.g*(.34+.3*max(0.,inverseTransformDirection(normal,viewMatrix).y))*smoothstep(3.4,2.4,low)*smoothstep(-.6,.1,low);}`}}
             #include <opaque_fragment>`);

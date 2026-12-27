@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { ground, riverX, riverWidth } from './landscape.js';
+import { ground, earth, riverX, riverWidth } from './landscape.js';
 import { hutPlaces, benchPlaces, torii, torches, pagoda, secondTree } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { build } from './performance.js';
-import { sites, ways, plaza, paddies, plots, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken } from './village/plan.js';
+import { sites, ways, plaza, paddies, plots, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken, PADDY_BLOCK } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
 const SIZE = 1228.8, CX = 0, CZ = -90;
@@ -99,7 +99,7 @@ vec4 petalScatter(vec2 p,float amount){
 // Light build: the same ground from a third of the texture reads. One look at the baked noise gives four scales of it,
 // and a material is only read where it shows.
 const liteValley = `
-  vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);plan=mix(beyondPlan(p),plan,inside);
+  vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(63.8,61.8,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);plan=mix(beyondPlan(p),plan,inside);
   vec4 wide=texture2D(uNoise,p*.00172),close=texture2D(uNoise,p*.0164+.13),tiny=texture2D(uNoise,TURN*p*.057);
   float eye=length(vWorld-cameraPosition),broad=wide.r,mid=close.b,fine=close.g,pick=smoothstep(.35,.65,close.a),bank=bankAt(p);vec2 uv=p/2.4;
   vec3 grass=mix(texture2D(meadowC,uv).rgb,texture2D(meadowC,TURN*uv*.77+.37).rgb,pick);
@@ -147,7 +147,7 @@ function valleyMaterial(assets) {
       vec3 untile(sampler2D map,vec2 uv,float pick){return mix(texture2D(map,uv).rgb,texture2D(map,TURN*uv*.77+.37).rgb,pick);}
       vec3 splatNormal;float splatRough;float puddle;`)
       .replace('#include <map_fragment>', build.lite ? liteValley : `
-        vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);
+        vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(63.8,61.8,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);
         plan=mix(beyondPlan(p),plan,inside);
         float eye=length(vWorld-cameraPosition),broad=vnoise(p*.11),mid=vnoise(p*.47+7.),fine=vnoise(p*2.3+3.),pick=smoothstep(.35,.65,vnoise(p*.31+21.));
         float bank=bankAt(p);vec2 uv=p/2.4;
@@ -280,8 +280,8 @@ export function makeLand(scene, assets, tier) {
   const field = heightField(assets.data.landHeight), near = new THREE.Vector4(88, -164, 108, 0), plan = groundPlan();
   // Close to the river the exact analytic ground rules; it eases into the baked hills at the rim.
   const height = (x, z) => {
-    const d = Math.abs(x - riverX(z)), t = Math.max(smooth(d, 66, 86), smooth(z, 78, 104), smooth(-z, 128, 160));
-    const g = ground(x, z); return t > 0 ? g + (field(x, z) - g) * t : g;
+    const d = Math.abs(x - riverX(z)), t = Math.max(smooth(d, 75, 88), smooth(z, 78, 104), smooth(-z, 128, 160));
+    const g = earth(x, z); return t > 0 ? g + (field(x, z) - g) * t : g;
   };
   const valley = valleyMaterial(assets), banks = [], step = build.lite ? 2.1 : tier ? 1 : 1.6, across = build.lite ? 54 : tier ? 92 : 64;
   for (const side of [-1, 1]) {
@@ -294,6 +294,11 @@ export function makeLand(scene, assets, tier) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(index); g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, valley); mesh.receiveShadow = true; mesh.userData.walkSurface = true; mesh.name = 'river bank'; scene.add(mesh); banks.push(mesh);
+  }
+  {// The paddies: a sheet fine enough for rounded banks. Its rim dips under the valley floor around it.
+    const [x0, x1, z0, z1] = PADDY_BLOCK, unit = build.lite ? .5 : tier ? .27 : .36, nx = Math.round((x1 - x0) / unit), nz = Math.round((z1 - z0) / unit), sheet = new THREE.PlaneGeometry(1, 1, nx, nz).rotateX(-Math.PI / 2), p = sheet.attributes.position;
+    for (let i = 0; i < p.count; i++) { const u = p.getX(i) + .5, v = p.getZ(i) + .5, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * v, rim = Math.min(u * nx, nx - u * nx, v * nz, nz - v * nz) * unit; p.setXYZ(i, x, ground(x, z) + .012 - .4 * smooth(1.0 - rim, 0, 1), z); }
+    sheet.computeVertexNormals(); const mesh = new THREE.Mesh(sheet, valley); mesh.receiveShadow = true; mesh.userData.walkSurface = true; mesh.name = 'river bank'; scene.add(mesh); banks.push(mesh);
   }
   const cells = build.lite ? 136 : tier === 2 ? 290 : tier ? 220 : 160, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
   far.rotateX(-Math.PI / 2);
