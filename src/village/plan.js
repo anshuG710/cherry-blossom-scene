@@ -23,37 +23,37 @@ const row = (n, from, to, make) => Array.from({ length: n }, (_, i) => make(from
 // w: width along the front, d: depth, floor: height of the floor over the ground, open: people are seen inside.
 // Public buildings keep a low floor and a ramp, so a wheelchair, a pram or a cane gets in as easily as anyone.
 export const sites = {
-  store: { name: 'Yorozuya general store', kind: 'shop', x: 33, z: .5, angle: S, w: 9, d: 7, floor: .2, open: true, load: .7,
+  store: { name: 'Yorozuya general store', kind: 'shop', gap: [-4.1, 3.4], x: 33, z: .5, angle: S, w: 9, d: 7, floor: .2, open: true, load: .7,
     spots: [spot(2.6, .6, 0, 'stand', 'keeper'), spot(2.4, 2.3, N, 'stand', 'buyer'), spot(1.2, 2.5, N, 'stand', 'buyer'), spot(-1.4, 1.0, W, 'stand', 'buyer'), spot(-2.4, -1, 0, 'reach', 'stock')] },
-  workshop: { name: 'Carpentry and smithy', kind: 'works', x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
+  workshop: { name: 'Carpentry and smithy', kind: 'works', gap: [-3.4, 3.4], x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
     spots: [spot(-1.9, .5, N, 'hammer', 'work'), spot(1.7, .7, N, 'saw', 'work'), spot(0, 2.2, 0, 'stand', 'buyer')] },
-  hall: { name: 'Community hall', kind: 'hall', x: 55, z: 7, angle: W, w: 12, d: 8, floor: .28, open: true, load: .5, solar: 7,
+  hall: { name: 'Community hall', kind: 'hall', gap: [-2.6, 5.4], x: 55, z: 7, angle: W, w: 12, d: 8, floor: .28, open: true, load: .5, solar: 7,
     spots: [spot(-4.2, .2, 0, 'cook', 'cook'), ...row(4, -1.6, 3.8, x => spot(x, -.55, 0, 'floor', 'table')), ...row(4, -1.6, 3.8, x => spot(x, 1.25, N, 'floor', 'table')), ...row(4, -3.6, 4.2, x => spot(x, 3.55, 0, 'sit', 'veranda'))] },
-  clinic: { name: 'Clinic and pharmacy', kind: 'clinic', x: 54, z: 21.8, angle: W, w: 9, d: 7, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
+  clinic: { name: 'Clinic and pharmacy', kind: 'clinic', gap: [-1.1, 1.1], x: 54, z: 21.8, angle: W, w: 9, d: 7, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
     spots: [spot(-2.4, -.9, E, 'stand', 'doctor'), spot(-1.1, -.9, W, 'sit', 'patient'), spot(2.7, -.2, 0, 'stand', 'nurse'), spot(2.7, 1.5, N, 'stand', 'collect'), ...row(3, -.6, 1.4, x => spot(x, 1.9, 0, 'sit', 'wait'))] },
-  school: { name: 'Village school', kind: 'school', x: 55, z: -13, angle: W, w: 13, d: 7, floor: .28, open: true, load: .9, solar: 6,
+  school: { name: 'Village school', kind: 'school', gap: [3.5, 5.7], x: 55, z: -13, angle: W, w: 13, d: 7, floor: .28, open: true, load: .9, solar: 6,
     spots: [spot(-4.7, .1, E, 'teach', 'teacher'), ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => spot(x, z, W, 'desk', 'desk'))), spot(4.9, .2, W, 'stand', 'teacher')] },
-  firehouse: { name: 'Volunteer fire station', kind: 'fire', x: 50, z: 34.5, angle: W, w: 6, d: 6, floor: .08, open: true, load: .2, vital: true,
+  firehouse: { name: 'Volunteer fire station', kind: 'fire', gap: [-2.5, 2.5], x: 50, z: 34.5, angle: W, w: 6, d: 6, floor: .08, open: true, load: .2, vital: true,
     spots: [spot(-1.6, 2.2, 0, 'stand', 'crew'), spot(0, 2.6, 0, 'stand', 'crew'), spot(1.6, 2.2, 0, 'stand', 'crew')] },
-  busstop: { name: 'Bus stop', kind: 'bus', x: 44.4, z: 26.4, angle: W, w: 3.4, d: 1.7, floor: .06, open: true, load: .05,
+  busstop: { name: 'Bus stop', kind: 'bus', gap: [-1.6, 1.6], x: 44.4, z: 26.4, angle: W, w: 3.4, d: 1.7, floor: .06, open: true, load: .05,
     spots: [spot(-.9, -.15, 0, 'sit', 'wait'), spot(0, -.15, 0, 'sit', 'wait'), spot(.9, -.15, 0, 'sit', 'wait'), spot(0, 1.5, 0, 'stand', 'wait')] },
-  recycling: { name: 'Recycling station', kind: 'waste', x: 33.5, z: 42, angle: E, w: 5, d: 3.4, floor: .05, open: true, load: .05,
+  recycling: { name: 'Recycling station', kind: 'waste', gap: [-2.3, 2.3], x: 33.5, z: 42, angle: E, w: 5, d: 3.4, floor: .05, open: true, load: .05,
     spots: [spot(-1.2, 1.4, N, 'reach', 'drop'), spot(1.2, 1.4, N, 'reach', 'drop')] },
-  mill: { name: 'Water mill and micro-hydro', kind: 'mill', x: .3, z: 29.5, angle: W, w: 6, d: 5, floor: .3, open: true, load: .1, vital: true,
+  mill: { name: 'Water mill and micro-hydro', kind: 'mill', gap: [-1.1, 1.1], x: .3, z: 29.5, angle: W, w: 6, d: 5, floor: .3, open: true, load: .1, vital: true,
     spots: [spot(-1.2, 0, N, 'reach', 'work'), spot(1.3, .6, W, 'stand', 'work')] },
   kura: { name: 'Co-op storehouse', kind: 'kura', x: -19.5, z: 25.4, angle: N, w: 6, d: 5, floor: .35, load: .1,
     spots: [spot(0, 3.3, N, 'reach', 'load'), spot(1.4, 3.3, N, 'reach', 'load')] },
-  barn: { name: 'Barn', kind: 'barn', x: -38, z: 31, angle: E, w: 10, d: 7, floor: .06, open: true, load: .2,
+  barn: { name: 'Barn', kind: 'barn', gap: [-1.9, 1.9], x: -38, z: 31, angle: E, w: 10, d: 7, floor: .06, open: true, load: .2, solar: 8,
     spots: [spot(-2.6, .4, N, 'milk', 'milk'), spot(1.4, 1.2, N, 'fork', 'feed'), spot(3.2, 2.4, 0, 'reach', 'load')] },
   coop: { name: 'Hen house', kind: 'coop', x: -29.6, z: 37.6, angle: S, w: 3, d: 2.2, floor: .5, load: .02, spots: [spot(0, 2, N, 'pick', 'eggs'), spot(1.6, 2.4, W, 'sow', 'feed')] },
   tank: { name: 'Spring, sand filter and water tank', kind: 'water', x: 50, z: -46, angle: S, w: 5, d: 5, floor: .3, load: .3, vital: true, spots: [spot(0, 3.4, N, 'reach', 'check')] },
   tower: { name: 'Fire watchtower and radio mast', kind: 'tower', x: 47.6, z: 40.6, angle: W, w: 2.6, d: 2.6, floor: .2, load: .3, vital: true, spots: [spot(0, 2, N, 'stand', 'check')] },
-  homeE1: { name: 'House by the lane', kind: 'home', x: 34.2, z: -11.4, angle: S, w: 8.4, d: 6.4, floor: .5, open: true, load: .4, spots: [] },
-  homeE2: { name: 'House under the hill', kind: 'home', x: 46.5, z: -31, angle: -.45, w: 8, d: 6.2, floor: .5, open: true, load: .4, spots: [] },
-  house: { name: 'The old inn', kind: 'home', x: -18, z: -18, angle: .3, w: 9.4, d: 7.4, floor: .56, load: .6, front: 5.4, spots: [] },
+  homeE1: { name: 'House by the lane', kind: 'home', gap: [-2.7, 2.1], x: 34.2, z: -11.4, angle: S, w: 8.4, d: 6.4, floor: .5, open: true, load: .3, spots: [] },
+  homeE2: { name: 'House under the hill', kind: 'home', gap: [-2.7, 2.1], x: 46.5, z: -31, angle: -.45, w: 8, d: 6.2, floor: .5, open: true, load: .3, spots: [] },
+  house: { name: 'The old inn', kind: 'home', x: -18, z: -18, angle: .3, w: 9.4, d: 7.4, floor: .56, load: .32, front: 5.4, gate: { x: -17.4, z: -8.7 }, spots: [] },
   temple: { name: 'Pagoda', kind: 'temple', x: pagoda.x, z: pagoda.z, angle: S, w: 7.6, d: 7.6, floor: 1.1, load: .05, front: 5.6, spots: [spot(0, 5.6, N, 'pray', 'pray'), spot(1.3, 6, N, 'pray', 'pray')] },
 };
-hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse'][i], kind: 'home', ...h, w: 6.6, d: 6.6, floor: .58, load: .35, front: 4.3, spots: [] }; });
+hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse'][i], kind: 'home', ...h, w: 6.6, d: 6.6, floor: .58, load: .26, front: 4.3, spots: [] }; });
 // What every home shares: the floor around the hearth, bedding, the garden and the step by the door.
 for (const site of Object.values(sites)) if (site.kind === 'home') {
   const f = site.d / 2;
@@ -61,7 +61,10 @@ for (const site of Object.values(sites)) if (site.kind === 'home') {
     spot(-f - .4, f + 1.5, .6, 'sit', 'step'), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
 }
 /** Where a building is entered, just outside the door. */
-export const doorOf = id => { const s = sites[id]; return toWorld(s, s.door ?? 0, (s.front ?? s.d / 2) + 1); };
+const middle = s => s.gap ? (s.gap[0] + s.gap[1]) / 2 : 0;
+export const doorOf = id => { const s = sites[id]; return s.gate ?? toWorld(s, middle(s), (s.front ?? s.d / 2) + 1); };
+/** One step inside the door. */
+export const hallOf = id => { const s = sites[id]; return toWorld(s, middle(s), s.d / 2 - .7); };
 
 // ── Working land ─────────────────────────────────────────────────────────────
 // Nine paddies step down from the western slope to the river. Each is a small basin behind a grassed bund.
