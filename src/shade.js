@@ -9,7 +9,11 @@ import { shared } from './shared.js';
 // neighbourhood tells at a single look that a place is fully lit or fully shaded.
 const CELLS = 128;                                             // neighbourhoods along each side of the shadow map
 const WIDEST = .0072;                                          // the softest edge, as a share of the map's width (about half a metre each way)
-const taps = tier => build.lite ? [4, 8] : tier === 2 ? [10, 22] : [8, 14];
+const taps = tier => build.lite ? [7, 16] : tier === 2 ? [10, 22] : [8, 14];
+
+// Computers turn the pattern from pixel to pixel and let neighbours share what they found. On a phone's larger pixels that
+// shows as blocks and dots, so there every pixel uses the same, fuller pattern. Only the edges of shadows pay for it.
+const turnGLSL = '6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))', shareGLSL = 'vec2 odd=mod(floor(gl_FragCoord.xy),2.)-.5;lit-=dFdx(lit)*odd.x;lit-=dFdy(lit)*odd.y;';
 
 /** Replace three.js's shadow lookup. `light.shadow.radius` now says how fast an edge softens with distance. */
 export function softShadowGLSL(tier) {
@@ -19,6 +23,8 @@ float shadeDepth(sampler2D map,vec2 q){return unpackRGBAToDepth(texture2D(map,q)
 vec2 shadeDisc(float i,float count,float turn){float r=sqrt((i+.5)/count),a=i*2.39996323+turn;return vec2(cos(a),sin(a))*r;}
 float getShadow(sampler2D shadowMap,vec2 shadowMapSize,float shadowIntensity,float shadowBias,float shadowRadius,vec4 shadowCoord){
  vec3 q=shadowCoord.xyz/shadowCoord.w,dx=dFdx(q),dy=dFdy(q);q.z+=shadowBias;float lit=1.;
+ // A shadow thinner than a pixel has to spread over the whole pixel, or it breaks up into blocks.
+ float step1=max(length(dx.xy),length(dy.xy)),least=clamp(step1*.75,.9/shadowMapSize.x,${WIDEST.toFixed(4)}*.8);
  if(q.x>.0&&q.x<1.&&q.y>.0&&q.y<1.&&q.z<1.){
   // How the surface itself leans in the shadow map, so a slope does not shade itself.
   float det=dx.x*dy.y-dx.y*dy.x;vec2 lean=abs(det)>1e-13?vec2(dy.y*dx.z-dx.y*dy.z,dx.x*dy.z-dy.x*dx.z)/det:vec2(0.);lean=clamp(lean,-2.2,2.2);
@@ -26,10 +32,10 @@ float getShadow(sampler2D shadowMap,vec2 shadowMapSize,float shadowIntensity,flo
   if(q.z+slack>nearest){
    if(q.z-slack>farthest)lit=0.;
    else{
-    float turn=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),sum=0.,found=0.;
+    float turn=${build.lite ? '.4' : turnGLSL},sum=0.,found=0.;
     for(int i=0;i<${search};i++){vec2 o=shadeDisc(float(i),${search}.,turn)*${WIDEST.toFixed(4)};float z=shadeDepth(shadowMap,q.xy+o);if(z<q.z+dot(lean,o)){sum+=z;found+=1.;}}
     if(found>0.){
-     float wide=clamp((q.z-sum/found)*shadowRadius,.9/shadowMapSize.x,${WIDEST.toFixed(4)});lit=0.;
+     float wide=clamp((q.z-sum/found)*shadowRadius,least,${WIDEST.toFixed(4)});lit=0.;
      for(int i=0;i<${soften};i++){vec2 o=shadeDisc(float(i),${soften}.,turn+1.7)*wide;lit+=step(q.z+dot(lean,o),shadeDepth(shadowMap,q.xy+o));}
      lit/=${soften}.;
     }
@@ -37,8 +43,7 @@ float getShadow(sampler2D shadowMap,vec2 shadowMapSize,float shadowIntensity,flo
   }
   vec2 rim=min(q.xy,1.-q.xy);lit=mix(1.,lit,smoothstep(0.,.03,min(rim.x,rim.y)));
  }
- // Neighbouring pixels searched in different directions: share what they found.
- vec2 odd=mod(floor(gl_FragCoord.xy),2.)-.5;lit-=dFdx(lit)*odd.x;lit-=dFdy(lit)*odd.y;
+ ${build.lite ? '' : shareGLSL}
  return mix(1.,clamp(lit,0.,1.),shadowIntensity);
 }
 `;

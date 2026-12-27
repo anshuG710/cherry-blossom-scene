@@ -6,7 +6,7 @@ for(const [,id] of benchScript.matchAll(/\$\('([^']+)'\)/g)){
   assert.ok(pageHtml.includes(`id="${id}"`),`Bench initialization requires #${id} in index.html.`);
 }
 import { bridge, bridgeHeight, canWalk, clearWalk, walkingPath } from '../src/navigation.js';
-import { initialQuality, adaptiveQuality, litePacer, liteSteps, framePacer } from '../src/performance.js';
+import { initialQuality, adaptiveQuality, litePacer, liteSteps, clearest, framePacer } from '../src/performance.js';
 import * as THREE from 'three';
 import { makeScenery } from '../src/scenery.js';
 import { assetGeometry } from '../src/materials.js';
@@ -75,6 +75,7 @@ const settle=(spare,seconds=120)=>{
 };
 assert.deepEqual(settle(9),{step:0,goal:60},'A strong phone rises to the sharpest step.');
 const middling=settle(28);assert.equal(middling.goal,60);assert.ok(middling.step>0,'A middling phone gives up sharpness to stay at 60.');
+for(let spare=5;spare<=60;spare+=2.5){const {step,goal}=settle(spare,55);assert.ok(step<=clearest,`A phone that needs ${spare} ms a frame shows a clear picture (step ${step} at ${goal}).`);}
 assert.equal(settle(70).goal,30,'A weak phone settles on an even 30.');
 assert.deepEqual(settle(900,40),{step:liteSteps.length-1,goal:30},'A crawling device goes straight to the lightest step.');
 const hiccup=litePacer(2);for(let i=0;i<200;i++)hiccup.sample(i===90?.8:1/60);assert.ok(hiccup.step<=2,'A single hiccup changes nothing.');

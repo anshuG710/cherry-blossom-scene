@@ -265,6 +265,7 @@ export function makeCherries(scene, assets, places, tier) {
     const tree = table.trees[k], data = readTree(assets.data.cherry, tree), root = new THREE.Group();
     root.position.set(place.x, place.y, place.z); root.scale.setScalar(place.scale); root.rotation.y = place.turn; scene.add(root);
     const trunk = new THREE.Mesh(barkGeometry(data, tree, made.lite ? k ? .038 : .022 : [.012, .0085, .0035][tier] * (k ? 2.4 : 1)), bark.material);
+    const limbs = trunk.geometry, sketch = made.lite && barkGeometry(data, tree, .07);        // the limbs alone: all the river shows
     trunk.customDepthMaterial = bark.depth; trunk.castShadow = trunk.receiveShadow = true; trunk.name = 'cherry bark'; root.add(trunk);
     // Fewer, larger sprays on phones: every other one, each a cluster wide.
     const { material, depth, own } = (made.lite ? clusterMaterials : blossomMaterials)(tree, atlas), count = Math.floor(data.cluster.length / 4 * (made.lite ? k ? .26 : .33 : 1));
@@ -287,7 +288,7 @@ export function makeCherries(scene, assets, places, tier) {
     const local = new THREE.Vector3();
     return { root, trunk, blossoms, tree, data, drawn: trunk.geometry.userData.drawn, count, state, apply, material,
       setDensity(value) { state.density = value; material.userData.size ??= 1; apply(); },
-      mirror(on) { if (on) { blossoms.geometry = lods[0]; lods[0].instanceCount = Math.floor(count * (made.lite ? .55 : .4) * state.density); } else { blossoms.geometry = state.lod || lods[0]; apply(); } },
+      mirror(on) { if (sketch) trunk.geometry = on ? sketch : limbs; if (on) { blossoms.geometry = lods[0]; lods[0].instanceCount = Math.floor(count * (made.lite ? .55 : .4) * state.density); } else { blossoms.geometry = state.lod || lods[0]; apply(); } },
       detail(camera, allow) { const d = camera.position.distanceTo(local.set(...tree.centre).applyMatrix4(root.matrixWorld)); state.lod = allow && lods[1] && d < 19 ? lods[1] : lods[0]; blossoms.geometry = state.lod; },
       /** A random spray in world space: where falling petals come from. */
       source(out, random) { const i = Math.floor(random * count) * 4; return root.localToWorld(out.set(tree.low[0] + data.cluster[i] / 65535 * tree.size[0], tree.low[1] + data.cluster[i + 1] / 65535 * tree.size[1], tree.low[2] + data.cluster[i + 2] / 65535 * tree.size[2])); } };

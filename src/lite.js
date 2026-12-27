@@ -15,6 +15,22 @@ function plain(geometry, matrix, tint) {
   g.setIndex(geometry.index ? Array.from(geometry.index.array) : Array.from({ length: n }, (_, i) => i)); return g.applyMatrix4(matrix);
 }
 
+/** The same shape with everything smaller than `cell` metres left out: for far away, and for a rippled reflection. */
+export function thin(geometry, cell) {
+  const names = ['position', 'normal', 'uv', 'color'], from = names.map(name => geometry.attributes[name]), [p, n, uv, c] = from, corners = new Map(), kept = new Map(), out = names.map(() => []), index = [];
+  const home = new Int32Array(p.count), to = new Int32Array(p.count).fill(-1);                 // which corner stands for the whole cell
+  for (let i = 0; i < p.count; i++) { const key = `${Math.round(p.getX(i) / cell)},${Math.round(p.getY(i) / cell)},${Math.round(p.getZ(i) / cell)}`; if (!corners.has(key)) corners.set(key, i); home[i] = corners.get(key); }
+  const place = i => {
+    if (to[i] >= 0) return to[i]; const key = `${home[i]},${Math.round(n.getX(i) * 3)},${Math.round(n.getY(i) * 3)},${Math.round(n.getZ(i) * 3)},${Math.round(uv.getX(i) * 3)},${Math.round(uv.getY(i) * 3)},${Math.round(c.getX(i) * 12)},${Math.round(c.getY(i) * 12)}`;
+    if (!kept.has(key)) { kept.set(key, out[0].length / 3); from.forEach((a, k) => { const at = k ? i : home[i]; for (let j = 0; j < a.itemSize; j++) out[k].push(a.getComponent(at, j)); }); }
+    return to[i] = kept.get(key);
+  };
+  const g = geometry.index; for (let i = 0; i < g.count; i += 3) { const a = g.getX(i), b = g.getX(i + 1), d = g.getX(i + 2); if (home[a] !== home[b] && home[b] !== home[d] && home[a] !== home[d]) index.push(place(a), place(b), place(d)); }
+  const small = new THREE.BufferGeometry(); names.forEach((name, k) => small.setAttribute(name, new THREE.Float32BufferAttribute(out[k], from[k].itemSize))); small.setIndex(index); return small;
+}
+// The near bank, the slope with the pagoda, and the eastern huts: what is far off or out of sight then costs little or nothing.
+const quarter = g => { g.computeBoundingSphere(); const { center: { x, z }, radius } = g.boundingSphere; return radius > 24 || z > -22 ? 'near' : x < 0 ? 'west' : 'east'; };
+
 /** Draw every still, building-like mesh in as few calls as possible. `common` says which material takes over from which. */
 export function gatherStill(scene, common) {
   scene.updateMatrixWorld(true); const piles = new Map(), done = [], at = new THREE.Matrix4(), tint = new THREE.Color();
@@ -22,16 +38,21 @@ export function gatherStill(scene, common) {
     if (object.userData.moves || !object.visible) return;
     if (object.isMesh && object.userData.still) {
       const old = object.material, material = common(old), color = material === old ? white : tint.copy(old.color).clone();
-      if (!piles.has(material)) piles.set(material, []);
-      if (object.isInstancedMesh) for (let i = 0; i < object.count; i++) { object.getMatrixAt(i, at); at.premultiply(object.matrixWorld); const c = color.clone(); if (object.instanceColor) c.multiply(tint.fromArray(object.instanceColor.array, i * 3)); piles.get(material).push(plain(object.geometry, at, c)); }
-      else piles.get(material).push(plain(object.geometry, object.matrixWorld, color));
+      const add = g => { const key = `${material.uuid} ${quarter(g)}`; if (!piles.has(key)) piles.set(key, { material, parts: [] }); piles.get(key).parts.push(g); };
+      if (object.isInstancedMesh) for (let i = 0; i < object.count; i++) { object.getMatrixAt(i, at); at.premultiply(object.matrixWorld); const c = color.clone(); if (object.instanceColor) c.multiply(tint.fromArray(object.instanceColor.array, i * 3)); add(plain(object.geometry, at, c)); }
+      else add(plain(object.geometry, object.matrixWorld, color));
       done.push(object);
     }
     for (const child of object.children) walk(child);
   };
   walk(scene); for (const object of done) if (object.userData.walkSurface) object.visible = false; else { object.removeFromParent(); object.geometry.dispose(); }   // walkers still aim at the hidden deck
-  return [...piles].map(([material, parts]) => { const mesh = new THREE.Mesh(mergeGeometries(parts), material); parts.forEach(g => g.dispose()); mesh.name = `still ${material.name || material.type}`; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); return mesh; });
+  // Splitting a small pile saves nothing and costs a call.
+  const weight = new Map(); for (const { material, parts } of piles.values()) weight.set(material, parts.reduce((n, g) => n + g.index.count / 3, weight.get(material) ?? 0));
+  const whole = new Map(); for (const pile of piles.values()) { const key = weight.get(pile.material) < 9000 ? pile.material : pile; if (whole.has(key)) whole.get(key).parts.push(...pile.parts); else whole.set(key, pile); }
+  return [...whole.values()].map(({ material, parts }) => { const mesh = new THREE.Mesh(mergeGeometries(parts), material); parts.forEach(g => g.dispose()); mesh.geometry.computeBoundingSphere(); mesh.userData.far = thin(mesh.geometry, .11); mesh.userData.far.boundingSphere = mesh.geometry.boundingSphere; mesh.userData.near = mesh.geometry; mesh.name = `still ${material.name || material.type}`; mesh.castShadow = mesh.receiveShadow = true; scene.add(mesh); return mesh; });
 }
+/** From here on nobody can tell the plain version from the full one. */
+export function settleStill(meshes, eye) { for (const { userData, geometry } of meshes) { const { center, radius } = geometry.boundingSphere; userData.away = eye.distanceTo(center) - radius > (userData.away ? 44 : 48); } for (const mesh of meshes) mesh.geometry = mesh.userData.away ? mesh.userData.far : mesh.userData.near; }
 /** Small moving things made of many parts: one mesh per material. */
 export function fuse(group) {
   group.updateMatrixWorld(true); const back = group.matrixWorld.clone().invert(), piles = new Map();
@@ -60,8 +81,8 @@ export function mirrorWorld({ asIs, plainly, trees }) {
   const swaps = plainly.map(([mesh, flat]) => { mesh.layers.enable(MIRROR); return { mesh, own: mesh.material, simple: simple(mesh.material, mesh.geometry, flat) }; });
   return {
     layer: MIRROR,
-    prepare() { for (const tree of trees) tree.mirror(true); for (const s of swaps) { const from = s.own; if (from.emissive) s.simple.uniforms.glow.value.copy(from.emissive).multiplyScalar(from.emissiveIntensity); s.mesh.material = s.simple; } },
-    finish() { for (const tree of trees) tree.mirror(false); for (const s of swaps) s.mesh.material = s.own; },
+    prepare() { for (const tree of trees) tree.mirror(true); for (const s of swaps) { const from = s.own; if (from.emissive) s.simple.uniforms.glow.value.copy(from.emissive).multiplyScalar(from.emissiveIntensity); s.mesh.material = s.simple; if (s.mesh.userData.far) { s.shape = s.mesh.geometry; s.mesh.geometry = s.mesh.userData.far; } } },
+    finish() { for (const tree of trees) tree.mirror(false); for (const s of swaps) { s.mesh.material = s.own; if (s.shape) s.mesh.geometry = s.shape; } },
   };
 }
 
