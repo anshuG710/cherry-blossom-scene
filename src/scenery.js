@@ -46,7 +46,7 @@ export function makeScenery(scene, secondBench) {
     const mesh=new THREE.InstancedMesh(geometry,material,lanterns.length);lanterns.forEach(({root},i)=>mesh.setMatrixAt(i,root.matrixWorld));
     mesh.castShadow=material===iron;mesh.receiveShadow=true;mesh.name='lanterns';mesh.userData.still=true;mesh.computeBoundingSphere();scene.add(mesh);
   }
-  const shelf=buildingMaterials(),paper=shelf.paper.clone();paper.emissive.set('#ffab55');
+  const shelf=buildingMaterials(),paper=shelf.paper.clone();paper.emissive.set('#000000');paper.userData.homeGlow=true;
   const home=farmhouse(),pieces=home.merge(),place3=new THREE.Object3D();
   for(const [name,geometry] of Object.entries(pieces)){
     const mesh=new THREE.InstancedMesh(geometry,name==='paper'?paper:shelf[name],hutPlaces.length);
@@ -68,7 +68,6 @@ export function makeScenery(scene, secondBench) {
     const dusk=THREE.MathUtils.smoothstep(day,.56,.9);
     warm.emissiveIntensity=.12+dusk*5;
     haloMaterial.opacity=dusk*.65;if(haloes){haloes.visible=dusk>.01;haloes.material.uniforms.shine.value=dusk*.65;}
-    paper.emissiveIntensity=dusk*.72;
     for(let i=0;i<lanterns.length;i++){
       const {light}=lanterns[i];
       if(light){light.visible=dusk>.01;

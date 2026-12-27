@@ -39,6 +39,8 @@ import { makeFishing } from './fishing.js';
 import { makeJapan } from './japan.js';
 import { makeControls } from './controls.js';
 import { makeAmbience } from './ambience.js';
+import { createWorld } from './village/world.js';
+import { makeVillage } from './village/village.js';
 
 const $=id=>document.getElementById(id);
 const canvas=$('scene');
@@ -83,13 +85,14 @@ const listener=makeListener(bench);
 const ecosystem=makeEcosystem(scene,bench,mobile);
 const nightSky=makeNight(scene);
 const house=makeHouse(scene,ground);
+const world=createWorld(),village=makeVillage(scene,tier);
 listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,onStart:()=>{stand();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const fishing=makeFishing(scene,listener,ecosystem);
 // Yozakura: after dark warm lamps light the old cherry from below, at its foot, on the bank and from the water's edge.
 const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);if(!lite)scene.add(blossomLight);
 // One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
-const lightGate=paintLamps([...scenery.lamps,...japan.lamps,...house.lamps]);
+const lightGate=paintLamps([...scenery.lamps,...japan.lamps,...house.lamps,...village.lamps]);
 const spareLights=[];scene.traverse(object=>{if(object.isPointLight&&object!==blossomLight&&!object.userData.keep)spareLights.push(object);});for(const light of spareLights)light.removeFromParent();
 const post=makePost(renderer,scene,camera),fogbank=makeAir(renderer,tier),occluders=makeOccluders(renderer,sun);
 let mirrored=null,still=[];
@@ -192,7 +195,7 @@ const zoom=makeZoom({camera,controls,canvas,pick,ready:()=>controls.enabled&&!li
  return home;
 }});
 // Walls the camera would sink into on its way round: it rises over the roof instead. x, z, reach and height of each building.
-const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19]];
+const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19],...village.roofs];
 const overRoofs=p=>{let top=0;if(!walking.enabled&&!listenerActive)for(const [x,z,reach,height] of roofs)top=Math.max(top,height*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-x,p.z-z),reach*.72,reach*1.7)));return top?top+ground(p.x,p.z):0;};
 /** Far off, the camera stays above the valley; close to a branch it may look up from below. */
 function bounds(){
@@ -276,8 +279,8 @@ document.addEventListener('visibilitychange',()=>{adaptive.reset();pacer.reset()
 
 const clock=new THREE.Clock();let elapsed=0,lastPresence=0;const visitorPosition=new THREE.Vector3(),press=new THREE.Vector3(),windSample={},breeze={};
 const ease=(name,goal,rate,dt)=>{const before=weather[name];weather[name]+=(goal-before)*(1-Math.exp(-dt*rate));if(Math.abs(goal-weather[name])<.002)weather[name]=goal;return weather[name]!==before;};
-function mirrorPrepare(){for(const tree of cherries)tree.mirror(true);}
-function mirrorFinish(){for(const tree of cherries)tree.mirror(false);}
+function mirrorPrepare(){for(const tree of cherries)tree.mirror(true);village.mirror(true);}
+function mirrorFinish(){for(const tree of cherries)tree.mirror(false);village.mirror(false);}
 // The sun stands still between changes of light, so its shadows are drawn once and kept.
 let shadowsRest=0;
 /** Nose to petal: the river is a glimpse between flowers, its reflection can wait. */
@@ -319,7 +322,7 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4),settings.river);
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
- const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);const dark=afterDark(settings.day);lightGate(dark);japan.update(lamps,elapsed,dark);
+ const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);const dark=afterDark(settings.day);world.advance(dt*.5);{const {blossom,green,autumn,snow}=world.signs;shared.uSeason.value.set(blossom,green,autumn,world.climate.snow);}village.update(world,dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera.position,walking.enabled?listener.root.position:null);lightGate(dark);japan.update(lamps,elapsed,dark);
  if(listenerActive){
   listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
   if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),smooth=t*t*t*(t*(t*6-15)+10);
@@ -364,7 +367,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={world,village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},

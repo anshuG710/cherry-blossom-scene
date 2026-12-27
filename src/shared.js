@@ -25,6 +25,8 @@ export const shared = {
   uLampArea: { value: new THREE.Vector3() },
   uDrift: { value: new THREE.Vector3() }, uFallen: { value: new THREE.Vector3() },   // how far the wind has carried the air, and the rain, so far
   uEnv: { value: null }, uEnvLow: { value: new THREE.Color(0, 0, 0) },   // light build: the whole sky as one small round picture with softer and softer copies, and the ground's colour
+  uSeason: { value: new THREE.Vector4(1, .3, 0, 0) },                             // the year: blossom, green, autumn colour, snow lying (village/calendar.js)
+  uHomeMap: { value: dot4(0, 0, 0, 255) }, uHomeLit: { value: new Float32Array(32) },   // which building a spot belongs to, and how brightly each is lit inside
   uOpen: { value: dot4(255, 255, 255, 255) },                                     // how much of the sky each spot sees, at three heights
   ...gradeUniforms,
 };
@@ -153,6 +155,12 @@ uniform sampler2D uOpen;
 float openAt(vec3 p,vec3 n){vec2 q=(p.xz+n.xz*.55+vec2(64.,76.))/128.;if(q.x<.0||q.y<.0||q.x>1.||q.y>1.)return 1.;vec3 c=textureLod(uOpen,q,0.).rgb;float y=p.y+max(n.y,-.2)*.4,top=c.b*16.;
  float seen=mix(mix(c.r,c.g,smoothstep(1.4,4.,y)),1.,max(smoothstep(4.,13.,y),top>.5?smoothstep(top-.8,top-.15,y):0.));vec2 rim=min(q,1.-q);return mix(1.,.3+.7*seen,smoothstep(0.,.05,min(rim.x,rim.y)));}
 `;
+// Lamplight inside the houses: the map says whose floor this is (r) and how far it is indoors (g), the list how bright it is there.
+const homeGLSL = `
+uniform highp sampler2D uHomeMap;uniform float uHomeLit[32];
+vec4 homeAt(vec3 p){vec2 q=(p.xz+vec2(64.,76.))/128.;if(q.x<0.||q.y<0.||q.x>=1.||q.y>=1.)return vec4(0.);return texelFetch(uHomeMap,ivec2(q*512.),0);}
+float homeLit(vec4 h){return h.r>0.?uHomeLit[int(h.r*255.+.5)]:0.;}
+`;
 // The light build has no filtered cube of the sky; one small fisheye picture of it with soft copies does the same work.
 const envGLSL = `
 uniform sampler2D uEnv;uniform vec3 uEnvLow;
@@ -222,11 +230,14 @@ export function addAtmosphere(root) {
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
       const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
-      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen']), shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL : lampGLSL}${openGLSL}`)
+      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit']), shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL : lampGLSL}${openGLSL}${homeGLSL}`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
-          .replace('#include <opaque_fragment>', 'if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));\n#include <opaque_fragment>');
+          .replace('#include <opaque_fragment>', `if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));
+            {vec3 spot=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz;vec4 home=homeAt(spot);float lamp=homeLit(home);
+            ${material.userData.homeGlow ? 'outgoingLight+=diffuseColor.rgb*vec3(1.,.66,.34)*(lamp*1.15);' : `if(home.g*lamp>.001){float low=spot.y-home.b*16.;outgoingLight+=diffuseColor.rgb*vec3(1.,.70,.43)*lamp*home.g*(.34+.3*max(0.,inverseTransformDirection(normal,viewMatrix).y))*smoothstep(3.4,2.4,low)*smoothstep(-.6,.1,low);}`}}
+            #include <opaque_fragment>`);
       });
       extend(material, 'haze', pick(hazeUniforms), shader => {
         // Air changes slowly across a wall or a meadow: phones work it out at the corners of each triangle.

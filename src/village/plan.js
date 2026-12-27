@@ -23,7 +23,7 @@ const row = (n, from, to, make) => Array.from({ length: n }, (_, i) => make(from
 // w: width along the front, d: depth, floor: height of the floor over the ground, open: people are seen inside.
 // Public buildings keep a low floor and a ramp, so a wheelchair, a pram or a cane gets in as easily as anyone.
 export const sites = {
-  store: { name: 'Yorozuya general store', kind: 'shop', gap: [-4.1, 3.4], x: 33, z: .5, angle: S, w: 9, d: 7, floor: .2, open: true, load: .7,
+  store: { name: 'Yorozuya general store', kind: 'shop', gap: [-4.1, 3.4], x: 33.8, z: .5, angle: S, w: 9, d: 7, floor: .2, open: true, load: .7,
     spots: [spot(2.6, .6, 0, 'stand', 'keeper'), spot(2.4, 2.3, N, 'stand', 'buyer'), spot(1.2, 2.5, N, 'stand', 'buyer'), spot(-1.4, 1.0, W, 'stand', 'buyer'), spot(-2.4, -1, 0, 'reach', 'stock')] },
   workshop: { name: 'Carpentry and smithy', kind: 'works', gap: [-3.4, 3.4], x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
     spots: [spot(-1.9, .5, N, 'hammer', 'work'), spot(1.7, .7, N, 'saw', 'work'), spot(0, 2.2, 0, 'stand', 'buyer')] },
@@ -84,7 +84,7 @@ export const compost = { x: -34, z: 43.4, angle: 0, w: 5, d: 2.6 };
 export const woodyard = { x: -53, z: -47.5, angle: .5, w: 7, d: 5 };
 export const playground = { x: 45, z: -10.6, angle: 0, w: 10.6, d: 14 };
 export const plaza = { x: 43, z: 12, r: 7.6, tree: { x: 43.4, z: 12.2 } };
-export const stalls = [{ x: 37.6, z: 4.7, angle: .12 }, { x: 41.4, z: 3.9, angle: 0 }, { x: 45.2, z: 4.3, angle: -.12 }];
+export const stalls = [{ x: 40.1, z: 3.9, angle: .1 }, { x: 43.1, z: 3.5, angle: 0 }, { x: 46.1, z: 3.9, angle: -.12 }];
 export const taps = [{ id: 'tapE', x: 37.4, z: 14.6, angle: E }, { id: 'tapW', x: -21.6, z: 9.4, angle: W }];
 export const hydrants = [{ x: 47.6, z: 16.4 }, { x: 37.6, z: 8 }, { x: 30.6, z: -16.8 }, { x: 26.5, z: -46 }, { x: -24.4, z: -24.6 }, { x: -33.6, z: -36.8 }, { x: -18.8, z: -48.6 }];
 export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2 };

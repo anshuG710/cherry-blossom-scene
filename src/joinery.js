@@ -232,8 +232,8 @@ export function kit() {
 function aged(material, key, { dirt = .4, streak = .3, tint = '#4a4334', foot = .5 } = {}) {
   const [D, S, F] = build.lite ? ['uAge.x', 'uAge.y', 'uAge.z'] : [dirt, streak, foot].map(v => v.toFixed(2)); material.name ||= key;
   return extend(material, build.lite ? 'aged' : `aged-${key}`, { uWet: shared.uWet, uDirt: { value: new THREE.Color(tint) }, uAge: { value: new THREE.Vector3(dirt, streak, foot) } }, shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;varying vec3 vFace;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace=position;vFace=normal;');
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float base;varying vec3 vPlace;varying vec3 vFace;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace=position;vPlace.y-=base;vFace=normal;');   // pieces merged in world metres carry the height they stand on
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace;varying vec3 vFace;uniform float uWet;uniform vec3 uDirt;${build.lite ? 'uniform vec3 uAge;' : ''}${hashGLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec2 wall=vec2(vPlace.x+vPlace.z*1.31,vPlace.y);float blot=vnoise(wall*1.7)*.6+vnoise(wall*6.3)*.4,run=vnoise(vec2(wall.x*9.,wall.y*.55))*vnoise(vec2(wall.x*2.3,3.));
@@ -277,4 +277,4 @@ export function commonMaterials() {
   Object.assign(boards, { onBeforeCompile: s.wood.onBeforeCompile, customProgramCacheKey: s.wood.customProgramCacheKey, name: 'boards' }); boards.color.set('#ffffff');
   return m => m === s.wood || m === s.grey ? boards : m.isMeshStandardMaterial && !m.map && m.emissive.getHex() === 0 ? paint : m;
 }
-export { range as between, rand as chance };
+export { range as between, rand as chance, aged as weathered };

@@ -1,0 +1,84 @@
+// Puts the village on the ground: raises every building and yard as a few merged meshes per quarter, hides small things
+// that are too far away to see, hangs the doors, and tells the shaders how brightly each home is lit.
+import * as THREE from 'three';
+import { sites, toWorld, siteAt } from './plan.js';
+import { ground } from '../landscape.js';
+import { BUILD } from './houses.js';
+import { makeYards, POLES } from './yard.js';
+import { makeFields } from './fields.js';
+import { villageMaterials, kit, settle, raise, box, timber, slab, round, turned, paint } from './build.js';
+import { shoji } from '../joinery.js';
+import { scan } from '../materials.js';
+import { shared, extend, hashGLSL } from '../shared.js';
+import { build } from '../performance.js';
+import { smooth, clamp } from './random.js';
+
+const IDS = Object.keys(sites), INDEX = Object.fromEntries(IDS.map((id, i) => [id, i + 1]));
+const quarter = (x, z) => x < 12 ? z < -20 ? 'northwest' : 'west' : z < -6 ? 'north' : z < 28 ? 'middle' : 'south';
+
+/** Which floor each quarter metre belongs to. Walls count as belonging too, so a paper window knows its own house. */
+function homeMap() {
+  const S = 512, data = new Uint8Array(S * S * 4);
+  for (const id of IDS) { const s = sites[id], reach = Math.hypot(s.w, s.d) / 2 + 1, open = s.open && s.gap; for (let j = 0; j < S; j++) { const z = -76 + (j + .5) / 4; if (Math.abs(z - s.z) > reach + 2) continue; for (let i = 0; i < S; i++) { const x = -64 + (i + .5) / 4; if (Math.abs(x - s.x) > reach + 2) continue; const c = Math.cos(s.angle), n = Math.sin(s.angle), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c, ex = Math.abs(lx) - s.w / 2, ez = Math.abs(lz) - s.d / 2, at = (j * S + i) * 4;
+    if (ex < .5 && ez < .5 + (lz > 0 ? 1.2 : 0)) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; if (ex < -.2 && ez < -.2) data[at + 1] = 255; }
+    // Light falls out through an open front and fades over the first two metres of ground.
+    if (open && lz > s.d / 2 - .2 && lz < s.d / 2 + 2.4 && lx > s.gap[0] - .5 && lx < s.gap[1] + .5) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; data[at + 1] = Math.max(data[at + 1], 200 * (1 - (lz - s.d / 2) / 2.4)); } } } }
+  const map = new THREE.DataTexture(data, S, S); map.magFilter = map.minFilter = THREE.NearestFilter; map.needsUpdate = true; return map;
+}
+
+/** Bare earth that grass takes over where it is not trodden: green in summer, straw in winter. */
+function earthMaterial() {
+  const m = scan('soil', { color: new THREE.Color(1.05, .96, .82), size: 2.2, normal: 1, vertexColors: true }); return extend(m, 'earth', { uSeason: shared.uSeason, uWet: shared.uWet }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;varying vec3 vFacing;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSpot=(modelMatrix*vec4(position,1.)).xyz;vFacing=normal;');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;varying vec3 vFacing;uniform vec4 uSeason;uniform float uWet;${hashGLSL}`).replace('#include <color_fragment>', '#include <color_fragment>\nfloat turfy=smoothstep(.30,.62,vnoise(vSpot.xz*2.3)*.6+vnoise(vSpot.xz*9.)*.4+vFacing.y*.1)*step(.74,vColor.r);vec3 herb=mix(vec3(.20,.17,.08),mix(vec3(.060,.105,.022),vec3(.13,.19,.045),vnoise(vSpot.xz*17.)),uSeason.y);diffuseColor.rgb=mix(diffuseColor.rgb,herb,turfy*.9)*(1.-.4*uWet);');
+  });
+}
+
+export function makeVillage(scene, tier) {
+  const root = new THREE.Group(); root.name = 'village'; scene.add(root);
+  const materials = Object.assign(villageMaterials(), { earth: earthMaterial(), bark: scan('bark', { color: '#a99a90', roughness: 1.05, normal: 1.6, vertexColors: true }), wire: new THREE.MeshBasicMaterial({ color: '#16181b' }), streetlight: new THREE.MeshStandardMaterial({ color: '#fff0d2', emissive: '#ffbf78', emissiveIntensity: 0, vertexColors: true, roughness: .3 }) }); materials.wire.name = 'wire';
+  materials.lit = materials.paper.clone(); materials.lit.name = 'lit'; materials.lit.emissive.set('#000000'); materials.lit.userData = { homeGlow: true };
+  shared.uHomeMap.value = homeMap();
+  const coarse = {}, fine = {}, lamps = [], doors = [], smoke = [], pools = [], info = {}, matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+  const at = ({ x, z, angle = 0 }, make, s = null) => { const c = kit(), f = kit(), y = ground(x, z), out = make(c, f, s); matrix.compose(new THREE.Vector3(x, y, z), turn.setFromAxisAngle(up, angle), new THREE.Vector3(1, 1, 1)); settle(c, coarse[quarter(x, z)] ??= {}, matrix, y); const cell = `${Math.round(x / 17)},${Math.round(z / 17)}`; settle(f, fine[cell] ??= {}, matrix, y); return out; };
+  for (const id of IDS) {
+    if (!BUILD[id]) continue; const s = sites[id], y = ground(s.x, s.z), made = at(s, BUILD[id], s); info[id] = made;
+    for (const d of made.doors) doors.push({ ...d, id, site: s, y, open: 0 }); for (const [lx, ly, lz, power, reach] of made.lamps) { const p = toWorld(s, lx, lz); lamps.push({ x: p.x, y: y + ly, z: p.z, power, reach, tall: 2, color: [1, .66, .36] }); }
+    if (made.smoke) { const [lx, ly, lz, of] = made.smoke, p = toWorld(s, lx, lz); smoke.push({ x: p.x, y: y + ly, z: p.z, id, of }); } if (made.pool) pools.push({ ...made.pool, ...toWorld(s, made.pool.x, made.pool.z), y: y + made.pool.y });
+  }
+  const world = {}, yards = makeYards(at, { world }); lamps.push(...yards.lamps);
+  for (const name in world) for (const g of world[name]) { g.computeBoundingSphere(); const { x, z } = g.boundingSphere.center, q = coarse[quarter(x, z)] ??= {}; if (!g.attributes.base) g.setAttribute('base', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(ground(x, z)), 1)); (q[name] ??= []).push(g); }
+  for (const q in coarse) raise(root, coarse[q], { name: `village ${q}` });
+  const near = Object.entries(fine).filter(([, piles]) => Object.keys(piles).length).map(([cell, piles]) => { const group = new THREE.Group(), meshes = raise(group, piles, { name: 'household', shadow: tier === 2, still: false }), sphere = new THREE.Sphere(), one = new THREE.Box3(); meshes.forEach(m => one.expandByObject(m)); one.getBoundingSphere(sphere); group.name = `near things ${cell}`; root.add(group); return { group, sphere }; });
+
+  // ── Doors ──
+  const leaf = {}, unit = { shoji: k => shoji(k, 0, 0, 0, 1, 2.1, { columns: 3, rows: 6, board: .4 }), glass: k => { for (const s of [-1, 1]) k.add('wood', timber(.06, 2.1, .04), s * .47, 1.05, 0); for (const y of [.05, .75, 2.05]) k.add('wood', timber(1, .09, .04), 0, y, 0); k.add('wood', slab(.9, .62, .02), 0, .4, 0); k.add('glass', slab(.9, 1.25, .01), 0, 1.4, 0); }, boards: k => { for (let i = 0; i < 5; i++) k.add('cladding', slab(.195, 2.1, .04, .8 + (i * .37 % .4)), -.4 + i * .2, 1.05, 0); for (const y of [.4, 1.7]) k.add('wood', timber(.96, .12, .03), 0, y, .035); }, red: k => { k.add('paint', box(1, 2.1, .04, '#a3261c', .02), 0, 1.05, 0); for (let i = 1; i < 4; i++) k.add('paint', box(.96, .03, .02, '#7d1b14'), 0, i * .52, .03); k.add('glass', slab(.7, .4, .05), 0, 1.65, 0); } };
+  for (const d of doors) for (let i = 0; i < d.panels; i++) (leaf[d.kind] ??= []).push({ d, i });
+  const hung = []; for (const kind in leaf) { const k = kit(); unit[kind](k); const piles = k.merge(); for (const name in piles) { const g = piles[name]; g.setAttribute('base', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count), 1)); const mesh = new THREE.InstancedMesh(g, name === 'paper' ? materials.lit : materials[name], leaf[kind].length); mesh.name = `doors ${kind}`; mesh.castShadow = name !== 'glass'; mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); hung.push({ mesh, list: leaf[kind] }); } }
+  const hinge = new THREE.Object3D();
+  function hangDoors() { for (const { mesh, list } of hung) { list.forEach(({ d, i }, n) => { const w = (d.x1 - d.x0) / d.panels, half = d.panels / 2, left = i < half, shut = d.x0 + (i + .5) * w, wide = d.x1 - d.x0 > 3, stack = left ? i : d.panels - 1 - i, open = left ? (wide ? d.x0 + w * .5 : d.x0 - w * .52) + stack * w * .1 * (wide ? 1 : -1) : (wide ? d.x1 - w * .5 : d.x1 + w * .52) - stack * w * .1 * (wide ? 1 : -1), e = d.open * d.open * (3 - 2 * d.open), p = toWorld(d.site, shut + (open - shut) * e, d.z + .1 + (i % 2) * .05 + stack * .012); hinge.position.set(p.x, d.y + d.F + .02, p.z); hinge.rotation.set(0, d.site.angle, 0); hinge.scale.set(w * 1.02, d.high / 2.1, 1); hinge.updateMatrix(); mesh.setMatrixAt(n, hinge.matrix); }); mesh.instanceMatrix.needsUpdate = true; } }
+
+  // ── The water wheel ──
+  const wheel = new THREE.Group(), mill = info.mill.wheel; { const k = kit(), R = mill.r; for (const s of [-.32, .32]) { for (let i = 0; i < 16; i++) { const a = (i + .5) / 16 * Math.PI * 2; k.add('grey', timber(R * .42, .2, .05).rotateZ(a + Math.PI / 2).translate(Math.cos(a) * R * .97, Math.sin(a) * R * .97, s)); } for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2; k.add('grey', timber(R * .98, .09, .06).rotateZ(a).translate(Math.cos(a) * R * .49, Math.sin(a) * R * .49, s)); } } for (let i = 0; i < 20; i++) { const a = i / 20 * Math.PI * 2; k.add('grey', slab(.3, .03, .62, .8).rotateZ(a + .5).translate(Math.cos(a) * R * .95, Math.sin(a) * R * .95, 0)); } k.add('wood', turned([[0, -.5], [.13, -.5], [.13, .5], [0, .5]], 10).rotateX(Math.PI / 2)); const piles = k.merge(); for (const n in piles) piles[n].setAttribute('base', new THREE.BufferAttribute(new Float32Array(piles[n].attributes.position.count).fill(-3), 1)); raise(wheel, Object.fromEntries(Object.entries(piles).map(([n, g]) => [n, [g]])), { name: 'water wheel', still: false }); const p = toWorld(sites.mill, mill.x, mill.z); wheel.position.set(p.x, ground(sites.mill.x, sites.mill.z) + mill.y, p.z); wheel.rotation.y = sites.mill.angle; wheel.userData.moves = true; root.add(wheel); }
+  const spin = new THREE.Group(); spin.add(...wheel.children); wheel.add(spin);
+
+  const fields = makeFields(root); for (const p of pools) { const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d).rotateX(-Math.PI / 2), fields.water); mesh.position.set(p.x, p.y, p.z); mesh.rotation.y = 0; mesh.name = 'filter bed'; root.add(mesh); }
+  if (build.lite) scene.traverse(o => { if (o.name.startsWith?.('village ')) o.castShadow = o.castShadow && !/wire|glass/.test(o.name); });
+
+  const lit = shared.uHomeLit.value; let doorsStill = false, mirrored = false;
+  /** Each frame: `dt` seconds, `dark` how far lamps are on, `eye` the camera. */
+  function update(world, dt, dark, eye, visitor = null) {
+    const { works, present, now, climate } = world; if (!mirrored) for (const { group, sphere } of near) group.visible = eye.distanceTo(sphere.center) - sphere.radius < (group.visible ? 34 : 30) * (build.lite ? .6 : 1);
+    IDS.forEach(id => { const s = sites[id], here = present[id] ?? 0, up = s.kind === 'home' ? now.hour > 5.2 && now.hour < 22.6 : s.vital ? true : now.hour > 6.5 && now.hour < 21.6, own = id === 'store' && now.hour > 18 && now.hour < 22.4, day = s.open && here && up ? .16 + climate.cloud * .16 : 0, night = dark * (here && up ? 1 : own ? .8 : s.kind === 'home' && !up ? .06 : s.vital || id === 'busstop' ? .3 : .02), goal = works.on[id] * Math.max(day, night) * (s.kind === 'home' ? .85 : 1); lit[INDEX[id]] += (goal - lit[INDEX[id]]) * Math.min(1, dt * 1.6); });
+    materials.streetlight.emissiveIntensity = dark * 4.5 * (works.lamps ?? 1);
+    let moved = !doorsStill; for (const d of doors) { const s = d.site, busy = world.people.some(p => !p.away && !p.hidden && Math.abs(p.x - s.x) < 9 && Math.abs(p.z - s.z) < 9 && nearDoor(d, p)) || (visitor && nearDoor(d, visitor)), here = present[d.id] ?? 0, airy = climate.temperature > (s.kind === 'home' ? 13 : 9) && climate.rain < 1 && !climate.snowfall && climate.storm < .3, hours = now.hour > (s.kind === 'home' ? 6.6 : 7.6) && now.hour < 18.3, goal = busy || (here && airy && hours) || (d.id === 'firehouse' && world.fire?.known) || (d.id === 'barn' && now.hour > 5.5 && now.hour < 18.5 && climate.storm < .5) || (d.id === 'store' && here && hours) ? 1 : 0; if (Math.abs(goal - d.open) > .001) { d.open = clamp(d.open + Math.sign(goal - d.open) * dt * 1.1); moved = true; } }
+    if (moved) { hangDoors(); doorsStill = true; } spin.rotation.z -= dt * (.35 + works.flow * .5) * (1 - world.wild.debris * .6) * (climate.temperature < -3 ? .3 : 1);
+    fields.update(world);
+  }
+  const nearDoor = (d, p) => { const s = d.site, c = Math.cos(s.angle), n = Math.sin(s.angle), dx = p.x - s.x, dz = p.z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c; return lx > d.x0 - .4 && lx < d.x1 + .4 && Math.abs(lz - d.z) < 1.5; };
+  return { root, lamps, smoke, info, doors, fields, near, wheel, update, materials, poles: POLES,
+    /** Buildings the camera should rise over: x, z, reach, height. */
+    roofs: IDS.filter(id => BUILD[id] && sites[id].kind !== 'bus' && sites[id].kind !== 'waste').map(id => [sites[id].x, sites[id].z, Math.hypot(sites[id].w, sites[id].d) / 2 + 1.6, info[id].tall + 1.6]),
+    mirror(on) { mirrored = on; for (const { group } of near) if (on) { group.userData.was = group.visible; group.visible = false; } else group.visible = group.userData.was ?? group.visible; fields.mirror(on); } };
+}
+export const siteIndex = INDEX; export { siteAt, smooth };
