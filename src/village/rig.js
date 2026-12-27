@@ -58,7 +58,7 @@ export const POSES = {
   hose(P, t, a) { stand(P, t, a); trunk(P, .12, sin(t * .8) * .14); foot(P, 1, .15, 0, .24, 0, .1); foot(P, -1, .15, 0, -.20, 0, .4); look(P, -.1, sin(t * .8) * .14); hold(P, -.10 + sin(t * .8) * .06, 1.10, .22, .05, .22, 1, .06, .34); },
   water(P, t, a) { stand(P, t, a); trunk(P, .26, sin(t * .7) * .22); look(P, .4, sin(t * .7) * .22); hand(P, -1, .20, 1.0, .40, -.2, .7); hand(P, 1, .22, .96, .10, 0, .5); },
   hurt(P, t, a) { stand(P, t, a); trunk(P, .22 + a.stoop); look(P, .3); },
-  wheels(P, t, a) { hip(P, .50 * a.k + .10, -.06); pelvis(P, -.1); trunk(P, .05, 0); look(P, .02, sin(t * .2 + a.luck * 7) * .3 * (1 - a.pace)); foot(P, -1, .11, .10, .44); foot(P, 1, .11, .10, .44); const w = a.phase * .8; for (const s of [-1, 1]) hand(P, s, .30, lerp(.72, .80 + sin(w) * .06, a.pace), lerp(.16, .06 + cos(w) * .22, a.pace), -.2, .8); },
+  wheels(P, t, a) { hip(P, .61 * a.k + .10, .03); pelvis(P, -.1); trunk(P, .02, 0); look(P, .02, sin(t * .2 + a.luck * 7) * .3 * (1 - a.pace)); foot(P, -1, .11, .10 * a.k, .50); foot(P, 1, .11, .10 * a.k, .50); const w = a.phase * .8, on = a.pace; for (const d of [-1, 1]) hand(P, d, lerp(.13, .30 * a.k, on), lerp(P[1] + .13, (.64 + sin(w) * .05) * a.k, on), lerp(.24, .08 + cos(w) * .20, on), lerp(-1.1, -.2, on), lerp(.25, .6, on)); },
 };
 /** What the arms do while carrying something, laid over any way of walking or standing. */
 export const LOADS = {

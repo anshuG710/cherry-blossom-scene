@@ -2,7 +2,7 @@
 // pier, poles and wires, taps and hydrants. `at(place, make)` hands each maker a local pile standing on the ground.
 import { box, pipe, round, strand, paint, sign, crate, pot, timber, slab, turned, sweep, between, chance, THREE, thing, woodstack } from './build.js';
 import { bench, handcart } from './houses.js';
-import { sites, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, hydrants, pier, parkBenches, slabs, toWorld, roadX } from './plan.js';
+import { sites, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, hydrants, pier, parkBenches, carts, slabs, toWorld, roadX } from './plan.js';
 import { ground, brooks, slabTop, riverX, riverWidth } from '../landscape.js';
 import { build } from '../performance.js';
 import { HOMES } from './people.js';
@@ -73,7 +73,7 @@ export function makeYards(at, piles) {
     if (n % 3 === 0) { c.add('stone', slab(.5, .5, .5), F + .4, .1, -F + .4); c.add('wood', timber(.35, .8, .4), F + .4, .6, -F + .4); c.add('tile', round([[.42, 0], [.1, .2], [0, .22]], '#474c55', 4).rotateY(PI / 4), F + .4, 1.0, -F + .4); } }); });
   // The mill's flume brings the race to the wheel.
   { const s = sites.mill, a = toWorld(s, .5, -s.d / 2 - 1.05), y = ground(s.x, s.z) + 2.6; const from = [a.x - .1, y + .22, a.z - 9]; add('grey', sweep([[-.34, .32], [-.3, .32], [-.3, .03], [.3, .03], [.3, .32], [.34, .32], [.34, -.02], [-.34, -.02]].reverse(), [from, [a.x, y + .1, a.z - 4], [a.x, y, a.z - .55]])); for (let i = 0; i < 4; i++) { const z = a.z - 1.6 - i * 2.4, x = a.x, g = ground(x, z); for (const q of [-1, 1]) add('wood', timber(.12, y - g + .5, .12).translate(x + q * .38, (y + g) / 2 - .2, z)); add('wood', timber(.95, .1, .1).translate(x, y - .06, z)); } }
-  at({ x: 40.2, z: 6.6, angle: .7 }, c => handcart(c, 0, 0, 0)); at({ x: -30.8, z: 33.6, angle: 2.2 }, c => handcart(c, 0, 0, 0)); at({ x: -36.2, z: 45.6, angle: 1.1 }, c => handcart(c, 0, 0, 0));
+  for (const cart of carts) at(cart, c => handcart(c, 0, 0, 0));
   const left = (x, z, list) => at({ x, z }, (c, f) => { for (const [name, dx, dz, ry, k, more, dy = 0] of list) thing(f, name, dx, ground(x + dx, z + dz) - ground(x, z) + dy, dz, ry, k, more); });
   { const p = plots[0], q = plots[1]; left(p.x + p.w / 2 + .5, p.z - 1, [['can', 0, 0, 1, 1.2], ['tub', .3, 1.2, 0, .9], ['hoe', -.1, 2.0, 2, 1.4, { rx: 1.45 }, .05], ['basket', .2, -1.1, 0, 1.5]]); left(q.x + q.w / 2 + .45, q.z + 1.5, [['trough', 0, 0, H2, .8], ['spade', .1, -1.4, 1, 1.1, { rx: 1.45 }, .05], ['bucket', .2, 1.0, 2, .95]]); }
   left(compost.x - 3.1, compost.z + .7, [['spade', 0, 0, 1.2, 1.15, { rx: -.12 }], ['tub', -.3, .9, 0, 1.05], ['basket', .2, 1.5, 0, 1.7]]); left(pasture.x + pasture.w / 2 + .8, pasture.z + 2, [['barrel', 0, 0, 0, 1], ['bucket', .7, .3, 1, 1]]);

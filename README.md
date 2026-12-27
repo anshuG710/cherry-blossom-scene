@@ -1,6 +1,6 @@
 # Safe Place
 
-A real-time cherry blossom valley in the browser, made with Three.js. You can orbit it, walk through it, sit on a bench and listen to music.
+A real-time cherry blossom valley in the browser, made with Three.js. You can orbit it, walk through it, sit on a bench and listen to music. Behind the river lies a village of thirty-eight people that lives its own days, seasons and harvests.
 
 Visit: https://anshug710.github.io/cherry-blossom-scene/
 
@@ -9,6 +9,16 @@ Visit: https://anshug710.github.io/cherry-blossom-scene/
 | Midday | Night | Rain |
 | --- | --- | --- |
 | ![Midday](docs/noon.jpg) | ![Night](docs/night.jpg) | ![Rain](docs/rain.jpg) |
+
+| The square | Rice in early summer | The summer dance |
+| --- | --- | --- |
+| ![The village square](docs/village-square.jpg) | ![Rice paddies](docs/village-fields.jpg) | ![The summer dance](docs/village-feast.jpg) |
+
+## The village
+
+Farmers, a doctor, a smith, a bus driver and nine children plan their own days from what they need, what the weather does and what the village is short of. Rice goes from the paddy to the mill to the shop to somebody's supper; water comes down the hill, through the taps and the reed bed, back to the river. Tap a person to meet them, or press **Village** for the news and the figures.
+
+[How the village works](docs/VILLAGE.md): the systems, the research, the assumptions, the measurements and the limits.
 
 ## Run
 
@@ -27,6 +37,8 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Look closely | Scroll or pinch on anything: the camera travels there, close enough to count the stamens of a single blossom. Zoom out to return |
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
+| Village | **Village** at the top opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
+| Seasons | Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
@@ -63,6 +75,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/lanterns.js`, `src/haloes.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, the soft glow around each lantern, moon and stars, and fireflies along the river |
 | `src/fire.js` | The two burning torches beside the gate: lit after dark only, flames that lean with the wind, sparks and their glow |
 | `src/ambience.js` | Nature sounds |
+| `src/village/` | The village: its plan, its simulation, its buildings, people, animals and sounds. See [docs/VILLAGE.md](docs/VILLAGE.md) |
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
 | `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |
 
@@ -112,7 +125,8 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 | `render-blossoms.py` | Cherry flowers, petals and leaves (modelled, no photographs) |
 | `build-cherry.py` | The two old trees, grown branch by branch |
 | `build-mountains.py`, `erode.c` | Mountains and Mount Fuji, shaped by simulated rivers |
-| `build-creatures.py` | The deer and the visitor, sculpted in code; no real person or animal was scanned |
+| `build-creatures.py`, `build-village.py`, `sculpt.py` | The deer, the visitor, the villagers and the farm animals, sculpted in code; no real person or animal was scanned |
+| `fetch-models.py`, `build-props.py`, `models.json` | Furniture, tools, baskets, firewood and boulders: photoscans packed into one atlas at two levels of detail. Other models, such as Rodin exports, can take their place |
 
 The older `scripts/build-blender-assets.py`, `scripts/bake-surfaces.py` and `scripts/build-web-assets.mjs` still make the files in `src/assets/blender`. The site now takes only the garden lantern from there (`lantern.json`, a part of `geometry.json`).
 
@@ -162,5 +176,46 @@ All scanned materials are from [Poly Haven](https://polyhaven.com) and are [CC0]
 | | [Tree Small 02](https://polyhaven.com/a/tree_small_02) | Rico Cilliers |
 | | [Searsia Lucida](https://polyhaven.com/a/searsia_lucida) | James Ray Cock, Jenelle van Heerden |
 | Mossy rocks | [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01), [Rock Moss Set 02](https://polyhaven.com/a/rock_moss_set_02) | Kless Gyzen |
+
+**Furniture, tools and other objects in the village**
+
+| Source | By |
+| --- | --- |
+| [School Chair 01](https://polyhaven.com/a/SchoolChair_01) | Ethan Place |
+| [Barrel Stove](https://polyhaven.com/a/barrel_stove) | MP |
+| [Bench Vice 01](https://polyhaven.com/a/bench_vice_01) | Yann Kervran, Antanas Kep |
+| [Book Encyclopedia Set 01](https://polyhaven.com/a/book_encyclopedia_set_01) | John Malcolm |
+| [Brass Pan 01](https://polyhaven.com/a/brass_pan_01), [Brass Pot 01](https://polyhaven.com/a/brass_pot_01), [Dry Branches Medium 01](https://polyhaven.com/a/dry_branches_medium_01) | Rico Cilliers |
+| [Cardboard Box 01](https://polyhaven.com/a/cardboard_box_01) | Rahul Chaudhary |
+| [Ceramic Vase 01](https://polyhaven.com/a/ceramic_vase_01), [Planter Box 01](https://polyhaven.com/a/planter_box_01), [Wine Barrel 01](https://polyhaven.com/a/wine_barrel_01), [Wooden Bucket 01](https://polyhaven.com/a/wooden_bucket_01), [Wooden Bucket 02](https://polyhaven.com/a/wooden_bucket_02), [Wooden Crate 01](https://polyhaven.com/a/wooden_crate_01), [Wooden Display Shelves 01](https://polyhaven.com/a/wooden_display_shelves_01), [Wooden Lantern 01](https://polyhaven.com/a/wooden_lantern_01) | James Ray Cock |
+| [Chinese Cabinet](https://polyhaven.com/a/chinese_cabinet), [Chinese Tea Table](https://polyhaven.com/a/chinese_tea_table), [Painted Wooden Bench](https://polyhaven.com/a/painted_wooden_bench), [Painted Wooden Cabinet](https://polyhaven.com/a/painted_wooden_cabinet) | Kirill Sannikov |
+| [Cross Pein Hammer](https://polyhaven.com/a/cross_pein_hammer) | Tics |
+| [Dead Tree Trunk](https://polyhaven.com/a/dead_tree_trunk), [Tree Stump 01](https://polyhaven.com/a/tree_stump_01), [Tree Stump 02](https://polyhaven.com/a/tree_stump_02) | Rob Tuytel |
+| [Fire Hydrant](https://polyhaven.com/a/fire_hydrant) | Gonçalo Felício |
+| [Food Apple 01](https://polyhaven.com/a/food_apple_01), [Wooden Bowl 01](https://polyhaven.com/a/wooden_bowl_01) | Oliver Harries |
+| [Garden Hose Wall Mounted 01](https://polyhaven.com/a/garden_hose_wall_mounted_01), [Wicker Basket 01](https://polyhaven.com/a/wicker_basket_01), [Wicker Basket 02](https://polyhaven.com/a/wicker_basket_02), [Wooden Cutting Board](https://polyhaven.com/a/wooden_cutting_board), [Wooden Stool 01](https://polyhaven.com/a/wooden_stool_01), [Yellow Onion](https://polyhaven.com/a/yellow_onion) | Kuutti Siitonen |
+| [Hand Plane No4](https://polyhaven.com/a/hand_plane_no4) | Satyaki Mandal |
+| [Handsaw Wood](https://polyhaven.com/a/handsaw_wood) | Konrad Szałankiewicz |
+| [Medical Box](https://polyhaven.com/a/medical_box), [Wooden Axe 02](https://polyhaven.com/a/wooden_axe_02), [Wooden Bookshelf Worn](https://polyhaven.com/a/wooden_bookshelf_worn) | Ulan Cabanilla |
+| [Metal Jug](https://polyhaven.com/a/metal_jug) | Anzor Lezhava |
+| [Metal Toolbox](https://polyhaven.com/a/metal_toolbox) | Mateusz Sadek |
+| [Metal Trash Can](https://polyhaven.com/a/metal_trash_can) | GurJas Studios |
+| [Namaqualand Boulder 02](https://polyhaven.com/a/namaqualand_boulder_02) | Greg Zaal, Rico Cilliers |
+| [Namaqualand Boulder 05](https://polyhaven.com/a/namaqualand_boulder_05) | Jenelle van Heerden, Dario Barresi |
+| [Old Drill Press](https://polyhaven.com/a/old_drill_press) | Harsh Vardhan Singh |
+| [Picke Dirty 01](https://polyhaven.com/a/picke_dirty_01) | Dennis Halbeck |
+| [Planter Pot Clay](https://polyhaven.com/a/planter_pot_clay) | Amal Kumar |
+| [Propane Tank](https://polyhaven.com/a/propane_tank) | Slinc |
+| [Rock Moss Set 01](https://polyhaven.com/a/rock_moss_set_01) | Kless Gyzen |
+| [Rusted Spade 01](https://polyhaven.com/a/rusted_spade_01) | Blemonade |
+| [Sledgehammer 01](https://polyhaven.com/a/sledgehammer_01) | Dylan Guzman |
+| [Stone Fire Pit](https://polyhaven.com/a/stone_fire_pit) | Sebastian Platen |
+| [Sweet Potato](https://polyhaven.com/a/sweet_potato) | Jan Martens |
+| [Tea Set 01](https://polyhaven.com/a/tea_set_01) | James Ray Cock, Rico Cilliers, Jurita Burger |
+| [Watering Can Metal 01](https://polyhaven.com/a/watering_can_metal_01) | Charles Nderitu |
+| [Wheelchair 01](https://polyhaven.com/a/wheelchair_01) | Garreth Dean |
+| [Wooden Broom](https://polyhaven.com/a/wooden_broom) | Balen |
+| [Wooden Ladder 02](https://polyhaven.com/a/wooden_ladder_02) | JN_3DPRINTINGNERD |
+| [Wooden Table 02](https://polyhaven.com/a/wooden_table_02) | Serhii Khromov |
 
 The songs in `src/assets` belong to their own artists and labels; they are not covered by CC0.

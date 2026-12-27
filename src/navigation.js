@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
 import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
-import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, siteAt } from './village/plan.js';
+import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, carts, parkBenches, siteAt } from './village/plan.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches } from './places.js';
 export { secondTree } from './places.js';
 
@@ -45,6 +45,8 @@ function openGround(x, z) {
   for (const h of hydrants) if (Math.hypot(x - h.x, z - h.z) < .45) return false;
   for (const h of hives) if (Math.hypot(x - h.x, z - h.z) < .7) return false;
   for (const s of stalls) if (within({ ...s, w: 2.5, d: 1.1 }, x, z)) return false;
+  for (const c of carts) { const p = toLocal(c, x, z); if (Math.abs(p.x) < .6 && p.z > -.8 && p.z < 2.1) return false; }
+  for (const b of parkBenches) if (within({ ...b, w: 1.7, d: .5 }, x, z)) return false;
   for (const t of orchard.trees) if (Math.hypot(x - t.x, z - t.z) < .5) return false;
   return true;
 }

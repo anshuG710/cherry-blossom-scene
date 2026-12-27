@@ -247,13 +247,13 @@ export function treeCards(list, { color, normal, rows, wind = .25, through = .5,
         vNormalMapUv=vMapUv;vTint=tint;vUpward=uv.y;vSort=vec2(look.y,fract(place.x*.731+place.z*.377));
         vec3 transformed=place.xyz+vRight*position.x*look.z+vec3(0.,position.y*place.w,0.);
         transformed+=windAt(place.xz)*pow(uv.y,2.)*${wind.toFixed(2)};`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;varying vec2 vSort;uniform float uWet;vec4 cardN;uniform sampler2D uNoise;' + seasonGLSL)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;varying vec2 vSort;uniform float uWet;vec4 cardN;uniform sampler2D uNoise;' + seasonGLSL + (sheds ? bareGLSL : ''))
       .replace('#include <map_fragment>', `
         // Mix the two nearest photographed angles; capped derivatives keep neighbouring atlas cells out of the mips.
         vec2 gx=dFdx(vMapUv),gy=dFdy(vMapUv);float cap=min(1.,vec2(.0078).x/max(max(length(gx),length(gy)),1e-6));gx*=cap;gy*=cap;
         vec4 card=mix(textureGrad(map,vMapUv,gx,gy),textureGrad(map,vNext,gx,gy),vBlend);cardN=mix(textureGrad(normalMap,vMapUv,gx,gy),textureGrad(normalMap,vNext,gx,gy),vBlend);
         float cover=smoothstep(.22,.58,card.a);if(cover<.04)discard;
-        diffuseColor.rgb*=card.rgb*vTint;${sheds ? 'float l=dot(card.rgb,vec3(.33));if(vSort.x>3.5)diffuseColor.rgb=mix(leafNow(vec3(.30,.46,.11)*l,vSort.y*.45),diffuseColor.rgb,smoothstep(vSort.y*.5,vSort.y*.5+.5,uYear.x));else diffuseColor.rgb=leafNow(diffuseColor.rgb,vSort.y);float thin=max(uYear.z,vSort.x>3.5?uYear.w*.35:0.);cover*=1.-thin*smoothstep(.34,.46,texture2D(uNoise,vMapUv*vec2(3.1,2.7)).g);if(cover<.04)discard;' : ''}diffuseColor.rgb*=1.-.3*uWet;diffuseColor.a=cover;`)
+        diffuseColor.rgb*=card.rgb*vTint;${sheds ? `float l=dot(card.rgb,vec3(.33));if(vSort.x>3.5)diffuseColor.rgb=mix(leafNow(vec3(.30,.46,.11)*l,vSort.y*.45),diffuseColor.rgb,smoothstep(vSort.y*.5,vSort.y*.5+.5,uYear.x));else diffuseColor.rgb=leafNow(diffuseColor.rgb,vSort.y);float thin=max(uYear.z,vSort.x>3.5?uYear.w*.35:0.);vec4 worn=undress(vec4(diffuseColor.rgb,cover),fract(vMapUv*vec2(8.,${rows.toFixed(1)})),vSort.y,thin,smoothstep(.3,.7,texture2D(uNoise,vMapUv*vec2(3.1,2.7)).g));diffuseColor.rgb=worn.rgb;cover=worn.a;if(cover<.04)discard;` : ''}diffuseColor.rgb*=1.-.3*uWet;diffuseColor.a=cover;`)
       .replace('#include <normal_fragment_begin>', `float faceDirection=1.;vec2 cn=cardN.xy*2.-1.;vec3 worldN=normalize(vRight*cn.x+vec3(0.,cn.y+.25,0.)+vToEye*sqrt(max(.04,1.-dot(cn,cn))));
         vec3 normal=normalize((viewMatrix*vec4(worldN,0.)).xyz);vec3 nonPerturbedNormal=normal;`)
       .replace('#include <normal_fragment_maps>', '')
@@ -263,6 +263,14 @@ export function treeCards(list, { color, normal, rows, wind = .25, through = .5,
 }
 
 /** Light build: a tree is lit at its four corners; each pixel blends the two nearest photographed angles. */
+// A tree without its leaves: trunk and boughs forking seven times, inside a thin haze of twigs. Leaves go patch by patch until only this is left.
+const bareGLSL = `
+float boughs(vec2 q,float luck){vec2 p=vec2((q.x-.5)*.95+sin(q.y*9.+luck*40.)*.012+sin(q.y*23.+luck*17.)*.006,q.y);float len=.27+.06*luck,wide=.017,d=1.;
+  for(int i=0;i<7;i++){float t=clamp(p.y/len,0.,1.);d=min(d,length(p-vec2(0.,t*len))-wide*(1.-.35*t));p.y-=len;float side=step(0.,p.x),k=fract(luck*7.3+float(i)*.37),a=.26+.30*(side>.5?k:1.-k);p.x=abs(p.x);p=vec2(p.x*cos(a)-p.y*sin(a),p.x*sin(a)+p.y*cos(a));len*=.74;wide*=.62;}
+  return d;}
+vec4 undress(vec4 leaf,vec2 cell,float luck,float thin,float patchy){if(thin<.01)return leaf;float d=boughs(cell,luck),fine=max(fwidth(d),.0006),wood=(1.-smoothstep(-fine*.6,fine*.9,d))*smoothstep(.2,.7,thin),twigs=smoothstep(.1,.6,leaf.a)*.30*smoothstep(.3,.9,thin)*smoothstep(.12,.4,cell.y);
+  float left=leaf.a*(1.-smoothstep(patchy*.55,patchy*.55+.45,thin*1.01)),cover=max(left,max(wood,twigs));return vec4(mix(vec3(.115,.092,.078)*(1.+.5*luck),leaf.rgb,clamp(left/max(cover,.001),0.,1.)),cover);}
+`;
 function liteCards(color, rows, wind, sheds) {
   return new THREE.ShaderMaterial({ name: 'tree cards', side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { ...leafUniforms(), map: { value: color }, sheet: { value: new THREE.Vector3(rows, wind, color.image.height / rows) }, uView: shared.uView },
     vertexShader: `attribute vec4 place;attribute vec4 look;attribute vec3 tint;uniform vec3 sheet;uniform float uView,uWet;varying vec2 vA;varying vec2 vB;varying float vBlend;varying float vLod;varying vec2 vSort;${windGLSL}${leafGLSL()}${seasonGLSL}
@@ -272,8 +280,8 @@ function liteCards(color, rows, wind, sheds) {
         vec3 world=place.xyz+right*position.x*look.z+vec3(0.,position.y*place.w,0.)+windAt(place.xz)*uv.y*uv.y*sheet.y;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         vLod=clamp(log2(sheet.z*gl_Position.w/(place.w*projectionMatrix[1][1]*.5*uView))-.35,0.,3.);
         float open=mix(.42,.86,smoothstep(0.,.6,uv.y));leafLight(world,normalize(right*(uv.x-.5)*1.7+vec3(0.,uv.y*.95-.05,0.)+toEye*.75),vec3(.12),vec3(open),mix(.55,1.,open));vLight*=${sheds ? 'mix(look.y>3.5?mix(leafNow(vec3(.30,.46,.11),vSort.y*.45),tint,smoothstep(vSort.y*.5,vSort.y*.5+.5,uYear.x)):tint,vec3(.62,.66,.72),uSeason.w*uv.y*.5)' : 'mix(tint,vec3(.62,.66,.72)*2.,uSeason.w*uv.y*.35)'}*(1.-.3*uWet);}`,
-    fragmentShader: `uniform sampler2D map;varying vec2 vA;varying vec2 vB;varying float vBlend;varying float vLod;varying vec3 vLight;varying vec3 vAdd;varying vec2 vSort;uniform sampler2D uNoise;${seasonGLSL}
-      void main(){vec4 card=mix(textureLod(map,vA,vLod),textureLod(map,vB,vLod),vBlend);float cover=smoothstep(.22,.58,card.a);${sheds ? 'if(vSort.x<3.5)card.rgb=leafNow(card.rgb,vSort.y);cover*=1.-max(uYear.z,vSort.x>3.5?uYear.w*.35:0.)*smoothstep(.34,.46,texture2D(uNoise,vA*vec2(3.1,2.7)).g);' : ''}if(cover<.05)discard;gl_FragColor=vec4(card.rgb*vLight+vAdd,cover);${leafEnd}}` });
+    fragmentShader: `uniform sampler2D map;varying vec2 vA;varying vec2 vB;varying float vBlend;varying float vLod;varying vec3 vLight;varying vec3 vAdd;varying vec2 vSort;uniform sampler2D uNoise;${seasonGLSL}${sheds ? bareGLSL : ''}
+      void main(){vec4 card=mix(textureLod(map,vA,vLod),textureLod(map,vB,vLod),vBlend);float cover=smoothstep(.22,.58,card.a);${sheds ? `if(vSort.x<3.5)card.rgb=leafNow(card.rgb,vSort.y);vec4 worn=undress(vec4(card.rgb,cover),fract(vA*vec2(8.,${rows.toFixed(1)})),vSort.y,max(uYear.z,vSort.x>3.5?uYear.w*.35:0.),smoothstep(.3,.7,texture2D(uNoise,vA*vec2(3.1,2.7)).g));card.rgb=worn.rgb;cover=worn.a;` : ''}if(cover<.05)discard;gl_FragColor=vec4(card.rgb*vLight+vAdd,cover);${leafEnd}}` });
 }
 
 export function makeLand(scene, assets, tier) {

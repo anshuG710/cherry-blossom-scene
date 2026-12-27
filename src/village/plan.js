@@ -88,6 +88,8 @@ export const stalls = [{ x: 40.1, z: 3.9, angle: .1 }, { x: 43.1, z: 3.5, angle:
 export const taps = [{ id: 'tapE', x: 37.4, z: 14.6, angle: E }, { id: 'tapW', x: -21.6, z: 9.4, angle: W }];
 export const hydrants = [{ x: 47.6, z: 16.4 }, { x: 37.6, z: 8 }, { x: 30.6, z: -16.8 }, { x: 26.5, z: -46 }, { x: -24.4, z: -24.6 }, { x: -33.6, z: -36.8 }, { x: -18.8, z: -48.6 }];
 export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2 };
+/** Handcarts, left where the last load came off. */
+export const carts = [{ x: 40.2, z: 6.6, angle: .7 }, { x: -30.8, z: 33.6, angle: 2.2 }, { x: -36.2, z: 45.6, angle: 1.1 }];
 export const parkBenches = [{ x: 40.1, z: 15.2, angle: 2.3 }, { x: 46.8, z: 14.8, angle: -2.2 }, { x: 46.6, z: 8.8, angle: -.9 }, { x: 39.8, z: 9.4, angle: .8 }, { x: -29.6, z: 21.8, angle: -2 }, { x: 40.4, z: -18, angle: 1.4 }];
 
 // ── Ways ─────────────────────────────────────────────────────────────────────

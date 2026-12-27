@@ -1,0 +1,129 @@
+# The village
+
+Thirty-eight people, ten households, nine rice paddies and a river. The village is a simulation first and a picture second: everything you see is read from it, and nothing in it appears from nowhere.
+
+| Rice in early summer | Harvest | The summer dance |
+| --- | --- | --- |
+| ![Rice paddies beside a stone channel](village-fields.jpg) | ![Cutting rice by hand in autumn](village-harvest.jpg) | ![Villagers dancing under paper lanterns](village-feast.jpg) |
+
+## What a visitor can do
+
+- **Village** (top of the page) opens the village card: *Today* (weather, news, who needs a hand), *People*, and *Figures* (food, water, power, money and wild lives over the past days).
+- **Tap a person** to see what they are doing and why, how they are, whom they are close to and what they did today. *Say hello* gets an answer that depends on all of that. *Walk along* follows them.
+- **Time** runs by itself: a day takes 48 minutes and a year 32 days, eight to a season. Picking an hour runs the village forward to it, chores and all, and holds the light there until you let time go again.
+- **Weather** follows the seasons, or can be pinned. Rain sends people indoors, fills the pond and lays the dust; it does not only change the picture.
+- **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
+- The village is remembered in the visitor's own browser and carries on from there.
+
+## How it is put together
+
+```
+plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, meadow.js (ground, grass)
+   │                    └► navigation.js, paths.js (where one can walk)
+   ├──► world.js  ◄── calendar, climate, soil, herd, wild, works, market, people, minds, jobs
+   │        │              the simulation: plain numbers, no graphics, runs in Node
+   │        ▼
+   └──► village.js: houses, yard, fields, crowd, beasts, life, feast, storm, sounds, panel
+                    the view: reads the simulation, never writes to it
+```
+
+`src/village/plan.js` is the one place that says what stands where. The terrain, the path finder, the simulation and the builders all read it, so moving a building there moves its terrace, its door, its lamps and the people who work in it.
+
+### The simulation
+
+| File | What it decides |
+| --- | --- |
+| `world.js` | One object with `advance(minutes)`: bodies on every call, needs every minute, water and power every quarter of an hour, fields and wild lives every hour, wages and prices once a day. `save()` returns it as about 40 KB of JSON |
+| `calendar.js`, `climate.js` | Seasons, daylight and feast days; weather fronts, and from them temperature, wind, soil moisture, snow and lightning |
+| `people.js`, `minds.js`, `jobs.js` | Who lives here; how they choose (each wish is scored from needs, habits, weather, friends and what the village lacks, and the best one wins); and the work itself. A plan is a chain of steps, each one *walk there → do it → next*. Fire, storms and sickness can break the chain |
+| `paths.js`, `navigation.js` | A* over a cost grid. Made paths are cheap, tall grass is dear, and wheelchairs keep to ways they can roll on |
+| `soil.js` | Moisture, nitrogen, weeds and insects for every field; compost and straw go back in |
+| `market.js` | Goods by the kilo in stores, pantries, carts and arms. Money only changes hands; the outside world is one account, reached by the bus |
+| `works.js` | Spring, sand filter, tank and taps; reed bed; micro-hydro, solar panels and battery; bins and recycling |
+| `herd.js`, `wild.js` | Livestock; and insects, frogs, swallows, voles, foxes, owls, deer and fish as numbers that lean on each other |
+| `life-paths.js`, `talk.js` | Friendships and changes over the years; what people say |
+
+Some of the loops that come out of this:
+
+- Pond → sluice → channel → paddies → frogs → fewer insects → more rice. Shut the sluice and no rice is planted.
+- Paddy → rack → barn → mill (needs power) → shop → pantry → supper → scraps → compost → field.
+- Drains → reed bed → river → fish. Neglected reeds cost the river its clarity.
+- Leaves on the solar panels and debris at the turbine → a flat battery → the least needed lamps go out first, the clinic last.
+- A lightning strike can start a fire. The bell rings, volunteers run, and the hoses drain the same tank that feeds the taps.
+
+### The view
+
+| File | What it draws |
+| --- | --- |
+| `houses.js`, `build.js`, `yard.js` | Buildings with real rooms, and everything between them. The desk is where the pupil sits; the counter is where the shopkeeper stands |
+| `fields.js` | Rice, vegetables, reeds, orchard, pond and channels at the stage the soil says |
+| `objects.js` | 73 photoscanned objects in one atlas and one material, with a lighter copy for the middle distance |
+| `troupe.js`, `rig.js`, `crowd.js`, `beasts.js` | People and animals. Each body is a row in a float texture holding its joints; elbows and knees are solved from where hands and feet should be, so hands stay on handles and feet on the ground |
+| `hours.js`, `storm.js`, `life.js`, `feast.js` | The sun on the village clock, lightning, smoke, washing, the bus, market produce, fire and hoses, lanterns |
+| `sounds.js` | Placed sounds made from oscillators and noise. Distance, walls and the valley's echo are applied to each |
+| `panel.js` | The village card |
+
+## What it is based on, and what was assumed
+
+| In the village | Source |
+| --- | --- |
+| Paddies, coppice, grassland, pond and houses close together, each kept by being used | [Ministry of the Environment on satoyama](https://www.env.go.jp/nature/satoyama/pamph/pamph2/full.pdf); [satoyama landscapes](https://www.mdpi.com/2071-1050/11/2/454/htm) |
+| Ducks in the paddies weed and manure | [Hossain and Sugimoto 2005](https://ageconsearch.umn.edu/record/165782/files/AJAD_2005_2_1_2_7Hossain.pdf) report about a fifth more yield. A [trial in Karatsu](https://agris.fao.org/search/en/providers/122558/records/647242fe2c1d629bc9793c64) found slightly less, so the bonus here is small |
+| Everyone plants together (*yui*); volunteers fight fires; thatch is renewed in turn | [Shirakawa-gō, Japan Tourism Agency](https://www.mlit.go.jp/tagengo-db/en/R3-00611.html); [fire prevention there](https://link.springer.com/10.1007/978-4-431-54246-9_9) |
+| Drinking fountains within reach of every home | The [Sphere standards](https://interactive.spherestandards.org/) ask for at least 15 litres a person a day within 500 m. Every home here is within 120 m on foot, which a test checks |
+| A small turbine owned by the village | [Itoshiro's community hydro](https://www.japanfs.org/en/news/archives/news_id034866.html). Power is worked out as 9.81 × flow × head × efficiency |
+| Older people have things to do and company | [Community participation and *ikigai*](https://www.mdpi.com/2071-1050/17/11/5174) |
+
+Assumptions, made to fit a year into 32 days:
+
+- Crops grow, animals breed and wear builds up on the short calendar. People eat, sleep and walk on the 24-hour one.
+- Harvests are scaled so that nine small paddies matter to 38 people. In a test year about 57% of the food is grown here; the rest comes by bus and is paid for.
+- Prices, wages and incidence of illness are plausible, not surveyed. The clinic is a story element, not medical advice.
+- The village is invented. Its architecture borrows from several regions of Japan, and its people are nobody in particular.
+
+## Objects: photoscans now, Rodin or others later
+
+The furniture, tools, baskets, barrels, firewood, boulders and so on are CC0 photoscans from [Poly Haven](https://polyhaven.com). They were **not** made with Hyper3D Rodin. The pipeline takes a Rodin export, or any other textured `.glb`, in the same slots:
+
+1. `python scripts/realism/fetch-models.py <empty folder>` downloads the current models.
+2. Put your file at `<folder>/<slot>/anything.glb`. The slots are the keys in `scripts/realism/models.json` (`stool`, `basket`, `log-a`, `spade` …). It is used instead of the Poly Haven one.
+3. `python -I scripts/realism/build-props.py <folder>` reduces it to two levels of detail, packs colour, normal, roughness, metalness and occlusion into the shared atlas, and works out its collision hull. It needs `numpy`, `pillow`, `scipy` and `bpy`.
+
+A new kind of object needs a line in `models.json` (triangles for near and far, tile size in the atlas) and one `thing(...)` call where it should stand. Buildings are built in code from scanned materials, because their rooms, doors and lamps are tied to the simulation.
+
+## Checks
+
+`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and no money is made or lost, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should.
+
+After moving buildings, bake the sky map again: start `npm run dev`, then `node scripts/realism/bake-open.cjs <port>`.
+
+`?capture=1` stops time and lets a script step the scene; `?quality=eco`, `balanced` or `high` fixes the level.
+
+### Measured
+
+At 960 × 540 in a headless browser, noon or the opening hour. Shadows are not redrawn on every frame; one that redraws them on High needs up to about 400 draw calls and 6 million triangles (measured at the summer dance).
+
+| View | Light build | Balanced | High |
+| --- | --- | --- | --- |
+| Opening | 98 draw calls, 0.69 M triangles | 242, 2.7 M | 257, 4.5 M |
+| Village square | 118, 0.62 M | | 185, 4.0 M |
+
+The simulation and the village's own animation take 0.1 to 0.5 ms of processor time a frame. Frames per second on a real graphics card were not measured: the machine this was built on has none.
+
+## Known limits
+
+- Distant trees are photographs on cards. From high above they look flat.
+- People have two body shapes, child and adult, varied by size, colour and clothes. Faces are simple up close and lips do not move.
+- Cloth is animated, not simulated, and nothing can be picked up by the visitor.
+- Steep thatch does not turn white in snow.
+- Villagers step around each other but do not queue or push.
+- Sounds were checked by measurement, not by ear.
+- One visitor sees one village: it is not shared between browsers.
+
+## Where to take it next
+
+1. Measure on real phones and laptops, then set the triangle budgets from that.
+2. Bring in modelled objects of regional kinds (kamado, tansu, sickle, straw sandals) through the slots above.
+3. Let the visitor help: plant a row, carry a basket, open the sluice.
+4. Keep the village on a server so that everyone walks through the same one.
+5. Let households change over years: births, moves, apprentices.
