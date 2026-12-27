@@ -25,7 +25,7 @@ export function makeAir(renderer, tier) {
     uniforms: { uFogGrid: shared.uFogGrid, uFogReach: shared.uFogReach, uAir: shared.uAir, uHaze: shared.uHaze, uGlow: shared.uGlow, uSun: shared.uSun, uSunDir: shared.uSunDir, uNoise: shared.uNoise, uShade: shared.uShade, uShadeAt: shared.uShadeAt, uLampMap: shared.uLampMap, uLamps: shared.uLamps, uUplight: shared.uUplight, uLampArea: shared.uLampArea, eye, corner, across, upward, drift, dust, steam, lamp },
     fragmentShader: `${common}
       #include <packing>
-      uniform vec4 uAir;uniform vec3 uHaze,uGlow,uSun,uSunDir;uniform sampler2D uNoise,uShade,uLampMap;uniform mat4 uShadeAt;uniform float uLamps;uniform vec4 uUplight;uniform vec3 uLampArea;
+      uniform vec4 uAir;uniform vec3 uHaze,uGlow,uSun,uSunDir;uniform sampler2D uNoise,uShade,uLampMap;uniform mat4 uShadeAt;uniform float uLamps;uniform vec4 uUplight[3];uniform vec3 uLampArea;
       uniform vec3 eye,corner,across,upward;uniform vec2 drift;uniform float dust,steam,lamp;${valleyGLSL}
       // Billows: slow large shapes bend the small ones, so the mist curls instead of sliding past like a picture.
       float billow(vec3 p){vec2 q=p.xz+drift;vec4 wide=texture2D(uNoise,(q*.55+p.y*vec2(1.3,-.9))*.0061);vec2 bend=(wide.ab-.5)*9.;vec4 fine=texture2D(uNoise,(q*1.25+bend+p.y*vec2(-1.7,1.1))*.0068);
@@ -45,8 +45,8 @@ export function makeAir(renderer, tier) {
           float motes=dust*exp(-max(p.y-1.,0.)*.035)*(.55+.45*cloud),all=mist+motes,sun=uSun.r+uSun.g+uSun.b>.001?sunAt(p):1.;
           vec3 light=mix(uHaze,uGlow,facing*uAir.w*sun)*(.62+.38*sun)*mist+uHaze*motes*.55;
           light+=uSun*sun*(motes*(ahead+round*.35)+mist*(ahead*.10+round*.10));
-          if(uLamps>.001){vec2 q=(p.xz-uLampArea.xy)/uLampArea.z;if(q.x>.004&&q.y>.004&&q.x<.996&&q.y<.996){vec4 c=texture2D(uLampMap,q);float off=p.y-c.a;light+=c.rgb*exp(-off*off*.22)*uLamps*lamp*all*1.9;}}
-          if(uUplight.w>.01){vec3 way=p-uUplight.xyz;float r=length(way);light+=vec3(1.,.77,.62)*uUplight.w*exp(-r*.10)/(1.6+r*r)*smoothstep(-.1,.5,way.y/max(r,.01))*all*lamp*.9;}
+          if(uLamps>.001){vec2 q=(p.xz-uLampArea.xy)/uLampArea.z;if(q.x>.004&&q.y>.004&&q.x<.996&&q.y<.996){vec4 c=texture2D(uLampMap,q);float off=p.y-c.a;light+=c.rgb*exp(-off*off*.22)*uLamps*lamp*all*1.1;}}
+          if(uUplight[0].w>.01){vec3 way=p-uUplight[0].xyz;float r=length(way);light+=vec3(1.,.77,.62)*uUplight[0].w*exp(-r*.10)/(1.6+r*r)*smoothstep(-.1,.5,way.y/max(r,.01))*all*lamp*.9;}
           sum+=light;thick+=all;
         }
         gl_FragColor=vec4(sum,thick)/${looks}.;

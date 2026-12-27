@@ -22,7 +22,7 @@ const bladeGLSL = `
         float away=distance(root,cameraPosition.xz);
         float keep=step(spot.w,plan.r*1.02)*step(.35,bank)*smoothstep(blade.w,blade.z,away+spot.z*(blade.w-blade.z)*.4);if(hole>0.)keep*=smoothstep(hole-5.,hole,away+spot.w*4.);
         float reed=step(bank,2.9)*step(.42,spot.z)*smoothstep(.45,.7,vnoise(root*.6+50.));
-        float tall=blade.y*(.45+.75*spot.z)*(.62+.75*mid)*(.8+.45*hash21(cellId+3.))*mix(.45,1.,smoothstep(.25,.95,plan.r))*smoothstep(.2,1.5,bank)*(1.+reed*1.5)*keep;
+        float tall=blade.y*(.45+.75*spot.z)*(.62+.75*mid)*(.8+.45*hash21(cellId+3.))*mix(.45,1.,smoothstep(.25,.95,plan.r))*smoothstep(.1,1.,bank)*(1.+reed*1.5)*keep;
         float b=position.z;vec2 r=hash22(root*31.+b*7.7);
         float turn=6.283*fract(spot.z*7.3+b*.37);vec3 across=vec3(cos(turn),0.,sin(turn)),facing=vec3(-sin(turn),0.,cos(turn));
         float t=position.y;vec3 breeze=windAt(root);float quiver=sin(uTime*(2.6+spot.z*1.8)+spot.w*40.+root.x*.9)*.10*uWind;
@@ -86,7 +86,7 @@ function liteBlades(own) {
         float dry=smoothstep(.3,.75,vLeaf.y);vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
         fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7)*(.78+.5*vLeaf.w);fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
         float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));vec4 s=uShadeAt*vec4(rootPoint+vec3(0.,.25,0.),1.);vec3 q=s.xyz/s.w;float lit=q.x>.01&&q.y>.01&&q.x<.99&&q.y<.99&&q.z<1.?shadeTap(q.xy,q.z-.0015):1.;
-        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO*openAt(rootPoint,vec3(0.,1.,0.))),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.-.25*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
+        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO*openAt(rootPoint,vec3(0.,1.,0.))),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.28-.32*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
     fragmentShader: `varying vec3 vLight;varying vec3 vAdd;void main(){gl_FragColor=vec4(vLight+vAdd,1.);${leafEnd}}` });
 }
 
@@ -122,8 +122,8 @@ export function rockMaterial(assets) {
 
 export function makeMeadow(scene, assets, tier, land) {
   const lite = build.lite;
-  const near = bladeField({ count: lite ? 15000 : [20000, 44000, 104000][tier], tile: lite ? 25 : 34, segments: lite ? 2 : tier === 2 ? 4 : 3, width: lite ? .0145 : .0115, height: .44, fade: lite ? [8.5, 12.4] : [12, 19] });
-  const far = bladeField({ count: lite ? 9000 : [13000, 27000, 74000][tier], tile: 128, segments: lite ? 1 : 2, width: lite ? .034 : .026, height: .50, blades: lite ? 4 : 3, fade: [46, 66, lite ? 8.5 : 13] });
+  const near = bladeField({ count: lite ? 16500 : [20000, 44000, 104000][tier], tile: lite ? 26 : 34, segments: lite ? 2 : tier === 2 ? 4 : 3, width: lite ? .0195 : .0115, height: lite ? .52 : .46, fade: lite ? [9, 12.9] : [12, 19] });
+  const far = bladeField({ count: lite ? 7600 : [13000, 27000, 74000][tier], tile: lite ? 84 : 128, segments: lite ? 1 : 2, width: lite ? .030 : .026, height: lite ? .56 : .50, blades: lite ? 4 : 3, fade: lite ? [30, 42, 9] : [46, 66, 13] });
   // Fine turf underfoot, only ever drawn within a few steps of the eye.
   const turf = bladeField({ count: [0, 12000, 30000][tier], tile: 13, segments: 2, width: .0072, height: .23, fade: [4.2, 6.2] });
   if (lite) turf.visible = false; near.name = 'near grass'; far.name = 'far grass'; turf.name = 'turf'; scene.add(near, far, turf);
@@ -217,11 +217,11 @@ export function makeMeadow(scene, assets, tier, land) {
     update(camera) {
       // Spend the blades in front of the eye rather than behind it.
       camera.getWorldDirection(forward); forward.y = 0; if (forward.lengthSq() > 1e-4) forward.normalize();
-      near.userData.focus.set(camera.position.x + forward.x * 9, camera.position.z + forward.z * 9); far.userData.focus.set(camera.position.x + forward.x * 44, camera.position.z + forward.z * 44);
+      near.userData.focus.set(camera.position.x + forward.x * 9, camera.position.z + forward.z * 9); const ahead = lite ? 29 : 44; far.userData.focus.set(camera.position.x + forward.x * ahead, camera.position.z + forward.z * ahead);
       turf.userData.focus.set(camera.position.x + forward.x * 4, camera.position.z + forward.z * 4);
       // From high up the frame ends beyond the last near blade: then none of them need drawing.
       const high = camera.position.y - ground(camera.position.x, camera.position.z) - .6, steepest = Math.asin(THREE.MathUtils.clamp(-camera.getWorldDirection(gaze).y, -1, 1)) + THREE.MathUtils.degToRad(camera.fov / 2);
       if (lite && sortedAt.distanceToSquared(camera.position) > 1.4) sortFlowers(camera.position);
-      near.visible = camera.position.y < 24 && (!lite || Math.atan2(high, 12.8) < steepest); turf.visible = !lite && camera.position.y < 8;
+      near.visible = camera.position.y < 24 && (!lite || Math.atan2(high, 13.3) < steepest); turf.visible = !lite && camera.position.y < 8;
     } };
 }

@@ -46,12 +46,12 @@ const overBedGLSL = `
 
 // The light build's water: the same look from half as many texture reads.
 const liteWater = `
-  varying vec3 vWorld;varying float vAcross;uniform sampler2D waves,mirror;uniform float flow,ripple,uTime,uRain;uniform vec3 uSunColor,deep,ambient;
+  varying vec3 vWorld;varying float vAcross;uniform sampler2D waves,mirror;uniform float flow,ripple,uTime,uRain;uniform vec3 uSunColor,deep,ambient;uniform float thick;
   ${bakedNoise(hashGLSL)}${valleyGLSL}${hazeGLSL}${mirrorGLSL}
   vec2 dropRings(vec2 p){vec2 q=p*1.9,id=floor(q),h=hash22(id);float t=fract(uTime*(.8+h.x*.5)+h.y);vec2 d=fract(q)-.5-(h-.5)*.4;float r=length(d);return d/max(r,.01)*sin((r-t*.45)*42.)*smoothstep(.10,.0,abs(r-t*.45))*(1.-t)*uRain*1.6;}
   void main(){
     float z=vWorld.z,slope=riverSlope(z);vec2 stream=vec2(vWorld.x-riverX(z),z);vec3 toEye=cameraPosition-vWorld;float dist=length(toEye);vec3 V=toEye/dist;
-    float s=abs(vAcross),shallow=smoothstep(.45,1.,s),mid=vnoise(stream*vec2(.35,.16)+vec2(0.,-flow*.10)),rough=(.10+.26*smoothstep(.45,.85,mid)+.09*ripple)*(1.-.45*shallow);
+    float s=abs(vAcross),shallow=smoothstep(.45,1.,s),mid=vnoise(stream*vec2(.35,.16)+vec2(0.,-flow*.10)),rough=(.055+.15*smoothstep(.45,.85,mid)+.07*ripple)*(1.-.45*shallow);
     vec4 a=texture2D(waves,stream*.115-vec2(0.,flow*.115)),b=texture2D(waves,stream*mat2(.257,.17,-.17,.257)-vec2(0.,flow*.39));
     vec2 n=(a.xy-.5)*1.35+(b.xy-.5)*1.25;n=vec2(n.x-slope*n.y,n.y+slope*n.x)*rough;if(uRain>.01&&dist<48.)n+=dropRings(vWorld.xz)*.4*smoothstep(48.,10.,dist);
     float facing=max(dot(normalize(vec3(n.x,1.,n.y)),V),.02),F=.02+.98*pow(1.-facing,5.);F=mix(F,min(F,.72),rough);
@@ -59,7 +59,7 @@ const liteWater = `
     vec2 lean=V.xz/max(length(V.xz),.01)*rough*(.10+min(.16,dist*.004));float lod=clamp(rough*2.+log2(1.+dist*.02)-.5,0.,3.);
     vec3 R=textureLod(mirror,mirrorAt(V,n+lean),lod).rgb*.5+textureLod(mirror,mirrorAt(V,n-lean),lod).rgb*.5;
     float spark=max(dot(reflect(-V,normalize(vec3(n.x*1.6,1.,n.y*1.6))),uSunDir),0.);R+=uSunColor*(pow(spark,420.)*14.+pow(spark,60.)*.25)*smoothstep(.02,.3,dot(R,vec3(.33)));
-    float depth=.22+.95*(1.-pow(s,2.6)),slant=clamp(1./max(.28,V.y*.75+.25),1.,3.6),murk=1.-exp(-depth*slant*.52);vec3 body=deep*(ambient+uSunColor*.35)*murk;
+    float depth=.22+.95*(1.-pow(s,2.6)),slant=clamp(1./max(.28,V.y*.75+.25),1.,3.6),murk=1.-exp(-depth*slant*thick);vec3 body=deep*(ambient+uSunColor*.35)*murk;
     float lace=a.b*b.b*4.,broken=smoothstep(.62,.86,mid)*smoothstep(1.2,1.8,lace)*.42*(.4+ripple),lap=smoothstep(.93,.99,s+(mid-.5)*.05)*smoothstep(.7,1.35,lace)*.6,foam=clamp(broken+lap,0.,.8);
     vec3 surface=mix(R*F+body*(1.-F),(ambient*.85+uSunColor*.45)*.62,foam);float alpha=mix(F+(1.-F)*murk*.82,1.,foam);
     ${overBedGLSL}
@@ -93,11 +93,11 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
   });
   const bed = new THREE.Mesh(ribbon(18, 2, { reach: 1.04, y: s => .24 - 1.18 * (1 - Math.min(1, Math.abs(s)) ** 2.6) }), bedMaterial); bed.receiveShadow = true; bed.name = 'river bed'; bed.layers.set(2); scene.add(bed);
 
-  const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, uNoise: shared.uNoise, deep: { value: new THREE.Color('#0b2a26') }, ambient: { value: new THREE.Color('#8899aa') } };
+  const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, uNoise: shared.uNoise, deep: { value: new THREE.Color('#0b2a26') }, thick: { value: .52 }, ambient: { value: new THREE.Color('#8899aa') } };
   const material = new THREE.ShaderMaterial({ name: 'river', transparent: true, premultipliedAlpha: true, depthWrite: true, uniforms,
     vertexShader: `varying vec3 vWorld;varying float vAcross;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vAcross=uv.x;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader: build.lite ? liteWater : `
-      varying vec3 vWorld;varying float vAcross;uniform sampler2D waves,mirror;uniform float flow,ripple,uTime,uRain;uniform vec3 uSunColor,deep,ambient;
+      varying vec3 vWorld;varying float vAcross;uniform sampler2D waves,mirror;uniform float flow,ripple,uTime,uRain;uniform vec3 uSunColor,deep,ambient;uniform float thick;
       ${hashGLSL}${valleyGLSL}${hazeGLSL}${mirrorGLSL}
       vec2 dropRings(vec2 p){vec2 sum=vec2(0.);for(int k=0;k<3;k++){vec2 q=p*(1.7+float(k)*.9)+float(k)*17.3;vec2 id=floor(q);vec2 h=hash22(id+float(k)*31.);
         float t=fract(uTime*(.8+h.x*.5)+h.y);vec2 d=fract(q)-.5-(h-.5)*.4;float r=length(d);float w=sin((r-t*.45)*42.)*smoothstep(.10,.0,abs(r-t*.45))*(1.-t)*step(h.x,.25+uRain*.75);sum+=d/max(r,.01)*w;}return sum*uRain;}
@@ -107,7 +107,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
         vec3 toEye=cameraPosition-vWorld;float dist=length(toEye);vec3 V=toEye/dist;
         float s=abs(vAcross),shallow=smoothstep(.45,1.,s),mid=vnoise(stream*vec2(.35,.16)+vec2(0.,-flow*.10));
         // Faster, rougher water in the middle and in riffles; glassy pools beside them.
-        float rough=(.10+.26*smoothstep(.45,.85,mid)+.09*ripple)*(1.-.45*shallow);
+        float rough=(.055+.15*smoothstep(.45,.85,mid)+.07*ripple)*(1.-.45*shallow);
         vec2 n=wave(stream,.115,1.)*1.2+wave(stream*mat2(.83,.55,-.55,.83),.31,1.25)*.85+wave(stream*mat2(.6,-.8,.8,.6),.83,1.5)*.55*smoothstep(60.,8.,dist);
         n+=wave(stream+vec2(uTime*.12,0.),.047,.6)*.5;n=vec2(n.x-slope*n.y,n.y+slope*n.x)*rough;
         n+=dropRings(vWorld.xz)*.35*smoothstep(48.,10.,dist);
@@ -119,7 +119,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
         vec3 H=reflect(-V,normalize(vec3(n.x*1.6,1.,n.y*1.6)));float glint=pow(max(dot(H,uSunDir),0.),420.)*14.+pow(max(dot(H,uSunDir),0.),60.)*.25;
         R+=uSunColor*glint*smoothstep(.02,.3,dot(R,vec3(.33)));
         float depth=.22+.95*(1.-pow(s,2.6)),slant=clamp(1./max(.28,V.y*.75+.25),1.,3.6);
-        float murk=1.-exp(-depth*slant*.52);vec3 body=deep*(ambient+uSunColor*.35)*murk;
+        float murk=1.-exp(-depth*slant*thick);vec3 body=deep*(ambient+uSunColor*.35)*murk;
         // Foam: thin lace where the current breaks, and a lapping line at the bank.
         float lace=texture2D(waves,stream*.55-vec2(0.,flow*.55*1.4)).b*texture2D(waves,stream*.21-vec2(.3,flow*.21*1.2)).b*4.;
         float broken=smoothstep(.62,.86,mid)*smoothstep(1.35,1.9,lace)*.42*(.4+ripple);

@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { torii, pagoda } from './places.js';
 import { build } from './performance.js';
+import { extend } from './shared.js';
+import { haloCards } from './haloes.js';
 import { timber, slab, turned, sweep, tiledSlope, soffit, ridge, kit, buildingMaterials } from './joinery.js';
 
 function merged(scene, parts, material, shadow = true) {
@@ -18,7 +20,7 @@ function makeLanternStrings(scene) {
   // Washi over hoops of split bamboo: every rib catches a little light.
   const hoops = build.lite ? 3 : 8, profile = [[.07, -.185]];
   for (let i = 0; i <= hoops * 2; i++) { const t = i / (hoops * 2); profile.push([.075 + .085 * Math.sin(Math.PI * (.08 + .84 * t)) ** .75 - (i % 2 ? .006 : 0), -.18 + .36 * t]); }
-  const paper = turned([...profile, [.07, .185]], 12, 1), band = turned([[0, -.018], [.078, -.018], [.08, .018], [0, .018]], 10, 1), tassel = turned([[0, 0], [.012, -.02], [.02, -.16], [0, -.16]], 6, 1);
+  const paper = turned([...profile, [.07, .185]], build.lite ? 18 : 14, 1), band = turned([[0, -.018], [.078, -.018], [.08, .018], [0, .018]], build.lite ? 18 : 12, 1), tassel = turned([[0, 0], [.012, -.02], [.02, -.16], [0, -.16]], 6, 1);
   for (const side of [-1, 1]) {
     let previous = null;
     for (let z = -40; z <= 32; z += 4.6) {
@@ -39,7 +41,7 @@ function makeLanternStrings(scene) {
           ((k + Math.round(z)) % 2 ? red : cream).push(paper.clone().rotateY(k + z).translate(p.x, p.y, p.z));
           for (const dy of [-.19, .19]) caps.push(band.clone().translate(p.x, p.y + dy, p.z));
           caps.push(tassel.clone().translate(p.x, p.y - .2, p.z));
-          lamps.push({ x: p.x, y: p.y, z: p.z, power: .5, reach: 3.4, tall: 1.1, color: (k + Math.round(z)) % 2 ? [1, .24, .10] : [1, .66, .34] });
+          lamps.push({ x: p.x, y: p.y, z: p.z, power: .5, reach: 3.4, tall: 1.1, color: (k + Math.round(z)) % 2 ? [1, .24, .10] : [1, .66, .34], glow: 1.5 });
         });
       }
       previous = top;
@@ -49,13 +51,17 @@ function makeLanternStrings(scene) {
   merged(scene, caps, buildingMaterials().black, false);
   const ropeGeometry = new THREE.BufferGeometry(); ropeGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rope, 3));
   scene.add(new THREE.LineSegments(ropeGeometry, new THREE.LineBasicMaterial({ color: '#4a4038', transparent: true, opacity: .75 })));
-  const redPaper = new THREE.MeshStandardMaterial({ color: '#b92f22', emissive: '#ff4a22', emissiveIntensity: .1, roughness: .8 });
-  const creamPaper = new THREE.MeshStandardMaterial({ color: '#e8dabd', emissive: '#ffbd70', emissiveIntensity: .1, roughness: .8 });
+  const redPaper = new THREE.MeshStandardMaterial({ color: '#b92f22', emissive: '#ff1c04', emissiveIntensity: .1, roughness: .8 });
+  const creamPaper = new THREE.MeshStandardMaterial({ color: '#e8dabd', emissive: '#ff8c30', emissiveIntensity: .1, roughness: .8 });
+  // The candle sits low in the middle: paper glows most where it faces the eye and fades towards the rims.
+  for (const paper of [redPaper, creamPaper]) extend(paper, 'candle', {}, shader => { shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', 'float across=abs(dot(normalize(vNormal),normalize(vViewPosition)));totalEmissiveRadiance*=.22+1.25*pow(across,1.7);'); });
   merged(scene, red, redPaper, false); merged(scene, cream, creamPaper, false);
-  return { lamps, update(dusk, time) {
+  const haloes = haloCards(lamps, 'string haloes'); haloes.layers.set(2); scene.add(haloes);
+  return { lamps, haloes, update(dusk, time) {
     const flicker = 1 + Math.sin(time * 2.3) * .03;
-    redPaper.emissiveIntensity = (.04 + dusk * 1.5) * flicker;
-    creamPaper.emissiveIntensity = (.03 + dusk * 1.35) * flicker;
+    haloes.visible = dusk > .01; haloes.material.uniforms.shine.value = dusk * (build.lite ? .62 : .11) * flicker;
+    redPaper.emissiveIntensity = (.04 + dusk * .62) * flicker;
+    creamPaper.emissiveIntensity = (.03 + dusk * .95) * flicker;
   } };
 }
 
@@ -130,5 +136,5 @@ export function makeJapan(scene) {
   const strings = makeLanternStrings(scene);
   makeTorii(scene);
   const windows = makePagoda(scene);
-  return { lamps: strings.lamps, update(day, time) { const dusk = THREE.MathUtils.smoothstep(day, .5, .88); strings.update(dusk, time); windows.emissiveIntensity = dusk * .8; } };
+  return { lamps: strings.lamps, haloes: strings.haloes, update(day, time) { const dusk = THREE.MathUtils.smoothstep(day, .5, .88); strings.update(dusk, time); windows.emissiveIntensity = dusk * .8; } };
 }

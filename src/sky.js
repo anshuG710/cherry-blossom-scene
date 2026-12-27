@@ -7,13 +7,16 @@ import { build } from './performance.js';
 
 const rad = THREE.MathUtils.degToRad;
 // One photographed sky per moment. `azimuth` is measured from straight ahead (-z), positive to the right;
-// `lift` raises the photograph's horizon so its glow clears the mountains; `light` is the direct light it implies, `steam` the mist the river breathes out.
+// `lift` raises the photograph's horizon so its glow clears the mountains; `light` is the direct light it implies, `steam` the mist the river breathes out,
+// `veil` how little of a low red sun reaches the river bed: the water shows the evening sky instead of glowing stones.
+// `tint` and `ease` print the photograph: a colour over all of it, and how gently its brightest
+// parts are held back; `deep` keeps the sky overhead blue while the horizon burns.
 const MOMENTS = {
-  golden: { azimuth: -34, elevation: 14, lift: 8, sun: '#ffbe82', light: 9.5, env: 1.2, exposure: 1.32, air: .00125, steam: 1 },
-  noon: { azimuth: 142, elevation: 48.2, lift: 2, sun: '#fff1dc', light: 6.2, env: 1.0, exposure: .95, air: .0008 },
-  sunset: { azimuth: -9, elevation: 11, lift: 4, sun: '#ff9a5c', light: 7, env: 1.3, exposure: 1.4, air: .0013, steam: .35 },
-  dusk: { azimuth: -9, elevation: 6, lift: 5, sun: '#c98a9a', light: .55, env: 1.5, exposure: 1.8, air: .0015, steam: .7 },
-  night: { azimuth: -16, elevation: 27, lift: 3, sun: '#a9c4ff', light: .62, env: 1.5, exposure: 2.1, air: .0012, steam: .55 },
+  golden: { azimuth: -34, elevation: 14, lift: 8, sun: '#ffbe82', light: 9.5, env: 1.2, exposure: 1.16, air: .0008, steam: 1, tint: [1.02, .95, .98], ease: .22, deep: 1 },
+  noon: { azimuth: 142, elevation: 48.2, lift: 2, sun: '#fff1dc', light: 6.2, env: 1.0, exposure: .95, air: .0005, tint: [.80, .93, 1.12], ease: .08 },
+  sunset: { azimuth: -9, elevation: 11, lift: 4, sun: '#ff9a5c', light: 7, env: 1.3, exposure: 1.22, air: .0008, steam: .35, veil: 1, tint: [1.02, .92, 1.04], ease: .35, deep: .9 },
+  dusk: { azimuth: -9, elevation: 6, lift: 5, sun: '#c98a9a', light: .55, env: 1.5, exposure: 1.8, air: .0010, steam: .7, tint: [.80, .82, 1.40], ease: 1.2 },
+  night: { azimuth: -16, elevation: 20, lift: 3, sun: '#a9c4ff', light: .62, env: 1.5, exposure: 2.1, air: .0008, steam: .3, tint: [.34, .62, 1.75], ease: 7 },
   rain: { azimuth: -47, elevation: 42, lift: 3, sun: '#dfe8f2', light: .35, env: 1.25, exposure: 1.05, air: .0058 },
   mist: { azimuth: -47, elevation: 24, lift: 3, sun: '#fff0dc', light: 1.35, env: 1.1, exposure: 1.0, air: .0046 },
 };
@@ -30,19 +33,19 @@ const direction = (azimuth, elevation) => new THREE.Vector3(Math.sin(rad(azimuth
 
 const skyGLSL = `
 uniform sampler2D skyA,skyB,skyC,glowA,glowB,glowC;
-uniform vec4 frameA;uniform vec4 frameB;uniform vec4 frameC;uniform vec3 blend;uniform vec3 below;uniform float drift;uniform float gain;
+uniform vec4 frameA;uniform vec4 frameB;uniform vec4 frameC;uniform vec4 printA;uniform vec4 printB;uniform vec4 printC;uniform vec3 blend;uniform vec3 below;uniform float drift;uniform float gain;
 // The glow holds true light values; the photograph says how many stops each point differs from it (build-skies.py).
-vec3 photo(sampler2D map,sampler2D glow,vec4 f,vec3 d){
+vec3 photo(sampler2D map,sampler2D glow,vec4 f,vec4 print,vec3 d){
  float e=asin(clamp(d.y,-1.,1.))*57.29578;
  e-=f.y*(1.-smoothstep(0.,65.,e));
  float u=fract(.5+(atan(d.x,-d.z)-f.x)/6.2831853+drift*smoothstep(-2.,30.,e));
- vec2 at=vec2(u,clamp((e+7.)/97.,.002,.998));return texture2D(glow,at).rgb*exp2((texture2D(map,at).rgb-.5)*4.);
+ vec2 at=vec2(u,clamp((e+7.)/97.,.002,.998));vec3 c=texture2D(glow,at).rgb*exp2((texture2D(map,at).rgb-.5)*4.)*mix(vec3(1.),vec3(.50,.72,1.12),f.z*smoothstep(8.,52.,e));return c*print.rgb/(1.+print.a*dot(c,vec3(.2126,.7152,.0722)));
 }
 vec3 skyColor(vec3 d){
  vec3 c=vec3(0.);
- if(blend.x>0.)c+=blend.x*photo(skyA,glowA,frameA,d);
- if(blend.y>0.)c+=blend.y*photo(skyB,glowB,frameB,d);
- if(blend.z>0.)c+=blend.z*photo(skyC,glowC,frameC,d);
+ if(blend.x>0.)c+=blend.x*photo(skyA,glowA,frameA,printA,d);
+ if(blend.y>0.)c+=blend.y*photo(skyB,glowB,frameB,printB,d);
+ if(blend.z>0.)c+=blend.z*photo(skyC,glowC,frameC,printC,d);
  return c*gain;
 }`;
 
@@ -50,7 +53,7 @@ export function makeSky(scene, renderer, assets) {
   const blank = assets.sky.golden || Object.values(assets.sky)[0];
   const uniforms = {
     skyA: { value: blank.map }, skyB: { value: blank.map }, skyC: { value: blank.map }, glowA: { value: blank.glow }, glowB: { value: blank.glow }, glowC: { value: blank.glow },
-    frameA: { value: new THREE.Vector4() }, frameB: { value: new THREE.Vector4() }, frameC: { value: new THREE.Vector4() },
+    frameA: { value: new THREE.Vector4() }, frameB: { value: new THREE.Vector4() }, frameC: { value: new THREE.Vector4() }, printA: { value: new THREE.Vector4(1, 1, 1, 0) }, printB: { value: new THREE.Vector4(1, 1, 1, 0) }, printC: { value: new THREE.Vector4(1, 1, 1, 0) },
     blend: { value: new THREE.Vector3(1, 0, 0) }, below: { value: new THREE.Color('#5c6650') }, drift: { value: 0 }, gain: { value: 1 },
     ...hazeFor(), disc: { value: new THREE.Color(0, 0, 0) },
     stars: { value: 0 }, uTime: shared.uTime, veil: { value: 0 }, flash: { value: 0 },
@@ -103,9 +106,12 @@ export function makeSky(scene, renderer, assets) {
   if (unroll) { unroll.frustumCulled = false; unrollStage.add(unroll); shared.uEnv.value = unrolled.texture; }
   let environment = null, dirty = true, lastKey = '', wait = 0;
   const state = { ready: false, sunColor: new THREE.Color(), intensity: 0, env: 1, exposure: 1, air: .002, direction: new THREE.Vector3(0, 1, 0), night: 0, ambient: new THREE.Color() };
-  const tint = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), work = new THREE.Vector3();
+  const tint = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), work = new THREE.Vector3(), mean = new THREE.Vector3();
   const air = { horizon: new THREE.Vector3(), glow: new THREE.Vector3(), away: new THREE.Vector3(), zenith: new THREE.Vector3() };
-  const frame = (target, moment) => target.set(rad(moment.azimuth), moment.lift, 0, 0);
+  const frame = (target, moment) => target.set(rad(moment.azimuth), moment.lift, moment.deep || 0, 0);
+  const printed = (target, moment) => target.set(...(moment.tint || [1, 1, 1]), moment.ease || 0);
+  /** The same print for a colour that was measured from the photograph; `by` is the light it is held back by. */
+  const print = (v, name, by = v) => { const { tint = [1, 1, 1], ease = 0 } = MOMENTS[name], k = 1 / (1 + ease * (by.x * .2126 + by.y * .7152 + by.z * .0722)); v.x *= tint[0] * k; v.y *= tint[1] * k; v.z *= tint[2] * k; return v; };
 
   /** `day` 0–1, `weather` {name, amount}: which photographs are on the dome, and the light they cast. */
   function set(day, weather = { name: null, amount: 0 }) {
@@ -118,10 +124,12 @@ export function makeSky(scene, renderer, assets) {
     for (const [slot, name] of [['A', from], ['B', to], ...(C ? [['C', weather.name]] : [])]) { uniforms[`sky${slot}`].value = have(name).map; uniforms[`glow${slot}`].value = have(name).glow; }
     frame(uniforms.frameA.value, A); frame(uniforms.frameB.value, B);
     if (C) frame(uniforms.frameC.value, C);
+    printed(uniforms.printA.value, A); printed(uniforms.printB.value, B); if (C) printed(uniforms.printC.value, C);
     // A cloudy sky is as bright as the hour allows: dim the overcast photographs after sunset.
     const night = THREE.MathUtils.smoothstep(day, .80, .95), dusk = THREE.MathUtils.smoothstep(day, .60, .84);
     const dim = 1 - .62 * dusk - .34 * night;
     setGrade([[from, (1 - mix) * (1 - amount)], [to, mix * (1 - amount)], [weather.name, amount * (1 - night * .6)], ['night', C ? amount * night * .6 : 0]]);
+    state.veil = ((1 - mix) * (A.veil ?? 0) + mix * (B.veil ?? 0)) * (1 - amount);
     state.steam = ((1 - mix) * (A.steam ?? 0) + mix * (B.steam ?? 0)) * (1 - amount * .4);
     const w = uniforms.blend.value.set((1 - mix) * (1 - amount), mix * (1 - amount), amount * dim);
     const lerp3 = (key) => {
@@ -137,8 +145,8 @@ export function makeSky(scene, renderer, assets) {
     state.direction.copy(a).normalize(); state.night = night;
     for (const key of ['horizon', 'glow', 'away', 'zenith']) {
       const v = air[key].set(0, 0, 0);
-      v.addScaledVector(work.fromArray(table.skies[from][key]), w.x).addScaledVector(work.fromArray(table.skies[to][key]), w.y);
-      if (C) v.addScaledVector(work.fromArray(table.skies[weather.name][key]), w.z);
+      v.addScaledVector(print(work.fromArray(table.skies[from][key]), from), w.x).addScaledVector(print(work.fromArray(table.skies[to][key]), to), w.y);
+      if (C) v.addScaledVector(print(work.fromArray(table.skies[weather.name][key]), weather.name), w.z);
     }
     shared.uSunDir.value.copy(state.direction);
     // Air colour: the horizon opposite the sun with some zenith blue, warming towards the glow.
@@ -157,7 +165,8 @@ export function makeSky(scene, renderer, assets) {
     // The same sky as nine numbers, measured beforehand (build-lite.py): lights the whole light build, and close-up blossom everywhere.
     for (let i = 0; i < 9; i++) {
       const v = shared.uSky.value[i].set(0, 0, 0), g = uniforms.below.value, k = skylight.below[i]; v.set(g.r * k, g.g * k, g.b * k);
-      v.addScaledVector(work.fromArray(skylight[from][i]), w.x).addScaledVector(work.fromArray(skylight[to][i]), w.y); if (C) v.addScaledVector(work.fromArray(skylight[weather.name][i]), w.z);
+      const part = name => print(work.fromArray(skylight[name][i]), name, mean.fromArray(skylight[name][0]));
+      v.addScaledVector(part(from), w.x).addScaledVector(part(to), w.y); if (C) v.addScaledVector(part(weather.name), w.z);
       v.multiplyScalar(state.env); if (build.lite) nine.sh.coefficients[i].copy(v);
     }
     return state;

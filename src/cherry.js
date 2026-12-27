@@ -64,11 +64,11 @@ function barkGeometry(data, tree, thinnest) {
       const keep = [0]; let from = 0; const line = new THREE.Line3();
       for (let i = 1; i < pts.length - 1; i++) {
         let off = 0; line.set(pts[from], pts[i + 1]); for (let k = from + 1; k <= i; k++) { line.closestPointToPoint(pts[k], true, point); off = Math.max(off, point.distanceTo(pts[k])); }
-        if (off > Math.max(.022, r[i] * .4) || r[from] > r[i] * 1.8) { keep.push(i); from = i; }
+        if (off > Math.max(.034, r[i] * .45) || r[from] > r[i] * 1.8) { keep.push(i); from = i; }
       }
       keep.push(pts.length - 1); pts = keep.map(i => pts[i]); r = keep.map(i => r[i]); lead = keep.map(i => lead[i]);
     }
-    const base = r[0], sides = made.lite ? base > .3 ? 14 : base > .12 ? 8 : base > .05 ? 5 : base > .025 ? 4 : 3 : base > .3 ? 22 : base > .12 ? 12 : base > .05 ? 7 : base > .02 ? 5 : 3, phase = shade[ids[ids.length - 1] * 2] / 255;
+    const base = r[0], sides = made.lite ? base > .3 ? 14 : base > .12 ? 8 : base > .06 ? 5 : base > .045 ? 4 : 3 : base > .3 ? 22 : base > .12 ? 12 : base > .05 ? 7 : base > .02 ? 5 : 3, phase = shade[ids[ids.length - 1] * 2] / 255;
     const wraps = Math.max(1, Math.round(2 * Math.PI * base / 1.1)); let length = 0;
     tangent.subVectors(pts[1], pts[0]).normalize(); normal.set(tangent.y, -tangent.x, .01).normalize(); normal.addScaledVector(tangent, -normal.dot(tangent)).normalize(); previous.copy(tangent);
     for (let i = 0; i < pts.length; i++) {
@@ -145,7 +145,7 @@ void placeSpray(mat4 toWorld){
  float flutter=sin(uTime*(3.+k.x*2.)+k.y*40.)*.10*uWind;move+=fy*flutter*s*1.2;
  sprayPosition=p+transpose(mat3(toWorld))*move/dot(toWorld[0].xyz,toWorld[0].xyz);
  vCrown=(origin-crownCentre)/crownSize;vec3 round3=normalize(vCrown+vec3(0.,.12,0.));
- sprayNormal=normalize(face*.62+round3*.75+out3*.35);
+ sprayNormal=normalize(face*.55+round3*.3+dir*.7+out3*.35);
  vCell=(vec2(mod(cell.x,4.),1.-floor(cell.x/4.))+(corner.xy*.488+.5))*vec2(.25,.5);
  vBloom=vec4(depth,h.x,k.x,cell.x);
 }
@@ -196,7 +196,7 @@ void placeSpray(mat4 toWorld){
  vec3 p=origin+off+(corner.z<.5?dir:side)*(dot(corner.xy,corner.xy)-1.)*cluster.w*-.10,world=(toWorld*vec4(p,1.)).xyz;
  if(uSight.w>0.){vec3 line=uSight.xyz-cameraPosition,gone=world-cameraPosition;float along=clamp(dot(gone,line)/dot(line,line),0.,1.),gap=length(gone-line*along);p=mix(p,origin,uSight.w*(1.-smoothstep(1.1,2.1,gap+along*along*.7))*step(along,.98));world=(toWorld*vec4(p,1.)).xyz;}
  sprayWorld=world+sway(world,flex.x,flex.y);crownAt=(origin-crownCentre)/crownSize;
- sprayNormal=normalize(mat3(toWorld)*(normalize(crownAt+vec3(0.,.12,0.))*.8+away*.35+normalize(off)*.55));
+ sprayNormal=normalize(mat3(toWorld)*(normalize(crownAt+vec3(0.,.12,0.))*.35+away*.85+normalize(off)*.5));
  float v=floor(fract(h.y*7.+corner.z*.37)*4.);vCell=(vec2(mod(v,2.),floor(v*.5))+corner.xy*.488+.5)*.5;
 }
 `;
@@ -205,7 +205,7 @@ function clusterMaterials(tree, atlas) {
   const material = new THREE.ShaderMaterial({ name: 'blossom clusters', uniforms: own, side: THREE.DoubleSide, alphaToCoverage: true,
     vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${leafGLSL()}${clusterGLSL}
       void main(){placeSpray(modelMatrix);float depth=aim.w*1.2,crownAO=mix(.40,1.,smoothstep(.15,1.02,depth))*mix(.72,1.,smoothstep(-.75,.35,crownAt.y));
-        leafLight(sprayWorld,sprayNormal,vec3(1.7,.94,1.10),crownAO*vec3(1.10,1.,.86),shadeAt(sprayWorld)*mix(.62,1.,crownAO));
+        leafLight(sprayWorld,sprayNormal,vec3(1.52,.92,1.16),crownAO*vec3(1.10,1.,.86),shadeAt(sprayWorld)*mix(.62,1.,crownAO));
         vLight*=mix(vec3(1.18,1.13,1.10),vec3(1.16,.96,.99),clamp(h.x*.62+clamp(1.1-depth,0.,1.)*.5-.12,0.,1.));gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
     fragmentShader: `uniform sampler2D atlas;varying vec2 vCell;varying vec3 vLight;varying vec3 vAdd;
       void main(){vec4 t=texture2D(atlas,vCell);float cover=clamp((t.a-.36)/max(fwidth(t.a),.14)+.5,0.,1.);if(cover<.06)discard;gl_FragColor=vec4(t.rgb*vLight+vAdd,cover);${leafEnd}}` });
@@ -264,9 +264,10 @@ export function makeCherries(scene, assets, places, tier) {
   const trees = places.map((place, k) => {
     const tree = table.trees[k], data = readTree(assets.data.cherry, tree), root = new THREE.Group();
     root.position.set(place.x, place.y, place.z); root.scale.setScalar(place.scale); root.rotation.y = place.turn; scene.add(root);
-    const trunk = new THREE.Mesh(barkGeometry(data, tree, made.lite ? k ? .038 : .022 : [.012, .0085, .0035][tier] * (k ? 2.4 : 1)), bark.material);
+    const trunk = new THREE.Mesh(barkGeometry(data, tree, made.lite ? k ? .056 : .031 : [.012, .0085, .0035][tier] * (k ? 2.4 : 1)), bark.material);
     const limbs = trunk.geometry, sketch = made.lite && barkGeometry(data, tree, .07);        // the limbs alone: all the river shows
     trunk.customDepthMaterial = bark.depth; trunk.castShadow = trunk.receiveShadow = true; trunk.name = 'cherry bark'; root.add(trunk);
+    trunk.renderOrder = 1;                                     // after the blossoms, which hide most of it
     // Fewer, larger sprays on phones: every other one, each a cluster wide.
     const { material, depth, own } = (made.lite ? clusterMaterials : blossomMaterials)(tree, atlas), count = Math.floor(data.cluster.length / 4 * (made.lite ? k ? .26 : .33 : 1));
     const shareable = { cluster: new THREE.InstancedBufferAttribute(data.cluster, 4, true), aim: new THREE.InstancedBufferAttribute(data.aim, 4, true), flex: new THREE.InstancedBufferAttribute(data.flex, 2, true) };
