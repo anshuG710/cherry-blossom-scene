@@ -57,8 +57,8 @@ export function makeAir(renderer, tier) {
         vec3 at=cellAt();float clear=1.;vec3 sum=vec3(0.);vec2 size=1./(uFogGrid.xy*uFogGrid.zw),half2=.75/uFogGrid.xy,low=.5/uFogGrid.xy;
         for(float k=0.;k<SLICES;k++){
           if(k>at.z)break;vec2 tile=vec2(mod(k,uFogGrid.z),floor(k/uFogGrid.z));vec4 c=vec4(0.);
-          for(int j=0;j<4;j++){vec2 o=vec2(j==0||j==3?1.:-1.,j<2?1.:-1.)*(j==0||j==2?half2:half2.yx*vec2(uFogGrid.y/uFogGrid.x,uFogGrid.x/uFogGrid.y));c+=textureLod(map,(tile+clamp(at.xy+o,low,1.-low))/uFogGrid.zw,0.);}
-          c*=.25;float from=k<.5?0.:sliceAt(k),deep=c.a*(sliceAt(k+1.)-from),pass=exp(-deep);
+          for(int j=0;j<${build.lite ? 2 : 4};j++){vec2 o=(j==0?vec2(1.,1.):j==1?vec2(-1.,-1.):j==2?vec2(-1.,1.):vec2(1.,-1.))*half2;c+=textureLod(map,(tile+clamp(at.xy+o,low,1.-low))/uFogGrid.zw,0.);}
+          c*=${build.lite ? '.5' : '.25'};float from=k<.5?0.:sliceAt(k),deep=c.a*(sliceAt(k+1.)-from),pass=exp(-deep);
           sum+=clear*(deep>1e-5?c.rgb/max(c.a,1e-7)*(1.-pass):vec3(0.));clear*=pass;
         }
         gl_FragColor=vec4(sum,clear);

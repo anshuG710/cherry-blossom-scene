@@ -12,7 +12,8 @@ export function makeMotes(scene, tier) {
   const amount = { value: 0 }, centre = { value: new THREE.Vector3() };
   const material = new THREE.ShaderMaterial({ name: 'motes', transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { ...hazeFor(), uTime: shared.uTime, uWind: shared.uWind, uSun: shared.uSun, uShade: shared.uShade, uShadeAt: shared.uShadeAt, uView: shared.uView, amount, centre },
-    vertexShader: `attribute vec4 seed4;uniform vec3 centre,uSun;uniform float amount,uView;uniform highp sampler2D uShade;uniform mat4 uShadeAt;varying vec3 vGlow;${windGLSL}${hazeGLSL}
+    vertexShader: `#define QUICK_FOG
+      attribute vec4 seed4;uniform vec3 centre,uSun;uniform float amount,uView;uniform highp sampler2D uShade;uniform mat4 uShadeAt;varying vec3 vGlow;${windGLSL}${hazeGLSL}
       #include <packing>
       void main(){
         vec3 box=vec3(20.,8.,20.),p=seed4.xyz*box;float t=uTime*(.35+seed4.w*.4);

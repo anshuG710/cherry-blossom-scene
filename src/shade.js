@@ -9,7 +9,7 @@ import { shared } from './shared.js';
 // neighbourhood tells at a single look that a place is fully lit or fully shaded.
 const CELLS = 128;                                             // neighbourhoods along each side of the shadow map
 const WIDEST = .0072;                                          // the softest edge, as a share of the map's width (about half a metre each way)
-const taps = tier => build.lite ? [5, 9] : tier === 2 ? [10, 22] : [8, 14];
+const taps = tier => build.lite ? [4, 8] : tier === 2 ? [10, 22] : [8, 14];
 
 /** Replace three.js's shadow lookup. `light.shadow.radius` now says how fast an edge softens with distance. */
 export function softShadowGLSL(tier) {

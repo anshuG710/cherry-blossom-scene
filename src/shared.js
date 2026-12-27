@@ -22,7 +22,7 @@ export const shared = {
   uBlock: { value: dot4(0, 0, 255, 255) },                                    // the nearest and farthest shadow caster in each neighbourhood (shade.js)
   uFog: { value: null }, uFogGrid: { value: new THREE.Vector4(1, 1, 1, 1) }, uFogReach: { value: new THREE.Vector4(.6, 120, 1, 0) }, uFogView: { value: new THREE.Matrix4() },   // the fog in front of the camera (air.js)
   uLampArea: { value: new THREE.Vector3() },
-  uEnv: { value: null },                                        // light build: the whole sky as one small picture with softer and softer copies
+  uEnv: { value: null }, uEnvLow: { value: new THREE.Color(0, 0, 0) },   // light build: the whole sky as one small round picture with softer and softer copies, and the ground's colour
   uOpen: { value: dot4(255, 255, 255, 255) },                                     // how much of the sky each spot sees, at three heights
   ...gradeUniforms,
 };
@@ -44,11 +44,22 @@ float vnoise(vec2 p){vec2 i=floor(p),f=fract(p),u=f*f*f*(f*(f*6.-15.)+10.);retur
 // dust come from the marched fog of air.js; past its reach, and in the river's mirror, from the plain formula.
 export const hazeGLSL = `
 uniform vec3 uHaze;uniform vec3 uGlow;uniform vec4 uAir;uniform vec3 uSunDir;uniform sampler2D uFog;uniform vec4 uFogGrid;uniform vec4 uFogReach;uniform mat4 uFogView;
+#ifndef TONE_MAPPING
+uniform vec4 uFrame;
+#endif
 // The marched fog between the eye and a point: light it adds (rgb), what is left of the view (a).
 vec4 fogSlice(vec2 at,float k){return textureLod(uFog,(vec2(mod(k,uFogGrid.z),floor(k/uFogGrid.z+.001))+at)/uFogGrid.zw,0.);}
 vec4 fogAt(vec3 look,float d){
- vec4 q=uFogView*vec4(cameraPosition+look,1.);vec2 low=.5/uFogGrid.xy,at=clamp(q.xy/max(q.w,.0001)*.5+.5,low,1.-low);
+ #if defined(QUICK_FOG)||defined(CORNER_FOG)
+ vec4 q=uFogView*vec4(cameraPosition+look,1.);vec2 at=q.xy/max(q.w,.0001)*.5+.5;
+ #else
+ vec2 at=gl_FragCoord.xy*uFrame.xy;
+ #endif
+ vec2 low=.5/uFogGrid.xy;at=clamp(at,low,1.-low);
  float last=uFogGrid.z*uFogGrid.w-1.,k=clamp(log(max(d,.01)/uFogReach.x)*uFogReach.z-1.,-1.,last),i=max(floor(k),0.);
+ #ifdef QUICK_FOG
+ return fogSlice(at,floor(max(k,0.)+.5));                       // leaves and blades work this out per corner: one look is enough
+ #endif
  return k<0.?mix(vec4(0.,0.,0.,1.),fogSlice(at,0.),clamp(d/(uFogReach.x*exp(1./uFogReach.z)),0.,1.)):mix(fogSlice(at,i),fogSlice(at,min(i+1.,last)),k-i);
 }
 /** What the air adds on the way to a point (rgb), and how much of the point still shows through (a). */
@@ -128,10 +139,10 @@ uniform sampler2D uOpen;
 float openAt(vec3 p,vec3 n){vec2 q=(p.xz+n.xz*.55+vec2(64.,76.))/128.;if(q.x<.0||q.y<.0||q.x>1.||q.y>1.)return 1.;vec3 c=textureLod(uOpen,q,0.).rgb;float y=p.y+max(n.y,-.2)*.4,top=c.b*16.;
  float seen=mix(mix(c.r,c.g,smoothstep(1.4,4.,y)),1.,max(smoothstep(4.,13.,y),top>.5?smoothstep(top-.8,top-.15,y):0.));vec2 rim=min(q,1.-q);return mix(1.,.3+.7*seen,smoothstep(0.,.05,min(rim.x,rim.y)));}
 `;
-// The light build has no filtered cube of the sky; one small unrolled picture with soft copies does the same work.
+// The light build has no filtered cube of the sky; one small fisheye picture of it with soft copies does the same work.
 const envGLSL = `
-uniform sampler2D uEnv;
-vec3 envAt(vec3 d,float rough){return textureLod(uEnv,vec2(.5+atan(d.x,-d.z)*.15915494,.5+asin(clamp(d.y,-1.,1.))*.31830989),rough*5.2).rgb;}
+uniform sampler2D uEnv;uniform vec3 uEnvLow;
+vec3 envAt(vec3 d,float rough){return mix(textureLod(uEnv,.5+d.xz/(1.+max(d.y,0.))*.46,rough*5.).rgb,uEnvLow,smoothstep(.02+rough*.3,-.18-rough*.3,d.y));}
 `;
 /** Light build: baked noise, and the sky's reflection in every physically shaded surface. */
 export function lighten(shader) {
@@ -139,8 +150,9 @@ export function lighten(shader) {
   if (NOISE.test(f)) { shader.uniforms.uNoise = shared.uNoise; f = bakedNoise(f); }
   f = f.replace('#include <lights_lambert_fragment>', 'diffuseColor.rgb+=.03;\n#include <lights_lambert_fragment>');   // the pale sheen every rough surface has
   if (f.includes('#include <lights_physical_fragment>')) f = f.replace('#include <common>', `#include <common>\n${envGLSL}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-    {vec3 bounce=inverseTransformDirection(normalize(mix(reflect(-geometryViewDir,normal),normal,material.roughness*material.roughness)),viewMatrix);
-     reflectedLight.indirectSpecular+=envAt(bounce,material.roughness)*EnvironmentBRDF(normal,geometryViewDir,material.specularColor,material.specularF90,material.roughness);}`);
+    {vec3 round=irradiance*RECIPROCAL_PI;                        // the roughest surfaces mirror nothing but the light from all around
+     if(material.roughness<.96)round=envAt(inverseTransformDirection(normalize(mix(reflect(-geometryViewDir,normal),normal,material.roughness*material.roughness)),viewMatrix),material.roughness);
+     reflectedLight.indirectSpecular+=round*EnvironmentBRDF(normal,geometryViewDir,material.specularColor,material.specularF90,material.roughness);}`);
   shader.fragmentShader = f;
 }
 /** Matte surfaces. Where nobody would see a highlight (petals, far hills, under water) `plain` spares phones the full shading. */
@@ -150,6 +162,7 @@ export function matte({ roughness, metalness, plain = false, ...rest }) {
 // Leaves, petals and blades are far smaller than the light that falls on them, so the light build works their light out
 // once per corner. What is left for each pixel is one look at a picture.
 export const lightGLSL = () => `
+#define QUICK_FOG
 uniform vec3 uSun;uniform vec3 uSky[9];uniform highp sampler2D uShade;uniform mat4 uShadeAt;varying vec3 vLight;varying vec3 vAdd;
 ${hazeGLSL}${lampLiteGLSL}
 #include <packing>
@@ -195,17 +208,20 @@ export function addAtmosphere(root) {
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
       const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
-      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uEnv'] : ['uLampMap', 'uLamps', 'uBlock', 'uOpen']), shader => {
+      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uBlock', 'uOpen', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uBlock', 'uOpen']), shader => {
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL : lampGLSL}${openGLSL}`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
             {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
           .replace('#include <opaque_fragment>', 'if(uLamps>.001)outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));\n#include <opaque_fragment>');
       });
       extend(material, 'haze', pick(hazeUniforms), shader => {
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;')
-          .replace('#include <fog_vertex>', 'vHaze=mvPosition.xyz;');
+        // Air changes slowly across a wall or a meadow: phones work it out at the corners of each triangle.
+        const corners = build.lite && lit && !material.userData.fineHaze && !shader.vertexShader.includes('hazeAt(');
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;' + (corners ? '\n#define CORNER_FOG\nvarying vec4 vAir;' + (shader.vertexShader.includes('uniform vec3 uSunDir;') ? hazeGLSL.replace('uniform vec3 uSunDir;', '') : hazeGLSL) : ''))
+          .replace('#include <fog_vertex>', 'vHaze=mvPosition.xyz;' + (corners ? 'vAir=hazeAt((vec4(vHaze,0.)*viewMatrix).xyz);' : ''));
+        if (corners) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vAir;');
         shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;' + (shader.fragmentShader.includes('uniform vec3 uSunDir;') ? hazeGLSL.replace('uniform vec3 uSunDir;', '') : hazeGLSL))
-          .replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,(vec4(vHaze,0.)*viewMatrix).xyz);\n#include <tonemapping_fragment>')
+          .replace('#include <tonemapping_fragment>', (corners ? 'gl_FragColor.rgb=gl_FragColor.rgb*vAir.a+vAir.rgb;' : 'gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,(vec4(vHaze,0.)*viewMatrix).xyz);') + '\n#include <tonemapping_fragment>')
           .replace('#include <fog_fragment>', '');
         if (build.lite && lit) lighten(shader);
       });

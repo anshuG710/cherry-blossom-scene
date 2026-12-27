@@ -165,7 +165,7 @@ const panel=makeControls({settings,weather,camera,controls,renderer,canvas,post,
  snapshot(){
   const usual=renderer.getPixelRatio(),fine=Math.max(usual,Math.min(3,(mobile?2200:3200)/Math.max(innerWidth,innerHeight)));
   const size=ratio=>{renderer.setPixelRatio(ratio);if(!lite)post.setSize(innerWidth,innerHeight,ratio);};
-  if(fine>usual)size(fine);draw();
+  if(fine>usual)size(fine);draw(true);
   return new Promise(done=>canvas.toBlob(blob=>{if(fine>usual){size(usual);draw();}adaptive.reset();pacer.reset();done(blob);},'image/png'));
  },full:()=>!lite&&qualityLevels[qualityIndex].effects});
 // ── Zoom ──
@@ -272,18 +272,22 @@ let shadowsRest=0;
 const amid=()=>closeup.kinds[1].mesh.visible;
 function frameUp(){renderer.getDrawingBufferSize(frameSize);shared.uFrame.value.x=1/frameSize.x;shared.uFrame.value.y=1/frameSize.y;}
 const frameSize=new THREE.Vector2();
+// Near things first: what stands behind a tree, a house or a tuft of grass is then never shaded at all.
+const behind=[[/^(near grass|far grass|turf|nanohana|daisy|lilac|clover|resting petals)$/,1],[/^(conifers|broadleaf trees)$/,2],[/^river bank$/,3],[/^(hills|river bed)$/,4]];
+scene.traverse(o=>{if(o.isMesh&&!o.renderOrder&&!o.material.transparent)for(const [name,order] of behind)if(name.test(o.name))o.renderOrder=order;});
 // Drawn before anything else and right after the sun's shadow map: hands a fresh map to everyone who looks it up by hand.
 let recast=false;const herald=new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,0,0,0,0],3)),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,fog:false}));
 herald.name='herald';herald.frustumCulled=false;herald.renderOrder=-1e6;herald.layers.set(2);herald.onBeforeRender=()=>{if(!recast)return;recast=false;shaded();occluders.update();};scene.add(herald);
 function shaded(){shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;}
-function drawLite(){
+function drawLite(still=false){
  if(shadowsDue&&--shadowsRest<=0){recast=renderer.shadowMap.needsUpdate=true;shadowsDue=false;shadowsRest=5;}
  river.reflect(camera,amid()?16:4,mirrored.prepare,mirrored.finish);
- if(renderFrame%2||capture)fogbank.update(camera);
+ if(renderFrame%3===1||still)fogbank.update(camera);
  frameUp();renderer.setRenderTarget(null);renderer.render(scene,camera);shaded();
 }
-function draw(){
- if(lite)return drawLite();
+/** `still`: a picture that stands alone, so nothing in it may be left over from the frames before. */
+function draw(still=false){
+ if(lite)return drawLite(still);
  const every=qualityLevels[qualityIndex].reflectionEvery;
  if(shadowsDue||renderFrame%[6,3,2][qualityIndex]===0){renderer.shadowMap.needsUpdate=true;recast=renderer.shadowMap.enabled;shadowsDue=false;}
  river.reflect(camera,amid()?every*4:every,mirrorPrepare,mirrorFinish);
@@ -350,14 +354,14 @@ if(capture){
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},
-  async step(seconds=.4,dt=.05){shadowsRest=0;river.refresh();await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw();},
+  async step(seconds=.4,dt=.05){shadowsRest=0;river.refresh();await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw(true);},
   sky(name){return assets.loadSky(name);},info(){const i=renderer.info;i.autoReset=false;i.reset();advance(.02);draw();const seen={calls:i.render.calls,triangles:i.render.triangles};i.autoReset=true;return {...seen,textures:i.memory.textures,programs:i.programs.length};}};
 }
 if(lite){
  // Get every shader ready behind the loading screen; compiled one by one they would stutter through the first seconds.
  advance(.05);if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(scene,camera);else renderer.compile(scene,camera);draw();river.refresh();shadowsRest=0;
 }
-if(!query.has('step'))frame(performance.now());else{advance(.05);draw();}
+if(!query.has('step'))frame(performance.now());else{advance(.05);draw(true);}
 requestAnimationFrame(()=>$('loading').classList.add('done'));
 // The other hours arrive quietly once the first view is up.
 if(!capture)if(lite)['noon','sunset','dusk','night'].forEach((name,i)=>setTimeout(()=>sky.prefetch([name]),4000+i*2500));else setTimeout(()=>sky.prefetch(['noon','sunset','dusk','night']),2500);
