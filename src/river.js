@@ -32,6 +32,14 @@ uniform mat4 mirrorMatrix;
 vec2 mirrorAt(vec3 V,vec2 n){vec3 R=reflect(-V,normalize(vec3(n.x,1.,n.y)));R.y=max(R.y,.015);vec4 m=mirrorMatrix*vec4(vWorld+R*mix(26.,9.,clamp(V.y*1.6,0.,1.)),1.);return clamp(m.xy/max(m.w,.001),.002,.998);}
 `;
 
+// Rings where something touched the water: a float, a tail, a drop from a lifted fish. x, z, when, and how hard.
+const STIRS = 8, stirGLSL = `
+uniform vec4 uStir[${STIRS}];uniform float uStirred;
+vec2 stirred(vec2 p){vec2 sum=vec2(0.);for(int i=0;i<${STIRS};i++){vec4 k=uStir[i];float age=uTime-k.z;if(k.w<=0.||age<0.||age>4.)continue;
+ vec2 d=p-k.xy-vec2(0.,age*.20);float r=length(d),back=age*.52+.03-r;if(back<-.05||back>1.2)continue;
+ sum+=d/max(r,.03)*sin(back*36.)*smoothstep(-.05,.03,back)*exp(-back*3.2-age*1.05)*k.w/(1.+r*1.2);}return sum;}
+`;
+
 // Lay the water over its bed. Light adds up before the film sees it, not after: where the picture is already developed,
 // work out what bed and water should look like together, then hand over only the part the bed does not supply itself.
 const overBedGLSL = `
@@ -47,13 +55,13 @@ const overBedGLSL = `
 // The light build's water: the same look from half as many texture reads.
 const liteWater = `
   varying vec3 vWorld;varying float vAcross;uniform sampler2D waves,mirror;uniform float flow,ripple,uTime,uRain;uniform vec3 uSunColor,deep,ambient;uniform float thick;
-  ${bakedNoise(hashGLSL)}${valleyGLSL}${hazeGLSL}${mirrorGLSL}
+  ${bakedNoise(hashGLSL)}${valleyGLSL}${hazeGLSL}${mirrorGLSL}${stirGLSL}
   vec2 dropRings(vec2 p){vec2 q=p*1.9,id=floor(q),h=hash22(id);float t=fract(uTime*(.8+h.x*.5)+h.y);vec2 d=fract(q)-.5-(h-.5)*.4;float r=length(d);return d/max(r,.01)*sin((r-t*.45)*42.)*smoothstep(.10,.0,abs(r-t*.45))*(1.-t)*uRain*1.6;}
   void main(){
     float z=vWorld.z,slope=riverSlope(z);vec2 stream=vec2(vWorld.x-riverX(z),z);vec3 toEye=cameraPosition-vWorld;float dist=length(toEye);vec3 V=toEye/dist;
     float s=abs(vAcross),shallow=smoothstep(.45,1.,s),mid=vnoise(stream*vec2(.35,.16)+vec2(0.,-flow*.10)),rough=(.055+.15*smoothstep(.45,.85,mid)+.07*ripple)*(1.-.45*shallow);
     vec4 a=texture2D(waves,stream*.115-vec2(0.,flow*.115)),b=texture2D(waves,stream*mat2(.257,.17,-.17,.257)-vec2(0.,flow*.39));
-    vec2 n=(a.xy-.5)*1.35+(b.xy-.5)*1.25;n=vec2(n.x-slope*n.y,n.y+slope*n.x)*rough;if(uRain>.01&&dist<48.)n+=dropRings(vWorld.xz)*.4*smoothstep(48.,10.,dist);
+    vec2 n=(a.xy-.5)*1.35+(b.xy-.5)*1.25;n=vec2(n.x-slope*n.y,n.y+slope*n.x)*rough;if(uRain>.01&&dist<48.)n+=dropRings(vWorld.xz)*.4*smoothstep(48.,10.,dist);if(uStirred>0.&&dist<36.)n+=stirred(vWorld.xz)*smoothstep(36.,14.,dist);
     float facing=max(dot(normalize(vec3(n.x,1.,n.y)),V),.02),F=.02+.98*pow(1.-facing,5.);F=mix(F,min(F,.72),rough);
     // Ripples too small to see tilt the water too: look a little steeper and a little shallower, and blend.
     vec2 lean=V.xz/max(length(V.xz),.01)*rough*(.10+min(.16,dist*.004));float lod=clamp(rough*2.+log2(1.+dist*.02)-.5,0.,3.);
@@ -93,12 +101,12 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
   });
   const bed = new THREE.Mesh(ribbon(18, 2, { reach: 1.04, y: s => .24 - 1.18 * (1 - Math.min(1, Math.abs(s)) ** 2.6) }), bedMaterial); bed.receiveShadow = true; bed.name = 'river bed'; bed.layers.set(2); scene.add(bed);
 
-  const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, uNoise: shared.uNoise, deep: { value: new THREE.Color('#0b2a26') }, thick: { value: .52 }, ambient: { value: new THREE.Color('#8899aa') } };
+  const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, uNoise: shared.uNoise, uStir: { value: Array.from({ length: STIRS }, () => new THREE.Vector4()) }, uStirred: { value: 0 }, deep: { value: new THREE.Color('#0b2a26') }, thick: { value: .52 }, ambient: { value: new THREE.Color('#8899aa') } };
   const material = new THREE.ShaderMaterial({ name: 'river', transparent: true, premultipliedAlpha: true, depthWrite: true, uniforms,
     vertexShader: `varying vec3 vWorld;varying float vAcross;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vAcross=uv.x;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader: build.lite ? liteWater : `
       varying vec3 vWorld;varying float vAcross;uniform sampler2D waves,mirror;uniform float flow,ripple,uTime,uRain;uniform vec3 uSunColor,deep,ambient;uniform float thick;
-      ${hashGLSL}${valleyGLSL}${hazeGLSL}${mirrorGLSL}
+      ${hashGLSL}${valleyGLSL}${hazeGLSL}${mirrorGLSL}${stirGLSL}
       vec2 dropRings(vec2 p){vec2 sum=vec2(0.);for(int k=0;k<3;k++){vec2 q=p*(1.7+float(k)*.9)+float(k)*17.3;vec2 id=floor(q);vec2 h=hash22(id+float(k)*31.);
         float t=fract(uTime*(.8+h.x*.5)+h.y);vec2 d=fract(q)-.5-(h-.5)*.4;float r=length(d);float w=sin((r-t*.45)*42.)*smoothstep(.10,.0,abs(r-t*.45))*(1.-t)*step(h.x,.25+uRain*.75);sum+=d/max(r,.01)*w;}return sum*uRain;}
       vec2 wave(vec2 p,float s,float speed){vec2 a=(texture2D(waves,p*s-vec2(0.,flow*speed*s)).xy-.5);return a;}
@@ -110,7 +118,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
         float rough=(.055+.15*smoothstep(.45,.85,mid)+.07*ripple)*(1.-.45*shallow);
         vec2 n=wave(stream,.115,1.)*1.2+wave(stream*mat2(.83,.55,-.55,.83),.31,1.25)*.85+wave(stream*mat2(.6,-.8,.8,.6),.83,1.5)*.55*smoothstep(60.,8.,dist);
         n+=wave(stream+vec2(uTime*.12,0.),.047,.6)*.5;n=vec2(n.x-slope*n.y,n.y+slope*n.x)*rough;
-        n+=dropRings(vWorld.xz)*.35*smoothstep(48.,10.,dist);
+        n+=dropRings(vWorld.xz)*.35*smoothstep(48.,10.,dist);if(uStirred>0.)n+=stirred(vWorld.xz)*smoothstep(40.,16.,dist);
         vec3 N=normalize(vec3(n.x,1.,n.y));float facing=max(dot(N,V),.02);
         float F=.02+.98*pow(1.-facing,5.);F=mix(F,min(F,.72),rough);
         // Ripples too small to see tilt the water too: look a little steeper and a little shallower, and blend.
@@ -167,6 +175,9 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(previous);
     renderer.shadowMap.autoUpdate = shadows; renderer.shadowMap.needsUpdate = needs; renderer.toneMapping = tone; shared.uFogReach.value.w = marched; finish?.();
   }
-  return { surface, bed, wakes, uniforms, reflect, eye, waves, refresh() { age = 1e9; },
-    update(dt, speed, wind) { flow.value += dt * speed * 1.15; ripple.value = wind; } };
+  let next = 0, calm = 0;
+  /** Rings spreading from a touch at x, z. A float settling is about .2, a jumping carp 1. */
+  function stir(x, z, strength = .4) { uniforms.uStir.value[next = (next + 1) % STIRS].set(x, z, shared.uTime.value, strength); uniforms.uStirred.value = 1; calm = 4; }
+  return { surface, bed, wakes, uniforms, stir, reflect, eye, waves, refresh() { age = 1e9; },
+    update(dt, speed, wind) { flow.value += dt * speed * 1.15; ripple.value = wind; if (calm > 0 && (calm -= dt) <= 0) uniforms.uStirred.value = 0; } };
 }

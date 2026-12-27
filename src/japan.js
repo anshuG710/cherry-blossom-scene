@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
-import { torii, pagoda } from './places.js';
+import { torii, pagoda, postRows, bareRow } from './places.js';
 import { build } from './performance.js';
 import { extend } from './shared.js';
 import { haloCards } from './haloes.js';
@@ -23,8 +23,8 @@ function makeLanternStrings(scene) {
   const paper = turned([...profile, [.07, .185]], build.lite ? 18 : 14, 1), band = turned([[0, -.018], [.078, -.018], [.08, .018], [0, .018]], build.lite ? 18 : 12, 1), tassel = turned([[0, 0], [.012, -.02], [.02, -.16], [0, -.16]], 6, 1);
   for (const side of [-1, 1]) {
     let previous = null;
-    for (let z = -40; z <= 32; z += 4.6) {
-      if (Math.abs(z - 9) < 3.4) { previous = null; continue; }   // leave the bridge clear
+    for (const z of postRows) {
+      if (bareRow(z)) { previous = null; continue; }   // leave the bridge clear
       const x = riverX(z) + side * (riverWidth(z) + .22), y = ground(x, z);
       posts.push(turned([[0, -.3], [.052, -.3], [.046, .9], [.04, 2.18], [.0, 2.22]], 8).translate(x, y, z));
       const top = new THREE.Vector3(x, y + 2.1, z);

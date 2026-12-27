@@ -31,7 +31,8 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
 | Walk | Press **Listen** first; once the visitor is seated, **Walk around** appears. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
-| Fish, Benches | Appear next to **Walk around**: cast a line in the river, or choose a bench and listen with someone else |
+| Fish | Appears next to **Walk around**. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the koi runs |
+| Benches | Choose a bench and listen with someone else |
 | Review, Chat | The buttons at the top of the page |
 
 **Photo mode** hides the page, and adds zoom, soft focus (tap what should be sharp) and a thirds grid. It saves a PNG up to 3200 pixels wide, or opens the share sheet on a phone.
@@ -62,6 +63,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/house.js`, `src/farmhouse.js`, `src/japan.js`, `src/bridge.js`, `src/bench.js`, `src/joinery.js` | Buildings, gate, pagoda, bridge and benches, built from jointed timber |
 | `src/lanterns.js`, `src/haloes.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, the soft glow around each lantern, moon and stars, and fireflies along the river |
 | `src/ambience.js` | Nature sounds |
+| `src/fishing.js`, `src/angling.js`, `src/tackle.js`, `src/koi.js` | Fishing: the visitor's movements and the camera, the rules of a catch, rod, reel, line and float, and the koi seen up close |
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
 | `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |
 

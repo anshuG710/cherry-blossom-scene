@@ -11,3 +11,9 @@ export const hutPlaces = [
 // and the pagoda on the far-left slope in front of the wooded ridges.
 export const torii = { x: -7, z: 13, span: 1.95, angle: Math.PI / 2 };
 export const pagoda = { x: -36, z: -60 };
+/** Lantern posts stand on both banks at these heights along the river. */
+export const postRows = Array.from({ length: 16 }, (_, k) => -40 + 4.6 * k);
+/** No posts by the bridge, so no string of lanterns either. */
+export const bareRow = z => Math.abs(z - 9) < 3.4;
+/** Where along the river the paper lanterns hang: three between each pair of posts. */
+export const lanternRows = postRows.flatMap((z, k) => k && !bareRow(z) && !bareRow(postRows[k - 1]) ? [.25, .5, .75].map(t => z - 4.6 * (1 - t)) : []);
