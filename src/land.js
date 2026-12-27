@@ -104,7 +104,11 @@ const liteValley = `
   damp=max(lap,uWet*.85);ground*=mix(1.,.50,damp);
   float fallen=clamp(plan.b*(.18+1.05*smoothstep(.22,.78,mid*.5+fine*.32+tiny.g*.18)),0.,1.)*uPetals;
   if(fallen>.01){vec4 petals=petalScatter(p,fallen);ground=mix(ground,petals.rgb*mix(1.,.86,damp),petals.a*(1.-puddle*.4));}
-  ground*=1.-.55*puddle;bumps=(vec2(tiny.r,tiny.g)-.5)*.26*f7+(vec2(close.r,close.g)-.5)*.10*f3;bumps*=1.-puddle;diffuseColor.rgb*=ground;`;
+  ground*=1.-.55*puddle;bumps=(vec2(tiny.r,tiny.g)-.5)*.26*f7+(vec2(close.r,close.g)-.5)*.10*f3;splatRough=1.;
+  // Close by, the photographed relief of whichever ground shows most: grass, trodden soil or river stones.
+  if(eye<24.){float lod=max(0.,log2(grainy*230.));vec3 relief=gravel>.5?textureLod(shingleN,p/1.9,lod).rgb:max(worn,leafy*.7)>.5?textureLod(soilN,p/2.2,lod).rgb:textureLod(meadowN,uv,lod).rgb;
+   float nearby=smoothstep(24.,11.,eye);bumps=bumps*(1.-.6*nearby)+(relief.xy*2.-1.)*1.15*nearby;splatRough=mix(1.,relief.z,.7*nearby);}
+  splatRough=mix(splatRough,.42,damp*.7);splatRough=mix(splatRough,.04,puddle);bumps*=1.-puddle;diffuseColor.rgb*=ground;`;
 const liteHills = `
   vec2 p=vWorld.xz;vec2 uv=vec2((p.x-(${CX.toFixed(1)}))/${SIZE.toFixed(1)}+.5,.5-(p.y-(${CZ.toFixed(1)}))/${SIZE.toFixed(1)});
   vec3 nm=texture2D(landN,uv).rgb;hillN.xz=nm.xy*2.-1.;hillN.y=sqrt(max(.05,1.-dot(hillN.xz,hillN.xz)));hillAO=clamp(nm.z*1.6-.18,.12,1.25);
@@ -126,7 +130,7 @@ function valleyMaterial(assets) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWorld;uniform sampler2D meadowC,${build.lite ? '' : 'meadowN,soilN,shingleN,'}turfC,soilC,shingleC;${build.lite ? 'vec2 bumps;float damp;' : ''}
+      varying vec3 vWorld;uniform sampler2D meadowC,meadowN,soilN,shingleN,turfC,soilC,shingleC;${build.lite ? 'vec2 bumps;float damp;' : ''}
       ${hashGLSL}${valleyGLSL}${layoutGLSL}${wetGLSL}${build.lite ? scatterGLSL.replace('float a=0.;', 'if(fine>.07)return vec4(.88,.70,.75,min(.58,amount*.55));float a=0.;') : scatterGLSL}
       const mat2 TURN=mat2(.7547,.6561,-.6561,.7547);
       vec3 untile(sampler2D map,vec2 uv,float pick){return mix(texture2D(map,uv).rgb,texture2D(map,TURN*uv*.77+.37).rgb,pick);}
@@ -166,21 +170,18 @@ function valleyMaterial(assets) {
         t+=dropRings(vWorld.xz)*puddle*.35*smoothstep(26.,8.,eye);
         float wide=max(length(dFdx(vWorld.xz)),length(dFdy(vWorld.xz)));t*=mix(.35,1.,smoothstep(.30,.05,wide));t+=((vec2(vnoise(vWorld.xz*1.3+9.),vnoise(vWorld.xz*1.3+31.))-.5)*.34+(vec2(vnoise(vWorld.xz*7.3+9.),vnoise(vWorld.xz*7.3+31.))-.5)*.6*smoothstep(.22,.05,wide))*smoothstep(14.,45.,eye);vec3 lie=inverseTransformDirection(normal,viewMatrix);lie.xz*=mix(1.,.55,smoothstep(8.,45.,eye));
         vec3 worldN=normalize(lie*mix(vec3(1.),vec3(.15,1.,.15),puddle)+vec3(t.x,0.,-t.y));normal=normalize((viewMatrix*vec4(worldN,0.)).xyz);}`)
-      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=mix(.72,1.,smoothstep(.10,.42,dot(diffuseColor.rgb,vec3(.4,.5,.1))));${build.lite ? `
-        #ifdef USE_LIGHT_PROBES
-        {float shine=max(puddle,damp*.28);if(shine>.02){vec3 look=(vWorld-cameraPosition)/eye,n=inverseTransformDirection(normal,viewMatrix);reflectedLight.indirectDiffuse+=max(vec3(0.),shGetIrradianceAt(reflect(look,n),lightProbe))*.318*(.03+.97*pow(1.-max(0.,dot(-look,n)),5.))*shine;}}
-        #endif` : ''}`);
+      .replace('#include <aomap_fragment>', `reflectedLight.indirectDiffuse*=mix(.72,1.,smoothstep(.10,.42,dot(diffuseColor.rgb,vec3(.4,.5,.1))));`);
   });
   return material;
 }
 
 /** Hills, forest canopy, crags and snow, from the baked maps with scanned rock close up. */
 function farMaterial(assets, near) {
-  const material = matte({ color: '#ffffff', roughness: 1 });
-  extend(material, 'far', { uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, bounds: { value: near } }, shader => {
+  const material = matte({ plain: true, color: '#ffffff', roughness: 1 });
+  extend(material, 'far', { uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, cliffN: { value: assets.normal.cliff ?? null }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, bounds: { value: near } }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWorld;uniform sampler2D landN,landM,cliffC,meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}vec3 hillN;float hillAO;`)
+      varying vec3 vWorld;uniform sampler2D landN,landM,cliffC,${build.lite ? '' : 'cliffN,'}meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}vec3 hillN;float hillAO;`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         if(abs(vWorld.x-riverX(vWorld.z))<bounds.x&&vWorld.z>bounds.y&&vWorld.z<bounds.z)discard;`)
       .replace('#include <map_fragment>', build.lite ? liteHills : `
@@ -199,7 +200,11 @@ function farMaterial(assets, near) {
         hill=mix(hill,trees,forest);
         float cover=smoothstep(.38,.62,snow+(leaf-.5)*.25+(rock.g-.3)*-.25);hill=mix(hill,vec3(.86,.89,.94),cover);
         diffuseColor.rgb*=hill*mix(1.,.72,uWet*(1.-cover));`)
-      .replace('#include <normal_fragment_maps>', 'normal=normalize((viewMatrix*vec4(normalize(hillN),0.)).xyz);')
+      .replace('#include <normal_fragment_maps>', build.lite ? 'normal=normalize((viewMatrix*vec4(normalize(hillN),0.)).xyz);' : `{
+        // Bare rock and snow carry the scanned relief on top of the mountain's own shape; woodland gets rounded crowns.
+        float bare=(1.-forest)*smoothstep(.22,.5,1.-hillN.y+wear*.2);vec3 lay=abs(hillN);vec2 r=(texture2D(cliffN,vec2(side.x,vWorld.y*1.2)/21.).xy*2.-1.)*1.3+(texture2D(cliffN,p/74.).xy*2.-1.)*.9;
+        vec3 bump=lay.x>lay.z?vec3(0.,r.y,r.x):vec3(r.x,r.y,0.);bump=mix(bump*bare,vec3(r.x,0.,-r.y)*.35,cover)+vec3(crown-.5,0.,leaf-.5)*forest*1.1*(1.-cover);
+        normal=normalize((viewMatrix*vec4(normalize(normalize(hillN)+bump*.75),0.)).xyz);}`)
       .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse*=hillAO;reflectedLight.directDiffuse*=mix(.7,1.08,clamp(hillAO,0.,1.));');
   });
   return material;

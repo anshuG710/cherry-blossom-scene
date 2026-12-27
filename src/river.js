@@ -52,7 +52,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
   // Phones get a mirror in the shape of their screen, about 400 pixels on its long side.
   const size = [384, 640, 960][tier], tall = innerHeight > innerWidth, target = new THREE.WebGLRenderTarget(build.lite ? tall ? 256 : 416 : size, build.lite ? tall ? 416 : 256 : size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, samples: tier && !build.lite ? 4 : 0 });
   // The water's colour comes from what lies beneath: a pebble bed, dimmed and greened by depth.
-  const bedMaterial = matte({ map: assets.color.pebbles, roughness: .9 });
+  const bedMaterial = matte({ plain: true, map: assets.color.pebbles, roughness: .9 });
   extend(bedMaterial, 'river bed', { waves: { value: waves }, flow, uTime: shared.uTime, shingleC: { value: assets.color.shingle } }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;varying float vAcross;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;vAcross=uv.x;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;varying float vAcross;uniform sampler2D waves,shingleC;uniform float flow;uniform float uTime;${hashGLSL}`)
@@ -147,10 +147,11 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
     plane.set(up.set(0, 1, 0), -LEVEL + .04).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);
     const p = eye.projectionMatrix; q.set((Math.sign(clip.x) + p.elements[8]) / p.elements[0], (Math.sign(clip.y) + p.elements[9]) / p.elements[5], -1, (1 + p.elements[10]) / p.elements[14]); clip.multiplyScalar(2 / clip.dot(q));
     p.elements[2] = clip.x; p.elements[6] = clip.y; p.elements[10] = clip.z + 1; p.elements[14] = clip.w; eye.projectionMatrixInverse.copy(p).invert();
-    prepare?.(); const shadows = renderer.shadowMap.autoUpdate, needs = renderer.shadowMap.needsUpdate, previous = renderer.getRenderTarget(), tone = renderer.toneMapping;
+    prepare?.(); const marched = shared.uFogReach.value.w; shared.uFogReach.value.w = 0;                 // the marched fog belongs to the real camera
+    const shadows = renderer.shadowMap.autoUpdate, needs = renderer.shadowMap.needsUpdate, previous = renderer.getRenderTarget(), tone = renderer.toneMapping;
     renderer.shadowMap.autoUpdate = false; renderer.shadowMap.needsUpdate = false; renderer.toneMapping = THREE.NoToneMapping;
     renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); renderer.setRenderTarget(previous);
-    renderer.shadowMap.autoUpdate = shadows; renderer.shadowMap.needsUpdate = needs; renderer.toneMapping = tone; finish?.();
+    renderer.shadowMap.autoUpdate = shadows; renderer.shadowMap.needsUpdate = needs; renderer.toneMapping = tone; shared.uFogReach.value.w = marched; finish?.();
   }
   return { surface, bed, wakes, uniforms, reflect, eye, waves, refresh() { age = 1e9; },
     update(dt, speed, wind) { flow.value += dt * speed * 1.15; ripple.value = wind; } };

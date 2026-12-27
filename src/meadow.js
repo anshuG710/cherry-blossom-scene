@@ -143,7 +143,7 @@ export function makeMeadow(scene, assets, tier, land) {
     else { parts.push(tinted(stalk(.24, .02), green, dark)); for (let i = 0; i < 12; i += lite ? 3 : 1) { const t = i / 12, a = i * 2.4, r = .016 * Math.sin(Math.PI * (t * .8 + .15)); parts.push(tinted(petal(lite ? .02 : .013, lite ? .012 : .0055, 0, 3).translate(.02 + Math.cos(a) * r, .235 + t * .028, Math.sin(a) * r), i % 3 ? '#d98aa9' : '#efc3d0')); } for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.03, i * 1.6, .08), '#3f662f', dark)); }
     return mergeGeometries(parts);
   }
-  const flowerMaterial = matte({ vertexColors: true, roughness: .7, side: THREE.DoubleSide });
+  const flowerMaterial = matte({ plain: true, vertexColors: true, roughness: .7, side: THREE.DoubleSide });
   extend(flowerMaterial, 'flowers', { uTime: shared.uTime, uWind: shared.uWind }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${windGLSL}`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 base=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz;vec3 push=windAt(base.xz)*.34+vec3(sin(uTime*2.2+base.x*3.),0.,cos(uTime*1.9+base.z*3.))*.035*uWind;

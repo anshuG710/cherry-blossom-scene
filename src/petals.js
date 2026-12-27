@@ -15,7 +15,7 @@ function petalGeometry(size) {
   g.computeVertexNormals(); return g;
 }
 function petalMaterial(atlas) {
-  const material = matte({ map: atlas, alphaTest: .4, roughness: .55, side: THREE.DoubleSide });
+  const material = matte({ plain: true, map: atlas, alphaTest: .4, roughness: .55, side: THREE.DoubleSide });
   return translucent(material, 1, '#ffc6d4');
 }
 
