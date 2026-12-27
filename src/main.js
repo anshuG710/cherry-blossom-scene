@@ -5,7 +5,7 @@ import './features.js';
 import './chat.js';
 import { loadAssets } from './assets.js';
 import { useScans } from './materials.js';
-import { shared, addAtmosphere, paintLamps, bakeNoise } from './shared.js';
+import { shared, addAtmosphere, paintLamps, bakeNoise, blow } from './shared.js';
 import { gatherStill, mirrorWorld } from './lite.js';
 import { makeZoom } from './zoom.js';
 import { makeCloseup } from './closeup.js';
@@ -25,6 +25,9 @@ import { makeListener } from './listener.js';
 import { ground } from './landscape.js';
 import { sampleWind } from './weather.js';
 import { makeNight } from './night.js';
+import { makeAir } from './air.js';
+import { makeMotes } from './motes.js';
+import { installSoftShadows, makeOccluders } from './shade.js';
 import { makeHouse } from './house.js';
 import { makeBridge } from './bridge.js';
 import { makeWalking } from './walking.js';
@@ -55,7 +58,7 @@ renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;rendere
 
 async function grow(){
 const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)));
-if(lite)bakeNoise();useScans(assets);useCreatures(assets.data.creatures);
+installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?60:48,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
 const start=new THREE.Vector3(mobile?-10:-8,mobile?13:10.8,mobile?52:35),target=new THREE.Vector3(-4,6.5,-20);camera.position.copy(start);
@@ -69,7 +72,7 @@ scene.updateMatrixWorld(true);
 const meadow=makeMeadow(scene,assets,tier,land);
 const river=makeRiver(scene,renderer,assets,meadow.stones,tier);
 const petals=makePetals(scene,assets,cherries,tier);
-const air=makeWeatherAir(scene,assets,tier);
+const air=makeWeatherAir(scene,assets,tier),motes=makeMotes(scene,tier);
 makeBridge(scene);
 const bench=makeBench(scene,ground);
 const benches=[bench,makeBench(scene,ground,benchPlaces[1])];
@@ -87,7 +90,7 @@ const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.positio
 // One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
 paintLamps([...scenery.lamps,...japan.lamps,...house.lamps]);
 const spareLights=[];scene.traverse(object=>{if(object.isPointLight&&object!==blossomLight&&!object.userData.keep)spareLights.push(object);});for(const light of spareLights)light.removeFromParent();
-const post=makePost(renderer,scene,camera);
+const post=makePost(renderer,scene,camera),fogbank=makeAir(renderer,tier),occluders=makeOccluders(renderer,sun);
 let mirrored=null;
 if(lite){
  const still=gatherStill(scene,commonMaterials());
@@ -110,7 +113,7 @@ function applyQuality(index){
  if(lite){qualityIndex=0;renderer.toneMapping=THREE.CustomToneMapping;return applyStep(pacer.step);}
  qualityIndex=index;const q=qualityLevels[index];
  const ratio=capture?+(query.get('ratio')||1):Math.min(devicePixelRatio,q.ratio,Math.sqrt(2500000/(innerWidth*innerHeight)));
- renderer.setPixelRatio(ratio);post.setSize(innerWidth,innerHeight,ratio);
+ renderer.setPixelRatio(ratio);post.setSize(innerWidth,innerHeight,ratio);shared.uView.value=innerHeight*ratio;
  // The full pipeline tone-maps in its last pass; otherwise every material applies the same film curve itself.
  const tone=q.effects?THREE.NoToneMapping:THREE.CustomToneMapping,changed=renderer.toneMapping!==tone||renderer.shadowMap.enabled!==q.shadows;
  renderer.toneMapping=tone;renderer.shadowMap.enabled=q.shadows;
@@ -134,12 +137,19 @@ function light(){
  sun.position.copy(state.direction).multiplyScalar(130).add(sun.target.position);
  scene.environmentIntensity=state.env;
  shared.uSunColor.value.copy(state.sunColor).multiplyScalar(Math.min(1.4,state.intensity*.28));
- shared.uAir.value.set(state.air*(.35+settings.fog*1.85),settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004,.15,(1-cover.amount)*.9);
+ // A tall screen shows the valley from twice as far away: thinner mist leaves the tree in sight.
+ const thin=camera.aspect<.8?.68:1;
+ shared.uAir.value.set(state.air*(.35+settings.fog*1.85),(settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004)*thin,.15,(1-cover.amount)*.78);
  shared.uWind.value=settings.wind;
  shared.uSun.value.copy(state.sunColor).multiplyScalar(state.intensity);
  river.uniforms.ambient.value.copy(state.ambient);
- post.settings.bloom=.02+settings.bloom*(.16+night*.12);post.settings.exposure=state.exposure;post.settings.night=night;post.settings.warmth=(1-cover.amount)*(1-night);
- post.settings.rays=(1-cover.amount*.8)*(.10+settings.fog*.5)*(1-night*.8);post.settings.vignette=.26+night*.10;
+ post.settings.bloom=.02+settings.bloom*(.16+night*.12);post.settings.exposure=state.exposure;post.settings.night=night;
+ post.settings.rays=(1-cover.amount*.8)*(.03+settings.fog*.13)*(1-night*.8);shared.uFrame.value.z=.26+night*.10;shared.uFrame.value.w=night;
+ // Dust that shows the beams, steam over cool water, and shadows that lose their edge as cloud spreads the sun.
+ fogbank.dust.value=(.0004+settings.fog*.0019)*(1-cover.amount*.75)*(1-night*.35);fogbank.steam.value=state.steam*(.006+settings.fog*.045);fogbank.lamp.value=1+cover.amount;
+ post.settings.murk=shared.uAir.value.x+shared.uAir.value.y*1.4+fogbank.dust.value;
+ motes.amount.value=(.35+settings.fog*.9)*(1-cover.amount)*(1-night*.7);
+ sun.shadow.radius=259/76*(.016+cover.amount*.06);
  renderer.toneMappingExposure=state.exposure;eye.day=eye.now=state.exposure;
  nightSky.set(night*(1-cover.amount),state.direction);
  blossomLight.intensity=THREE.MathUtils.smoothstep(settings.day,.78,.95)*(20+settings.bloom*24);
@@ -157,7 +167,7 @@ const panel=makeControls({settings,weather,camera,controls,renderer,canvas,post,
  snapshot(){
   const usual=renderer.getPixelRatio(),fine=Math.max(usual,Math.min(3,(mobile?2200:3200)/Math.max(innerWidth,innerHeight)));
   const size=ratio=>{renderer.setPixelRatio(ratio);if(!lite)post.setSize(innerWidth,innerHeight,ratio);};
-  if(fine>usual)size(fine);draw();
+  if(fine>usual)size(fine);draw(true);
   return new Promise(done=>canvas.toBlob(blob=>{if(fine>usual){size(usual);draw();}adaptive.reset();pacer.reset();done(blob);},'image/png'));
  },full:()=>!lite&&qualityLevels[qualityIndex].effects});
 // ── Zoom ──
@@ -254,7 +264,7 @@ function fit(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatri
 let settling=0;window.addEventListener('resize',()=>{if(!lite)return fit();clearTimeout(settling);settling=setTimeout(()=>{fit();draw();pacer.reset();},120);});
 document.addEventListener('visibilitychange',()=>{adaptive.reset();pacer.reset();});
 
-const clock=new THREE.Clock();let elapsed=0,lastPresence=0;const visitorPosition=new THREE.Vector3(),press=new THREE.Vector3(),windSample={};
+const clock=new THREE.Clock();let elapsed=0,lastPresence=0;const visitorPosition=new THREE.Vector3(),press=new THREE.Vector3(),windSample={},breeze={};
 const ease=(name,goal,rate,dt)=>{const before=weather[name];weather[name]+=(goal-before)*(1-Math.exp(-dt*rate));if(Math.abs(goal-weather[name])<.002)weather[name]=goal;return weather[name]!==before;};
 function mirrorPrepare(){for(const tree of cherries)tree.mirror(true);}
 function mirrorFinish(){for(const tree of cherries)tree.mirror(false);}
@@ -262,18 +272,30 @@ function mirrorFinish(){for(const tree of cherries)tree.mirror(false);}
 let shadowsRest=0;
 /** Nose to petal: the river is a glimpse between flowers, its reflection can wait. */
 const amid=()=>closeup.kinds[1].mesh.visible;
-function drawLite(){
- if(shadowsDue&&--shadowsRest<=0){renderer.shadowMap.needsUpdate=true;shadowsDue=false;shadowsRest=5;}
+function frameUp(){renderer.getDrawingBufferSize(frameSize);shared.uFrame.value.x=1/frameSize.x;shared.uFrame.value.y=1/frameSize.y;}
+const frameSize=new THREE.Vector2();
+// Near things first: what stands behind a tree, a house or a tuft of grass is then never shaded at all.
+const behind=[[/^(near grass|far grass|turf|nanohana|daisy|lilac|clover|resting petals)$/,1],[/^(conifers|broadleaf trees)$/,2],[/^river bank$/,3],[/^(hills|river bed)$/,4]];
+scene.traverse(o=>{if(o.isMesh&&!o.renderOrder&&!o.material.transparent)for(const [name,order] of behind)if(name.test(o.name))o.renderOrder=order;});
+// Drawn before anything else and right after the sun's shadow map: hands a fresh map to everyone who looks it up by hand.
+let recast=false;const herald=new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,0,0,0,0],3)),new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,fog:false}));
+herald.name='herald';herald.frustumCulled=false;herald.renderOrder=-1e6;herald.layers.set(2);herald.onBeforeRender=()=>{if(!recast)return;recast=false;shaded();occluders.update();};scene.add(herald);
+function shaded(){shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;}
+function drawLite(still=false){
+ if(shadowsDue&&--shadowsRest<=0){recast=renderer.shadowMap.needsUpdate=true;shadowsDue=false;shadowsRest=5;}
  river.reflect(camera,amid()?16:4,mirrored.prepare,mirrored.finish);
- renderer.setRenderTarget(null);renderer.render(scene,camera);shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;
+ if(renderFrame%3===1||still)fogbank.update(camera);
+ frameUp();renderer.setRenderTarget(null);renderer.render(scene,camera);shaded();
 }
-function draw(){
- if(lite)return drawLite();
+/** `still`: a picture that stands alone, so nothing in it may be left over from the frames before. */
+function draw(still=false){
+ if(lite)return drawLite(still);
  const every=qualityLevels[qualityIndex].reflectionEvery;
- if(shadowsDue||renderFrame%[6,3,2][qualityIndex]===0){renderer.shadowMap.needsUpdate=true;shadowsDue=false;}
+ if(shadowsDue||renderFrame%[6,3,2][qualityIndex]===0){renderer.shadowMap.needsUpdate=true;recast=renderer.shadowMap.enabled;shadowsDue=false;}
  river.reflect(camera,amid()?every*4:every,mirrorPrepare,mirrorFinish);
+ fogbank.update(camera);frameUp();
  if(qualityLevels[qualityIndex].effects)post.render(elapsed);else{renderer.setRenderTarget(null);renderer.render(scene,camera);}
- shared.uShade.value=sun.shadow.map?.texture??null;shared.uShadeAt.value=sun.shadow.matrix;
+ shaded();
 }
 function advance(rawDt){
  const dt=Math.min(rawDt,.05);elapsed+=dt;renderFrame++;
@@ -281,8 +303,8 @@ function advance(rawDt){
  let changed=ease('rain',weather.name==='rain'?1:0,.9,dt);changed=ease('mist',weather.name==='mist'?1:0,.8,dt)||changed;changed=ease('storm',weather.name==='storm'?1:0,1.1,dt)||changed;
  ease('wet',weather.rain,weather.name==='rain'?.35:.07,dt);
  if(changed)light();
- const wind=gusts();shared.uTime.value=elapsed;shared.uWind.value=wind;shared.uWet.value=weather.wet;shared.uRain.value=weather.rain;shared.uPetals.value=Math.min(1.35,.35+settings.petals*.75+weather.storm*.4);
- air.set(weather.rain,weather.storm);air.update(camera,controls.target,clouded);
+ const wind=gusts();shared.uTime.value=elapsed;shared.uWind.value=wind;blow(dt,sampleWind(elapsed,0,0,wind,breeze));shared.uWet.value=weather.wet;shared.uRain.value=weather.rain;shared.uPetals.value=Math.min(1.35,.35+settings.petals*.75+weather.storm*.4);
+ air.set(weather.rain,Math.max(weather.storm,settings.petals*(.02+.09*Math.min(1,wind))*(1-weather.rain*.8)));motes.update(camera,controls.target);air.update(camera,controls.target,clouded);
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4),settings.river);
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
@@ -313,6 +335,7 @@ function advance(rawDt){
  meadow.update(camera);
  if(!lite&&renderFrame%10===1)for(const tree of cherries)tree.detail(camera,qualityIndex===2);
  fishing.update(dt);panel.update(dt);
+ fogbank.drift.value.x-=(.25+breeze.x*1.3)*dt;fogbank.drift.value.y-=(.1+breeze.z*1.3)*dt;
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
  ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera});
 }
@@ -329,18 +352,18 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={lite,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
+ window.__scene={lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm'])weather[key]=name===key?1:0;weather.wet=weather.rain;light();},
-  async step(seconds=.4,dt=.05){await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw();},
+  async step(seconds=.4,dt=.05){shadowsRest=0;river.refresh();await Promise.all(Object.keys({golden:1}).map(k=>assets.loadSky(k)));for(let t=0;t<seconds;t+=dt)advance(dt);draw(true);},
   sky(name){return assets.loadSky(name);},info(){const i=renderer.info;i.autoReset=false;i.reset();advance(.02);draw();const seen={calls:i.render.calls,triangles:i.render.triangles};i.autoReset=true;return {...seen,textures:i.memory.textures,programs:i.programs.length};}};
 }
 if(lite){
  // Get every shader ready behind the loading screen; compiled one by one they would stutter through the first seconds.
  advance(.05);if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(scene,camera);else renderer.compile(scene,camera);draw();river.refresh();shadowsRest=0;
 }
-if(!query.has('step'))frame(performance.now());else{advance(.05);draw();}
+if(!query.has('step'))frame(performance.now());else{advance(.05);draw(true);}
 requestAnimationFrame(()=>$('loading').classList.add('done'));
 // The other hours arrive quietly once the first view is up.
 if(!capture)if(lite)['noon','sunset','dusk','night'].forEach((name,i)=>setTimeout(()=>sky.prefetch([name]),4000+i*2500));else setTimeout(()=>sky.prefetch(['noon','sunset','dusk','night']),2500);

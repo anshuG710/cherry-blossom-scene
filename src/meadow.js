@@ -84,7 +84,7 @@ function liteBlades(own) {
         float dry=smoothstep(.3,.75,vLeaf.y);vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
         fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7)*(.78+.5*vLeaf.w);fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
         float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));vec4 s=uShadeAt*vec4(rootPoint+vec3(0.,.25,0.),1.);vec3 q=s.xyz/s.w;float lit=q.x>.01&&q.y>.01&&q.x<.99&&q.y<.99&&q.z<1.?shadeTap(q.xy,q.z-.0015):1.;
-        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.-.25*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
+        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO*openAt(rootPoint,vec3(0.,1.,0.))),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.-.25*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
     fragmentShader: `varying vec3 vLight;varying vec3 vAdd;void main(){gl_FragColor=vec4(vLight+vAdd,1.);${leafEnd}}` });
 }
 
@@ -143,7 +143,7 @@ export function makeMeadow(scene, assets, tier, land) {
     else { parts.push(tinted(stalk(.24, .02), green, dark)); for (let i = 0; i < 12; i += lite ? 3 : 1) { const t = i / 12, a = i * 2.4, r = .016 * Math.sin(Math.PI * (t * .8 + .15)); parts.push(tinted(petal(lite ? .02 : .013, lite ? .012 : .0055, 0, 3).translate(.02 + Math.cos(a) * r, .235 + t * .028, Math.sin(a) * r), i % 3 ? '#d98aa9' : '#efc3d0')); } for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.03, i * 1.6, .08), '#3f662f', dark)); }
     return mergeGeometries(parts);
   }
-  const flowerMaterial = matte({ vertexColors: true, roughness: .7, side: THREE.DoubleSide });
+  const flowerMaterial = matte({ plain: true, vertexColors: true, roughness: .7, side: THREE.DoubleSide });
   extend(flowerMaterial, 'flowers', { uTime: shared.uTime, uWind: shared.uWind }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${windGLSL}`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 base=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz;vec3 push=windAt(base.xz)*.34+vec3(sin(uTime*2.2+base.x*3.),0.,cos(uTime*1.9+base.z*3.))*.035*uWind;

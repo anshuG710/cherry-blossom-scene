@@ -45,13 +45,17 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | File | What it does |
 | --- | --- |
 | `src/main.js` | Renderer, light, camera, quality levels and the frame loop |
-| `src/sky.js` | Photographed skies, crossfaded by hour and weather; they also light the scene |
-| `src/post.js` | Contact shadows, bloom, sun shafts, soft focus, film-like tone and grain |
+| `src/sky.js` | High-dynamic-range photographed skies, crossfaded by hour and weather. They light the scene and are reflected in it |
+| `src/shared.js` | What every surface has in common: haze, wind, noise, lantern light, how much sky each spot can see |
+| `src/shade.js` | Sun shadows that are sharp where a thing touches the ground and softer further away |
+| `src/air.js` | Mist, river steam and dust with a body: they drift, and catch sun and lantern light between the trees |
+| `src/film.js` | One film-like tone curve, and a colour grade for each hour and weather |
+| `src/post.js` | Contact shadows, bloom, sun shafts, soft focus and grain (High only) |
 | `src/land.js`, `src/meadow.js` | Ground, distant mountains and forest, grass, reeds and wildflowers |
-| `src/cherry.js`, `src/petals.js` | The two old cherry trees, falling and landed petals |
+| `src/cherry.js`, `src/petals.js`, `src/motes.js` | The two old cherry trees; falling, drifting and landed petals, raindrops; dust in the sunlight |
 | `src/zoom.js`, `src/solids.js` | Zoom toward whatever is under the pointer or the fingers |
 | `src/closeup.js` | Blossom within arm's reach: modelled petals, stamens, stalks and twigs |
-| `src/river.js` | Water with real reflections, a visible bed, ripples and rain rings |
+| `src/river.js` | Water that mirrors the valley, a visible bed, ripples and rain rings |
 | `src/weather.js` | Rain, mist, petal storm and wet surfaces |
 | `src/creatures.js`, `src/ecosystem.js` | Deer, koi and cranes |
 | `src/listener.js` | The visitor who walks, sits and listens |
@@ -61,22 +65,24 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
 | `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |
 
-Wind is shared: the same gust moves the branches, the grass and the petals. Rain darkens and wets the ground, the wood and the stone.
+Wind is shared: the same gust moves the branches, the grass, the petals, the rain and the mist. Rain darkens and wets the ground, the wood and the stone.
 
 ### Quality levels
 
 Phones, tablets and weaker computers get the **light build**. Everything else gets the full one.
 
-| Level | Resolution | Shadows | Film effects |
+| Level | Resolution | Soft shadows, fog with a body, reflections, colour grade | Bloom, contact shadows, soft focus |
 | --- | --- | --- | --- |
-| Light build | 0.75× to 2×, whatever the device can hold | yes | no |
+| Light build | 0.75× to 2×, whatever the device can hold | yes, with fewer samples | no |
 | Balanced | up to 1× | yes | no |
 | High | up to 1.5× | yes | yes |
 
 **The light build** (`build.lite` in `src/performance.js`, helpers in `src/lite.js`) shows the same valley for about a quarter of the work:
 
-- Smaller pictures: about 47 MB of graphics memory.
-- Blossoms, grass and distant trees are lit once per corner instead of once per pixel.
+- Smaller pictures: about 70 MB of textures, the river's mirror and the shadow map included.
+- Blossoms, grass and distant trees are lit once per corner instead of once per pixel, and the haze in front of everything is worked out the same way.
+- Wood, stone, tiles, bark and ground keep their true materials and relief; the sky they reflect is one small picture.
+- Near things are drawn first, so nothing hidden behind them is ever shaded (in the full build too).
 - Everything that stands still is gathered into a few draws.
 - The river mirrors a simplified valley, on every fourth frame.
 - The sun's shadows are drawn only when the light changes.
@@ -96,8 +102,10 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 
 | Script | Makes |
 | --- | --- |
-| `build-textures.py`, `build-skies.py`, `build-rocks.py` | Web-sized versions of the scans listed below |
-| `build-lite.py` | The smaller set for the light build, and each sky reduced to nine numbers of light |
+| `build-textures.py`, `build-rocks.py` | Web-sized versions of the scans listed below |
+| `build-skies.py` | Each sky as a small glow with its full brightness range plus a sharp picture of the clouds, for both builds, and the light it sheds as nine numbers |
+| `build-lite.py` | The smaller set for the light build |
+| `bake-open.cjs` | A plan of how much sky each spot in the valley can see (`open.png`), measured in the running site |
 | `render-impostors.py`, `pack-impostors.py` | Distant trees, photographed from eight sides |
 | `render-blossoms.py` | Cherry flowers, petals and leaves (modelled, no photographs) |
 | `build-cherry.py` | The two old trees, grown branch by branch |
@@ -120,7 +128,7 @@ All scanned materials are from [Poly Haven](https://polyhaven.com) and are [CC0]
 | --- | --- | --- |
 | Golden hour | [Belfast Sunset (Pure Sky)](https://polyhaven.com/a/belfast_sunset_puresky) | Greg Zaal, Dimitrios Savva, Jarod Guest |
 | Midday | [Kloofendal 48d Partly Cloudy (Pure Sky)](https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky) | Greg Zaal, Jarod Guest |
-| Sunset | [Citrus Orchard Road (Pure Sky)](https://polyhaven.com/a/citrus_orchard_road_puresky) | Dimitrios Savva, Jarod Guest |
+| Sunset | [Kloppenheim 06 (Pure Sky)](https://polyhaven.com/a/kloppenheim_06_puresky) | Greg Zaal, Jarod Guest |
 | Blue hour | [Qwantani Dusk 2 (Pure Sky)](https://polyhaven.com/a/qwantani_dusk_2_puresky) | Greg Zaal, Jarod Guest |
 | Night | [Kloppenheim 02 (Pure Sky)](https://polyhaven.com/a/kloppenheim_02_puresky) | Greg Zaal, Jarod Guest |
 | Rain | [Kloofendal Overcast (Pure Sky)](https://polyhaven.com/a/kloofendal_overcast_puresky) | Greg Zaal |
@@ -137,11 +145,9 @@ All scanned materials are from [Poly Haven](https://polyhaven.com) and are [CC0]
 | River bed | [Ganges River Pebbles](https://polyhaven.com/a/ganges_river_pebbles) | Amal Kumar |
 | River bank | [River Small Rocks](https://polyhaven.com/a/river_small_rocks) | Rob Tuytel, Rico Cilliers |
 | Mountain rock | [Aerial Rocks 02](https://polyhaven.com/a/aerial_rocks_02) | Rob Tuytel |
-| Snow | [Snow 02](https://polyhaven.com/a/snow_02) | Rob Tuytel |
 | Old timber | [Weathered Planks](https://polyhaven.com/a/weathered_planks) | Dario Barresi, Dimitrios Savva |
 | Cypress timber | [Hinoki Planks](https://polyhaven.com/a/hinoki_planks) | Charlotte Baglioni |
 | Wall boards | [Japanese Wooden Wall](https://polyhaven.com/a/japanese_wooden_wall) | Charlotte Baglioni |
-| Roof tiles | [Grey Roof Tiles 02](https://polyhaven.com/a/grey_roof_tiles_02) | Rob Tuytel |
 | Thatch | [Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled) | Rob Tuytel, Dimitrios Savva |
 | Stone footings | [Dry Riverbed Rock](https://polyhaven.com/a/dry_riverbed_rock) | Amal Kumar |
 

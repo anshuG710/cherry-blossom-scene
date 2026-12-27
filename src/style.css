@@ -28,7 +28,7 @@ header{position:absolute;top:26px;left:var(--edge);right:var(--edge);z-index:4;d
 .feature-button.is-playing,.feature-button[aria-expanded=true]{border-color:var(--petal);color:var(--petal)}
 #nature-toggle[aria-pressed=true]{color:var(--petal)}
 #nature-toggle[aria-pressed=false]{color:var(--faint);background-image:linear-gradient(45deg,transparent calc(50% - .8px),var(--faint) calc(50% - .8px),var(--faint) calc(50% + .8px),transparent calc(50% + .8px))}
-.intro{position:absolute;left:calc(var(--edge) + 4px);top:24%;z-index:2;pointer-events:none;text-shadow:0 1px 22px #14202059;transition:opacity .9s}
+.intro{position:absolute;left:calc(var(--edge) + 4px);top:24%;z-index:2;pointer-events:none;text-shadow:0 1px 3px #14202042,0 1px 22px #14202085;transition:opacity .9s}
 .eyebrow{font-size:10px;letter-spacing:3px;color:var(--soft);margin:0 0 20px}
 h1{font-family:var(--serif);font-weight:400;font-size:clamp(46px,5vw,80px);line-height:1.05;letter-spacing:-1px;margin:0 0 22px;text-wrap:balance}
 .description{font-size:14px;line-height:1.85;color:var(--cream);margin:0}

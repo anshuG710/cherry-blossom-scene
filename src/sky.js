@@ -1,18 +1,19 @@
 import * as THREE from 'three';
 import table from './assets/real/skies.json';
 import skylight from './assets/real/lite/skylight.json';
-import { shared, hashGLSL } from './shared.js';
+import { shared, hashGLSL, hazeGLSL, hazeFor } from './shared.js';
+import { setGrade } from './film.js';
 import { build } from './performance.js';
 
 const rad = THREE.MathUtils.degToRad;
 // One photographed sky per moment. `azimuth` is measured from straight ahead (-z), positive to the right;
-// `lift` raises the photograph's horizon so its glow clears the mountains; `light` is the direct light it implies.
+// `lift` raises the photograph's horizon so its glow clears the mountains; `light` is the direct light it implies, `steam` the mist the river breathes out.
 const MOMENTS = {
-  golden: { azimuth: -47, elevation: 15, lift: 6, sun: '#ffbe82', light: 9.5, env: 1.2, exposure: 1.32, air: .00125 },
-  noon: { azimuth: 142, elevation: 49, lift: 2, sun: '#fff1dc', light: 6.2, env: 1.0, exposure: .95, air: .0008 },
-  sunset: { azimuth: -9, elevation: 9, lift: 5, sun: '#ff9a5c', light: 7, env: 1.3, exposure: 1.4, air: .0013 },
-  dusk: { azimuth: -9, elevation: 6, lift: 5, sun: '#c98a9a', light: .55, env: 1.5, exposure: 1.8, air: .0015 },
-  night: { azimuth: -16, elevation: 27, lift: 3, sun: '#a9c4ff', light: .62, env: 1.5, exposure: 2.1, air: .0012 },
+  golden: { azimuth: -34, elevation: 14, lift: 8, sun: '#ffbe82', light: 9.5, env: 1.2, exposure: 1.32, air: .00125, steam: 1 },
+  noon: { azimuth: 142, elevation: 48.2, lift: 2, sun: '#fff1dc', light: 6.2, env: 1.0, exposure: .95, air: .0008 },
+  sunset: { azimuth: -9, elevation: 11, lift: 4, sun: '#ff9a5c', light: 7, env: 1.3, exposure: 1.4, air: .0013, steam: .35 },
+  dusk: { azimuth: -9, elevation: 6, lift: 5, sun: '#c98a9a', light: .55, env: 1.5, exposure: 1.8, air: .0015, steam: .7 },
+  night: { azimuth: -16, elevation: 27, lift: 3, sun: '#a9c4ff', light: .62, env: 1.5, exposure: 2.1, air: .0012, steam: .55 },
   rain: { azimuth: -47, elevation: 42, lift: 3, sun: '#dfe8f2', light: .35, env: 1.25, exposure: 1.05, air: .0058 },
   mist: { azimuth: -47, elevation: 24, lift: 3, sun: '#fff0dc', light: 1.35, env: 1.1, exposure: 1.0, air: .0046 },
 };
@@ -28,37 +29,37 @@ export function momentAt(day) {
 const direction = (azimuth, elevation) => new THREE.Vector3(Math.sin(rad(azimuth)) * Math.cos(rad(elevation)), Math.sin(rad(elevation)), -Math.cos(rad(azimuth)) * Math.cos(rad(elevation)));
 
 const skyGLSL = `
-uniform sampler2D skyA;uniform sampler2D skyB;uniform sampler2D skyC;
+uniform sampler2D skyA,skyB,skyC,glowA,glowB,glowC;
 uniform vec4 frameA;uniform vec4 frameB;uniform vec4 frameC;uniform vec3 blend;uniform vec3 below;uniform float drift;uniform float gain;
-vec3 decodeSky(vec3 e){e*=e;return e/max(1.-e,.004);}
-vec3 photo(sampler2D map,vec4 f,vec3 d){
+// The glow holds true light values; the photograph says how many stops each point differs from it (build-skies.py).
+vec3 photo(sampler2D map,sampler2D glow,vec4 f,vec3 d){
  float e=asin(clamp(d.y,-1.,1.))*57.29578;
  e-=f.y*(1.-smoothstep(0.,65.,e));
  float u=fract(.5+(atan(d.x,-d.z)-f.x)/6.2831853+drift*smoothstep(-2.,30.,e));
- return decodeSky(texture2D(map,vec2(u,clamp((e+7.)/97.,.002,.998))).rgb);
+ vec2 at=vec2(u,clamp((e+7.)/97.,.002,.998));return texture2D(glow,at).rgb*exp2((texture2D(map,at).rgb-.5)*4.);
 }
 vec3 skyColor(vec3 d){
  vec3 c=vec3(0.);
- if(blend.x>0.)c+=blend.x*photo(skyA,frameA,d);
- if(blend.y>0.)c+=blend.y*photo(skyB,frameB,d);
- if(blend.z>0.)c+=blend.z*photo(skyC,frameC,d);
+ if(blend.x>0.)c+=blend.x*photo(skyA,glowA,frameA,d);
+ if(blend.y>0.)c+=blend.y*photo(skyB,glowB,frameB,d);
+ if(blend.z>0.)c+=blend.z*photo(skyC,glowC,frameC,d);
  return c*gain;
 }`;
 
 export function makeSky(scene, renderer, assets) {
   const blank = assets.sky.golden || Object.values(assets.sky)[0];
   const uniforms = {
-    skyA: { value: blank }, skyB: { value: blank }, skyC: { value: blank },
+    skyA: { value: blank.map }, skyB: { value: blank.map }, skyC: { value: blank.map }, glowA: { value: blank.glow }, glowB: { value: blank.glow }, glowC: { value: blank.glow },
     frameA: { value: new THREE.Vector4() }, frameB: { value: new THREE.Vector4() }, frameC: { value: new THREE.Vector4() },
     blend: { value: new THREE.Vector3(1, 0, 0) }, below: { value: new THREE.Color('#5c6650') }, drift: { value: 0 }, gain: { value: 1 },
-    uSunDir: shared.uSunDir, uHaze: shared.uHaze, uGlow: shared.uGlow, uAir: shared.uAir, disc: { value: new THREE.Color(0, 0, 0) },
+    ...hazeFor(), disc: { value: new THREE.Color(0, 0, 0) },
     stars: { value: 0 }, uTime: shared.uTime, veil: { value: 0 }, flash: { value: 0 },
   };
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms, name: 'photo sky',
     vertexShader: `varying vec3 vDir;void main(){vDir=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
-    fragmentShader: `varying vec3 vDir;${skyGLSL}${hashGLSL}
-      uniform vec3 uSunDir;uniform vec3 uHaze;uniform vec3 uGlow;uniform vec4 uAir;uniform vec3 disc;uniform float stars;uniform float uTime;uniform float veil;uniform float flash;
+    fragmentShader: `varying vec3 vDir;${skyGLSL}${hashGLSL}${hazeGLSL}
+      uniform vec3 disc;uniform float stars;uniform float uTime;uniform float veil;uniform float flash;
       void main(){
         vec3 d=normalize(vDir);vec3 c=skyColor(d);
         float mu=dot(d,uSunDir);
@@ -71,6 +72,9 @@ export function makeSky(scene, renderer, assets) {
         float facing=pow(clamp(mu*.5+.5,0.,1.),7.);
         c=mix(c,mix(uHaze,uGlow,facing*uAir.w),clamp(veil+smoothstep(.10,-.02,d.y)*.55,0.,1.));
         c+=flash;
+        // In thick mist the sky sinks into the same air as the hills in front of it.
+        float murk=max(uAir.y-.0014,0.);if(murk>0.){float rise=clamp(d.y*60.,-20.,20.),shape=abs(rise)>.01?(1.-exp(-rise))/rise:1.;c=mix(c,mix(uHaze,uGlow,pow(clamp(dot(d,uSunDir)*.5+.5,0.,1.),7.)*uAir.w),1.-exp(-murk*400.*shape));}
+        if(uFogReach.w>.5){vec4 fog=fogAt(d*uFogReach.y*1.2,uFogReach.y*1.2);c=c*fog.a+fog.rgb;}
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -90,6 +94,13 @@ export function makeSky(scene, renderer, assets) {
       gl_FragColor=vec4(mix(up,below,smoothstep(.02,-.18,d.y)),1.);}`,
   })); lightScene.add(probe);
   const pmrem = build.lite ? null : new THREE.PMREMGenerator(renderer), nine = new THREE.LightProbe(); if (build.lite) scene.add(nine);
+  const bright = { value: 1 };
+  // Phones: the same sky as one small fisheye picture (shared.js, envAt), whose softer copies serve rougher surfaces.
+  const unrolled = build.lite ? new THREE.WebGLRenderTarget(128, 128, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }) : null;
+  const unroll = unrolled && new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3)), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { ...uniforms, uBright: bright }, vertexShader: 'varying vec2 at;void main(){at=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}',
+    fragmentShader: `varying vec2 at;uniform float uBright;${skyGLSL}
+      void main(){vec2 q=(at-.5)/.46;float r=dot(q,q);vec3 d=vec3(2.*q.x,1.-r,2.*q.y)/(1.+r);gl_FragColor=vec4(min(skyColor(normalize(vec3(d.x,max(d.y,.03),d.z))),vec3(9.))*uBright,1.);}` })), flat = new THREE.Camera(), unrollStage = new THREE.Scene();
+  if (unroll) { unroll.frustumCulled = false; unrollStage.add(unroll); shared.uEnv.value = unrolled.texture; }
   let environment = null, dirty = true, lastKey = '', wait = 0;
   const state = { ready: false, sunColor: new THREE.Color(), intensity: 0, env: 1, exposure: 1, air: .002, direction: new THREE.Vector3(0, 1, 0), night: 0, ambient: new THREE.Color() };
   const tint = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), work = new THREE.Vector3();
@@ -104,16 +115,19 @@ export function makeSky(scene, renderer, assets) {
     for (const name of need) if (!assets.sky[name]) assets.loadSky(name).then(() => { dirty = true; set(...state.last); }).catch(() => {});
     state.last = [day, weather];
     const have = name => assets.sky[name] || blank;
-    uniforms.skyA.value = have(from); uniforms.skyB.value = have(to); frame(uniforms.frameA.value, A); frame(uniforms.frameB.value, B);
-    if (C) { uniforms.skyC.value = have(weather.name); frame(uniforms.frameC.value, C); }
+    for (const [slot, name] of [['A', from], ['B', to], ...(C ? [['C', weather.name]] : [])]) { uniforms[`sky${slot}`].value = have(name).map; uniforms[`glow${slot}`].value = have(name).glow; }
+    frame(uniforms.frameA.value, A); frame(uniforms.frameB.value, B);
+    if (C) frame(uniforms.frameC.value, C);
     // A cloudy sky is as bright as the hour allows: dim the overcast photographs after sunset.
     const night = THREE.MathUtils.smoothstep(day, .80, .95), dusk = THREE.MathUtils.smoothstep(day, .60, .84);
     const dim = 1 - .62 * dusk - .34 * night;
+    setGrade([[from, (1 - mix) * (1 - amount)], [to, mix * (1 - amount)], [weather.name, amount * (1 - night * .6)], ['night', C ? amount * night * .6 : 0]]);
+    state.steam = ((1 - mix) * (A.steam ?? 0) + mix * (B.steam ?? 0)) * (1 - amount * .4);
     const w = uniforms.blend.value.set((1 - mix) * (1 - amount), mix * (1 - amount), amount * dim);
     const lerp3 = (key) => {
       const clear = (1 - mix) * A[key] + mix * B[key]; return C ? clear + (C[key] - clear) * amount : clear;
     };
-    state.env = lerp3('env'); state.exposure = lerp3('exposure') * (1 + amount * (dusk * .35 + night * .25)); state.air = lerp3('air');
+    state.env = lerp3('env'); state.exposure = lerp3('exposure') * (1 + amount * (dusk * .35 + night * .25)); state.air = lerp3('air'); bright.value = state.env;
     state.intensity = ((1 - mix) * A.light + mix * B.light) * (1 - amount * (1 - (C ? C.light / 5 : 1)));
     state.sunColor.set(A.sun).lerp(tint.set(B.sun), mix); if (C) state.sunColor.lerp(tint.set(C.sun), amount * .6);
     a.copy(direction(A.azimuth, A.elevation)); b.copy(direction(B.azimuth, B.elevation));
@@ -133,10 +147,10 @@ export function makeSky(scene, renderer, assets) {
     const warm = air.horizon.clone().lerp(air.glow, .22); shared.uGlow.value.setRGB(warm.x, warm.y, warm.z);
     const sky = air.zenith.clone().lerp(air.horizon, .4), sun = state.intensity * Math.max(.12, state.direction.y);
     uniforms.below.value.setRGB(.13 * (sky.x + sun * state.sunColor.r * .32), .145 * (sky.y + sun * state.sunColor.g * .32), .085 * (sky.z + sun * state.sunColor.b * .32));
-    state.ambient.setRGB(sky.x, sky.y, sky.z);
+    state.ambient.setRGB(sky.x, sky.y, sky.z); shared.uEnvLow.value.copy(uniforms.below.value).multiplyScalar(state.env);
     uniforms.stars.value = night * (1 - amount);
     // The photographs hold their own sun or glow; only add a disc where the light has a visible source.
-    const shows = momentAt(day).mix < .5 ? from : to, visible = shows === 'golden' || shows === 'sunset' ? 1 : 0;
+    const shows = momentAt(day).mix < .5 ? from : to, visible = shows === 'golden' || shows === 'sunset' ? 1 : shows === 'noon' ? 2.5 : 0;
     uniforms.disc.value.copy(state.sunColor).multiplyScalar(visible * (1 - amount) * .9);
     const key = [from, to, mix.toFixed(2), weather.name, amount.toFixed(2), need.every(n => assets.sky[n])].join();
     if (key !== lastKey) { lastKey = key; dirty = true; }
@@ -151,8 +165,11 @@ export function makeSky(scene, renderer, assets) {
   function update(dt, wind) {
     uniforms.drift.value = (uniforms.drift.value + dt * (.00012 + wind * .00034)) % 1;
     wait -= dt;
-    if (!pmrem) { dirty = false; state.ready = true; }
-    if (dirty && wait <= 0) {
+    if (!pmrem && dirty && wait <= 0) {
+      const before = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, due = renderer.shadowMap.needsUpdate; renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false;
+      renderer.setRenderTarget(unrolled); renderer.render(unrollStage, flat); renderer.setRenderTarget(before); renderer.shadowMap.autoUpdate = auto; renderer.shadowMap.needsUpdate = due; dirty = false; wait = .22; state.ready = true;
+    }
+    if (pmrem && dirty && wait <= 0) {
       const old = environment; environment = pmrem.fromScene(lightScene, 0, .1, 100);
       scene.environment = environment.texture; old?.dispose(); dirty = false; wait = .22; state.ready = true;
     }
