@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import './style.css';
 import './features.js';
 import './chat.js';
-import { loadAssets } from './assets.js';
+import { loadAssets, loadMorning } from './assets.js';
 import { useScans } from './materials.js';
 import { shared, addAtmosphere, paintLamps, bakeNoise, blow } from './shared.js';
 import { gatherStill, mirrorWorld, settleStill } from './lite.js';
@@ -51,6 +51,7 @@ import { makeVillage } from './village/village.js';
 import { makeHours } from './village/hours.js';
 import { openingOn } from './village/calendar.js';
 import { openVillage, memoryOf } from './village/opening.js';
+import { makeSeasons } from './village/seasons.js';
 import { makeStorm } from './village/storm.js';
 import { plaza } from './village/plan.js';
 import { feastLamps } from './village/feast.js';
@@ -209,8 +210,12 @@ for(const name of Object.keys(labels)){const input=$(name);const change=event=>{
 /** The light moves on by itself: the slider and its label follow along. */
 function showDay(day,dawn){settings.day=day;settings.dawn=dawn;const input=$('day');input.value=day;$('day-value').value=dawn>0?'Daybreak':labels.day(day);input.style.setProperty('--value',`${day*100}%`);light();}
 hours=makeHours(world,showDay,{flowing:!capture});
+const twoFrames=()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
+// Another season is a change of everything at once, so it happens behind a breath of mist.
+const seasons=makeSeasons({world,hours,load:loadMorning,async veil(change){const veil=$('veil');veil.classList.add('drawn');await new Promise(done=>setTimeout(done,480));
+ try{change();village.crowd.afresh();villagers.refresh();const c=world.climate;weather.lying=Math.max(c.snow,weather.name==='snow'?.85:0);if(weather.name==='living')weather.wet=c.wet;shadowsDue=true;await twoFrames();}finally{veil.classList.remove('drawn');adaptive.reset();pacer.reset();}}});
 const ambience=makeAmbience();listener.onStep=()=>ambience.footstep(weather.wet);storm.onThunder=bolt=>ambience.thunder(bolt);
-const panel=makeControls({hours,settings,weather,camera,controls,renderer,canvas,post,ambience,mobile,walking,
+const panel=makeControls({hours,seasons,settings,weather,camera,controls,renderer,canvas,post,ambience,mobile,walking,
  // A photo is one frame drawn larger than the screen, then the canvas goes back to its usual size.
  snapshot(){
   const usual=renderer.getPixelRatio(),fine=Math.max(usual,Math.min(3,(mobile?2200:3200)/Math.max(innerWidth,innerHeight)));

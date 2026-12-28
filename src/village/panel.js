@@ -92,6 +92,8 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
   open?.addEventListener('click', () => card.hidden ? show() : shut()); note.addEventListener('click', () => { note.hidden = true; tab = 'today'; who = null; show(); }); window.addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) shut(); });
   return {
     meet, follow, release, show, shut, get following() { return followed; }, leave() { release(true); },
+    /** The village has moved to another day: nothing said before is news. */
+    refresh() { release(); told = world.news[0]?.t ?? 0; said = ''; note.hidden = true; due = 1; },
     update(dt) {
       trail(dt); due += dt; noteFor -= dt; if (noteFor < 0 && !note.hidden) note.hidden = true; if (due < 1) return; due = 0; if (!card.hidden && !card.matches(':active')) draw(); if (place) place.textContent = `${world.now.date}, ${world.now.seasonName}`.toUpperCase();
       // Only what a passer-by would notice is said out loud: the bell, and feasts.

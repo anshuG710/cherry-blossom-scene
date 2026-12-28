@@ -17,19 +17,23 @@ export function hourOf(day, turn) {
 }
 /** `show(day, dawn)` puts the light on. */
 export function makeHours(world, show, { flowing = true } = {}) {
-  let trip = null, shown = -9; const state = { flowing, get travelling() { return !!trip; } }, listeners = [];
+  let trip = null, shown = -9, held = null; const state = { flowing, get travelling() { return !!trip; } }, listeners = [];
   const say = () => listeners.forEach(f => f(state));
   function release() { if (world.hold === null) return; const t = world.t, hour = (t / 60) % 24, wait = ((world.hold - hour) % 24 + 24) % 24; world.hold = null; world.jump(wait * 60); }
   const api = {
     state, onChange: f => listeners.push(f),
     /** Let the sun follow the village again. */
-    flow() { release(); trip = null; state.flowing = true; shown = -9; say(); },
+    flow() { release(); trip = null; held = null; state.flowing = true; shown = -9; say(); },
     /** Run forward to the light of `day` and stay there. */
-    travel(day) { release(); const hour = hourOf(day, world.now.turn), minutes = (((hour - world.now.hour) % 24 + 24) % 24) * 60; trip = { minutes, done: 0, at: 0, length: 1.4 + minutes / 1440 * 4.2, hour }; state.flowing = true; say(); },
+    travel(day) { release(); held = day; const hour = hourOf(day, world.now.turn), minutes = (((hour - world.now.hour) % 24 + 24) % 24) * 60; trip = { minutes, done: 0, at: 0, length: 1.4 + minutes / 1440 * 4.2, hour }; state.flowing = true; say(); },
     /** Hold the light of `day` at once: the slider under somebody's finger. */
-    hold(day) { trip = null; state.flowing = false; world.hold = hourOf(day, world.now.turn); shown = day; say(); },
+    hold(day) { trip = null; held = day; state.flowing = false; world.hold = hourOf(day, world.now.turn); shown = day; say(); },
     /** So many days further on, at the same hour. */
-    skip(days) { release(); trip = { minutes: days * 1440, done: 0, at: 0, length: 2.5 + days * .7, hour: null }; state.flowing = true; say(); },
+    skip(days) { release(); held = null; trip = { minutes: days * 1440, done: 0, at: 0, length: 2.5 + days * .7, hour: null }; state.flowing = true; say(); },
+    /** Which hour has the light of this moment on another day of the year. */
+    hourAt(turn) { return held === null ? (world.now.hour + (world.t - world.now.t) / 60 + 24) % 24 : hourOf(held, turn); },
+    /** The village has just been moved to another day, at `hour`: the light somebody chose stays, or the clock goes on from there. */
+    landed(hour) { trip = null; shown = -9; if (held !== null) { state.flowing = false; world.hold = hour; show(held, 0); } say(); },
     update(dt) {
       if (trip) { trip.at += dt; const u = clamp(trip.at / trip.length), e = u * u * (3 - 2 * u), goal = trip.minutes * e; world.advance(Math.max(0, goal - trip.done)); trip.done = goal; if (u >= 1) { const { hour } = trip; trip = null; if (hour !== null) { state.flowing = false; world.hold = hour; } say(); } }
       else world.advance(dt * MINUTES);

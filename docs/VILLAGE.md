@@ -15,6 +15,7 @@ Thirty-eight people, ten households, nine rice paddies and a river. The village 
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
 - **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. Only the bodies on screen do this (`actor.js`, `passing.js`): the simulation itself, and so a village year, is unchanged apart from those short waits.
 - **Every visit opens on today's date**, on a clear morning, in the season it really is. The date then counts on faster than outside: a village day covers about a week of spring and two weeks of winter.
+- **Season** in the dock moves the valley to 10 April, 20 July, 10 November or 20 January, or back to today. Hour, light, weather and friendships stay as they are. Only that day's file is fetched, and `world.become()` changes the village in place (`src/village/seasons.js`).
 - Friendships and what people have learned are remembered in the visitor's own browser. Fields, stores and weather start each visit as they are on that date.
 
 ## How it is put together

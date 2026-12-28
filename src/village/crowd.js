@@ -129,6 +129,8 @@ export function makeCrowd(parent, world, tier) {
   const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3(), drop = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
   const api = { root, update, actors, onGreet: null, herd: null, get shown() { return shown; }, mirror(on) { root.visible = !on; }, of,
     /** Bodies within `reach` of a spot. */
+    /** The village is on another day: everyone stands where they are now, and nobody walks there from yesterday. */
+    afresh() { for (const a of actors) { a.here = false; a.leaving = 0; a.saying = a.laughing = null; } },
     around: (x, z, reach) => actors.filter(a => a.here && !a.p.hidden && Math.abs(a.x - x) < reach && Math.abs(a.z - z) < reach),
     /** Let seats be felt for with rays among everything solid (solids.js). */
     feel(solids) { touch = (x, y, z, far) => { drop.origin.set(x, y, z); return solids.cast(drop, far)?.point.y ?? null; }; },

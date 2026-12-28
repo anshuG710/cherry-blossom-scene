@@ -25,11 +25,17 @@ export function moment(t, lead = 0, era = 2025) {
 }
 /** The hour of village day `day` when the light is at its best: three quarters of an hour after sunrise. */
 export const goldenHour = day => sunTimes((day + .3) / YEAR_DAYS).rise + .73;
-/** Which village morning, with which `lead`, falls on the date of `today`. */
-export function openingOn(today) {
+/** Which village day, with which `lead`, falls on the date of `today`. `minutes`: how far to live on from that day's golden
+ *  morning to reach `hour`, if another hour is wanted. */
+export function openingOn(today, hour = null) {
   const y = today.getFullYear(), midnight = Date.UTC(y, today.getMonth(), today.getDate()), era = midnight < Date.UTC(y, 3, 4) ? y - 1 : y, since = Math.min(364, (midnight - Date.UTC(era, 3, 4)) / 864e5);
-  const goal = across(since + .02, 1, 0), day = clamp(Math.round(goal - .3), 0, YEAR_DAYS - 1); return { day, era, lead: goal - day - goldenHour(day) / 24 };
+  const goal = across(since + .02, 1, 0), golden = goldenHour(goal), at = hour === null ? .3 : (hour < golden ? hour + 24 : hour) / 24, day = clamp(Math.round(goal - at), 0, YEAR_DAYS - 1);
+  const minutes = hour === null ? 0 : Math.round((((hour - goldenHour(day)) % 24 + 24) % 24) * 60); return { day, era, minutes, turn: goal / YEAR_DAYS, lead: goal - day - goldenHour(day) / 24 - minutes / DAY };
 }
+// The day on which each season looks most like itself: full blossom, high green rice, red maples, deep snow.
+const PEAK = { spring: [3, 10], summer: [6, 20], autumn: [10, 10], winter: [0, 20] };
+/** That day in the year that puts it nearest to `today`. */
+export function seasonDate(name, today) { const [month, date] = PEAK[name], y = today.getFullYear(); return [y - 1, y, y + 1].map(year => new Date(year, month, date)).sort((a, b) => Math.abs(a - today) - Math.abs(b - today))[0]; }
 /** Hours of sunrise and sunset at 36° north, so winter days are short and people go home earlier. */
 export function sunTimes(turn) { const half = 6.1 + 1.25 * Math.sin((yearPart(turn) + .036) * Math.PI * 2); return { rise: 11.75 - half, set: 11.75 + half }; }
 /** Height of the sun as the sine of its altitude; below zero it is night. */
