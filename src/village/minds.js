@@ -15,6 +15,7 @@ import { stalls } from './plan.js';
 import { harsh } from './climate.js';
 import { HOURS, isChild, VOLUNTEERS } from './people.js';
 import { worship, feast, service, keeper, rounds } from './puja.js';
+import { errands, KIND, metUp, overCounter, speak } from './chatter.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const NEEDS = { food: 1 / 780, water: 1 / 520, rest: 1 / 1180, company: 1 / 1300, fun: 1 / 1000, clean: 1 / 1500 };
@@ -98,6 +99,7 @@ export function give(p, plan) { leaveLine(p); p.deal = null; p.plan = { ...plan,
 // ── Moving and doing, every frame ────────────────────────────────────────────
 /** Is this body on its way somewhere? Sets off on the next step of the plan if there is one. */
 function under(w, p, minutes) {
+  if (p.halt > w.t) return false;                                       // stopped on the way for a word with somebody
   if (p.pause > 0) { p.pause -= minutes; return false; } if (!p.plan) return false; if (!p.toAt && !p.doing) { if (!p.queue) begin(w, p); if (p.queue) { p.hidden = false; return wait(w, p); } if (!p.toAt) return false; }
   if (!p.doing) { p.hidden = false; return true; }
   if (p.row) { const r = p.row; r.s += r.dir * minutes * .16 / r.length; if (r.s > 1) { r.s = 1; r.dir = -1; } if (r.s < 0) { r.s = 0; r.dir = 1; } p.x = r.x + r.dx * r.s * r.length; p.z = r.z + r.dz * r.s * r.length; p.turn = Math.atan2(r.dx * r.dir, r.dz * r.dir); }
@@ -122,7 +124,7 @@ export function moveAll(w, minutes, guests) {
 /** The working half of a step, once a minute. */
 function work(w, p) {
   const s = p.plan.steps[p.plan.i], act = ACTS[s.act]; p.left -= 1; const enough = act?.each?.(w, p, s, 1); if (s.need) for (const k in s.need) p.needs[k] = clamp(p.needs[k] + s.need[k]);
-  if (p.left > 0 && !enough) return; act?.done?.(w, p, s); if (!p.plan) return; p.plan.i++; p.toAt = null; p.doing = false; if (p.plan.i >= p.plan.steps.length) finish(p);
+  if (p.left > 0 && !enough) return; act?.done?.(w, p, s); if (s.meet) metUp(w, p, s); if (s.heed) { delete p.heed?.[s.heed]; for (const q of w.people) if (['miller', 'water'].includes(q.job)) (q.thanks ??= {})[p.id] = { what: 'spade', t: w.t }; } if (!p.plan) return; p.plan.i++; p.toAt = null; p.doing = false; if (p.plan.i >= p.plan.steps.length) finish(p);
 }
 
 // ── Deciding ─────────────────────────────────────────────────────────────────
@@ -135,10 +137,11 @@ function eat(w, p, s, dt, from = p.home, part = 1) {
   m.homegrown += home; m.fed += kcal; p.needs.food = clamp(p.needs.food + .66 * part * kcal / want); p.needs.water = clamp(p.needs.water + .4); p.flask = 1; p.diet += (kinds / 9 - p.diet) * .2; w.works.bins.food += .05; if (kcal < want * .4 && part === 1) w.note(p, 'There was not much in the cupboard tonight.');
 }
 ACTS.eat = { done: (w, p) => eat(w, p) };
+ACTS.dine = { done: (w, p, s) => eat(w, p, s, 0, s.host ?? p.home) }; Object.assign(ACTS, KIND);
 // Khaja: the snack somebody carries out to whoever is bent over in the field, shared with the neighbours who came to help.
 const inField = (w, id) => w.people.filter(q => q.doing && q.at === id && q.plan?.kind === 'work');
 ACTS.khaja = { done(w, p, s) { const m = w.market, n = inField(w, s.for).length + 1, b = m.stock['bag:' + p.id] ??= {}; let kg = 0; for (const g of ['rice', 'veg', 'egg', 'fruit', 'soy', 'goods', 'milk']) { const got = Math.min(has(m, p.home, g) * .5, DIET[g] * .24 * n); b[g] = (b[g] ?? 0) + take(m, p.home, g, got); kg += got; } p.carry = { good: 'bag', kg: Math.max(.4, kg), kind: 'basket' }; } };
-ACTS.share = { done(w, p, s) { for (const q of inField(w, s.at)) { eat(w, q, null, 0, 'bag:' + p.id, .62); q.needs.company = clamp(q.needs.company + .1); warm(w, p.id, q.id, .01); w.note(q, `${p.name.split(' ')[0]} brought ${q.home === p.home ? 'my' : 'us'} lunch out to the field.`); q.fed = { by: p.id, t: w.t }; } p.needs.company = clamp(p.needs.company + .1); } };
+ACTS.share = { done(w, p, s) { for (const q of inField(w, s.at)) { eat(w, q, null, 0, 'bag:' + p.id, .62); q.needs.company = clamp(q.needs.company + .1); warm(w, p.id, q.id, .01); w.note(q, `${p.name.split(' ')[0]} brought ${q.home === p.home ? 'my' : 'us'} lunch out to the field.`); q.fed = { by: p.id, t: w.t }; (q.thanks ??= {})[p.id] = { what: 'lunch', t: w.t }; } p.needs.company = clamp(p.needs.company + .1); } };
 ACTS.lunch = { done(w, p) { if (w.meals < .9) return; w.meals -= 1; w.market.homegrown += 520; w.market.fed += 680; p.needs.food = clamp(p.needs.food + .66); p.needs.water = clamp(p.needs.water + .4); p.flask = 1; p.needs.company = clamp(p.needs.company + .12); p.diet += (.95 - p.diet) * .2; if (p.job !== 'pupil') handful(w, w.homeOf(p), 'hall', .4); } };          // everyone brings a handful of something for the pot
 const KHAJA = 'bringing a snack to the field', CANAL = 'clearing the canal with everyone (parma)';
 ACTS.sip = { done(w, p) { if (!w.works.dryTaps) { p.needs.water = clamp(p.needs.water + .7); p.flask = 1; w.works.tank = Math.max(0, w.works.tank - .0006); } } };
@@ -151,7 +154,7 @@ ACTS.pack = { done(w, p, s) { stow(w, p); pack(w, p, s.limit ?? 12, s.most); } }
 ACTS.swap = {
   each(w, p, s) {
     const place = places()[s.at], q = keeperAt(w, s.at); if (!s.deal) { if (place.stall && !q) return true; const home = w.homeOf(p), bag = w.market.stock['bag:' + p.id] ?? {}; s.deal = haggle(w, p, q, { hungry: clamp(1 - larder(w, home) / 2), late: place.stall && w.now.hour > (w.now.rest ? 12 : 10) ? 1 : 0 }); Object.assign(s.deal, { t: w.t, at: s.at, want: wants(w, home, bag).find(x => has(w.market, s.at, x.good) > .1)?.good ?? null, give: Object.keys(bag).sort((a, b) => bag[b] * w.market.worth[b] - bag[a] * w.market.worth[a])[0] ?? null }); p.deal = s.deal; if (!s.deal.want) return true; }
-    s.deal.step = Math.floor((w.t - s.deal.t) / 2); p.needs.company = clamp(p.needs.company + .006); if (q) q.needs.company = clamp(q.needs.company + .004); return w.t - s.deal.t > 2 + s.deal.rounds * 2;
+    s.deal.step = Math.floor((w.t - s.deal.t) / 2); if (q && !s.deal.talk && s.deal.with === q.id && (s.deal.talk = overCounter(w, p, q, s.deal))) p.left = Math.max(p.left, 16); if (s.deal.talk) return s.deal.talk.over; return !q && w.t - s.deal.t > 3;
   },
   done(w, p, s) {
     const place = places()[s.at], d = s.deal, q = d?.with && w.people.find(x => x.id === d.with), home = w.homeOf(p), m = w.market; p.deal = null; if (!d?.want) return; const keeper = place.stall ? w.homes.find(h => h.id === place.stall.home) : null, r = swap(w, p, s.at, keeper, d.rate); if (q && r.took > .05) { warm(w, p.id, q.id, d.rate < .98 ? .012 : d.rounds > 2 ? .003 : .007); p.last = { with: q.id, gave: r.gave, got: r.got, owed: r.owed, t: w.t }; q.last = { with: p.id, gave: r.got, got: r.gave, owed: -r.owed, t: w.t }; if (r.owed > .8 && keeper) w.note(p, `${q.name.split(' ')[0]} let us have ${listed(r.got)} on a promise.`); }
@@ -160,7 +163,7 @@ ACTS.swap = {
   },
 };
 ACTS.browse = { done(w, p, s) { const q = keeperAt(w, s.at); if (q) warm(w, p.id, q.id, .002); } };
-ACTS.repay = { done(w, p, s) { repay(w, p, s.arg); w.note(p, `Made good what we owed the ${w.homes.find(h => h.id === s.arg).name}s.`); } };
+ACTS.repay = { each(w, p, s) { if (!s.said) { s.said = true; speak(w, p, '[warm,give]Here is what we owed you. And thank you.'); } }, done(w, p, s) { repay(w, p, s.arg); for (const q of w.people) if (q.home === p.home) delete q.heed?.[`owe:${s.arg}`]; w.note(p, `Made good what we owed the ${w.homes.find(h => h.id === s.arg).name}s.`); } };
 ACTS.putAway = { done(w, p) { stow(w, p); unpackTo(w, p, p.home); } };
 ACTS.cup = { done(w, p) { if (!(w.cups >= 1)) { finish(p); return; } w.cups -= 1; p.tea = w.t; handful(w, w.homeOf(p), 'tea', .15); } };
 ACTS.chiya = { each(w, p) { p.needs.water = clamp(p.needs.water + .03); return !(p.tea >= 0); }, done(w, p) { p.tea = null; p.needs.fun = clamp(p.needs.fun + .06); } };
@@ -183,7 +186,7 @@ export function decide(w, p) {
   if (w.fire && VOLUNTEERS.includes(p.id) && p.health > .4) { const i = VOLUNTEERS.indexOf(p.id); if (w.fire.known) return i < 4 ? wish(99, w.fire.drill ? 'at the fire drill' : 'fighting the fire', 'alarm', p.at === 'firehouse' || p.hose ? [] : step('firehouse', 'crew', 2), step(w.fire.hydrant, 'work', 1), step(w.fire.at, 'door', 200, { act: 'hose', pose: 'hose' })) : wish(98, w.fire.drill ? 'at the fire drill' : 'keeping people clear of the fire', 'alarm', step(w.fire.at, 'door', 200, { act: 'seeFire', pose: 'stand' })); }
   if (p.sick > .55 && !night) { const open = !now.rest && h > 8.6 && h < 16.2 && p.told !== now.day; if (open) out.push(wish(9, 'going to the clinic', 'health', step('clinic', 'wait', 8), step('clinic', 'patient', 30, { act: 'treat' }))); out.push(wish(6.8, 'in bed with a cold', 'health', step(H, 'hearth', 90, { hide: true, need: { rest: .0012 } }))); }
   // Sleep: long at night, or a nap when worn out.
-  if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75)) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
+  if (night && n.food < .2 && n.rest > .06) out.push(wish(13, 'a late bite before bed', 'eat', step(H, 'hearth', 18, { act: 'eat' }))); if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75)) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
   // Food and drink.
   const meal = Math.max(Math.exp(-(((h - 7) / 1) ** 2)), Math.exp(-(((h - 12.4) / .8) ** 2)), Math.exp(-(((h - 18.8) / 1.1) ** 2))), hungry = (1 - n.food) ** 1.4 * 9 + meal * (n.food < .8 ? 4.2 : 0);
   if (!night || n.food < .1) { out.push(wish(hungry, h < 10 ? 'at breakfast' : h > 17 ? 'at dinner' : 'eating at home', 'eat', step(H, 'hearth', 26, { act: 'eat', need: { company: .002 } }))); if (w.meals > 1 && h > 11.4 && h < 14) out.push(wish(hungry + (p.job === 'pupil' ? 3 : .9), 'lunch at the hall', 'eat', step('hall', 'table', 26, { act: 'lunch' }))); }
@@ -201,12 +204,12 @@ export function decide(w, p) {
   // Home.
   const days = larder(w, home), busyHome = label => w.people.some(q => q !== p && q.home === p.home && q.plan?.label === label), m = w.market, open = id => w.t - (w.fair?.[id] ?? -99) < 4, front = H === 'store' ? 'any' : 'door';
   if (!child && h > 7.6 && h < 18 && !busyHome('shopping')) {
-    const lack = wants(w, home), miss = lack.reduce((a, x) => a + x.need, 0), stops = stalls.filter(s => s.home !== p.home && open(s.id) && lack.some(x => has(m, s.id, x.good) > .08)).sort((a, b) => lack.filter(x => has(m, b.id, x.good) > .08).length - lack.filter(x => has(m, a.id, x.good) > .08).length).slice(0, 3);
-    if (days < 2.4 || miss > 3 || (stops.length && miss > .8)) out.push(wish(3.5 + Math.max(0, 2.6 - days) * 2 + Math.min(1.3, miss * .22) + (stops.length ? .9 : 0) + (shift && !off ? -1.5 : 0), 'shopping', 'errand', step(H, front, 4, { act: 'pack' }), stops.map(s => step(s.id, 'buyer', 14, { act: 'swap' })), step('store', 'buyer', 14, { act: 'swap' }), step(H, front, 3, { act: 'putAway' })));
+    const lack = wants(w, home), miss = lack.reduce((a, x) => a + x.need, 0), stops = stalls.filter(s => s.home !== p.home && open(s.id) && lack.some(x => has(m, s.id, x.good) > .08)).sort((a, b) => lack.filter(x => has(m, b.id, x.good) > .08).length - lack.filter(x => has(m, a.id, x.good) > .08).length).slice(0, 3), told = stops.some(s => p.heed?.[`stall:${s.id}`]);
+    if (days < 2.4 || miss > 3 || (stops.length && miss > (told ? .3 : .8))) out.push(wish(3.5 + Math.max(0, 2.6 - days) * 2 + Math.min(1.3, miss * .22) + (stops.length ? .9 : 0) + (told ? .9 : 0) + (shift && !off ? -1.5 : 0), 'shopping', 'errand', step(H, front, 4, { act: 'pack' }), stops.map(s => step(s.id, 'buyer', 14, { act: 'swap' })), step('store', 'buyer', 14, { act: 'swap' }), step(H, front, 3, { act: 'putAway' })));
   }
   if (!child && h > 9.6 && h < 16.8 && bad < .4 && !p.wheels && (!shift || off || ['elder', 'cook', 'veg'].includes(p.job)) && !busyHome(KHAJA)) { const q = w.people.find(q => q !== p && q.home === p.home && q.doing && q.plan?.kind === 'work' && /^(paddy|plot)/.test(q.at ?? '') && q.needs.food < .5); if (q && days > .8) out.push(wish(5.4 + (.5 - q.needs.food) * 7, KHAJA, 'errand', step(H, front, 5, { act: 'khaja', for: q.at }), step(q.at, 'door', 9, { act: 'share', pose: 'talk', need: { company: .006 } }), step(H, front, 2, { act: 'putAway' }))); }
   // A favour is made good as soon as there is something to make it good with.
-  if (!child && h > 9 && h < 18.5 && !busyHome('making good a favour')) { const d = debtOf(w, home); if (d && d.rice > .8 && now.day - d.since > 1) { const can = spare(w, home).reduce((a, x) => a + x.kg * m.worth[x.good], 0), to = w.homes.find(q => q.id === d.to); if (can > Math.min(2, d.rice * .6)) out.push(wish(3.3 + Math.min(1.6, d.rice * .25) + (shift && !off ? -1.4 : 0), 'making good a favour', 'errand', step(H, front, 3, { act: 'pack', most: d.rice * 1.05 }), step(to.place, to.place === 'store' ? 'buyer' : 'door', 7, { act: 'repay', arg: d.to }), step(H, front, 2, { act: 'putAway' }))); } }
+  if (!child && h > 9 && h < 18.5 && !busyHome('making good a favour')) { const d = debtOf(w, home), asked = d && p.heed?.[`owe:${d.to}`] ? 1.3 : 0; if (d && d.rice > .8 && now.day - d.since > (asked ? 0 : 1)) { const can = spare(w, home).reduce((a, x) => a + x.kg * m.worth[x.good], 0), to = w.homes.find(q => q.id === d.to); if (can > Math.min(2, d.rice * .6)) out.push(wish(3.3 + asked + Math.min(1.6, d.rice * .25) + (shift && !off ? -1.4 : 0), 'making good a favour', 'errand', step(H, front, 3, { act: 'pack', most: d.rice * 1.05 }), step(to.place, to.place === 'store' ? 'buyer' : 'door', 7, { act: 'repay', arg: d.to }), step(H, front, 2, { act: 'putAway' }))); } }
   if (n.clean < .55 && (h > 18 || h < 8)) out.push(wish(2 + (1 - n.clean) * 5, 'in the bath', 'wash', step(H, 'hearth', 24, { act: 'wash', hide: true, need: { rest: .0006 } })));
   const line = w.laundry[p.home]; if (!child && H !== 'store') { if (!line && h > 7.4 && h < 10.5 && climate.rain < .05 && climate.cloud < .7 && (now.day + home.n) % 2 === 0 && !w.people.some(q => q !== p && q.home === p.home && q.plan?.label === 'hanging out washing')) out.push(wish(shift && !off ? 3 : 5.2, 'hanging out washing', 'errand', step(H, 'laundry', 14, { act: 'launder' }))); if (line && (h > 15.5 || climate.rain > .15)) out.push(wish(climate.rain > .15 ? 6.6 : 4, 'taking in the washing', 'errand', step(H, 'laundry', 8, { act: 'takeIn' }))); }
   // Things the village does together.
@@ -215,7 +218,7 @@ export function decide(w, p) {
   // Market: every fourth day the whole square, on other mornings a stall or two. Families bring what they have too much of.
   const mine = stalls.findIndex(q => q.home === p.home && tends(w, q) === p), haat = now.rest && h > 6.9 && h < 11.8; if (mine >= 0 && bad < .4 && (haat || (!now.rest && (now.day + mine) % 2 === 0 && h > 6.9 && h < 9.6)) && spare(w, home).reduce((a, x) => a + (stalls[mine].goods.includes(x.good) ? x.kg * m.worth[x.good] : 0), 0) > (haat ? .5 : 1.6)) out.push(wish(haat ? 9 : 7.8, 'selling at the market', 'work', step(H, front, 5, { act: 'packFair', goods: stalls[mine].goods }), step(stalls[mine].id, 'seller', 330, { act: 'sell', need: { company: .002 } }), step(H, front, 4, { act: 'putAway' })));
   const out1 = stalls.filter(q => open(q.id)); if (out1.length && bad < .4 && (now.rest || !shift)) { const s1 = dice.pick(out1); out.push(wish(3.2 + n.fun * -1.4 + (1 - n.company) * 2, 'at the market', 'event', step(s1.id, 'buyer', 6, { act: 'browse', need: { company: .006, fun: .008 } }), step('plaza', 'chat', 24, { need: { company: .008 } }))); }
-  out.push(...worship(w, p, { h, bad, shift, off, child, H, front, alone: 1 - n.company, wish }));
+  out.push(...worship(w, p, { h, bad, shift, off, child, H, front, alone: 1 - n.company, wish }), ...errands(w, p, { h, bad, child, shift, off, H, front, wish }));
   // Free time, by taste.
   const like = k => p.likes.includes(k) ? 1.45 : .8, bored = 1 - n.fun, alone = 1 - n.company, free = shift && !off ? -1.6 : 0; if (!child && w.cups >= 1 && h > 6.8 && h < 18) out.push(wish(1.1 + alone * 3.4 * like('talk') + (1 - n.water) * 2 + (h < 8.6 || h > 15.6 ? .7 : 0) + (climate.temperature < 8 ? .4 : 0) + free * .8, 'tea and talk at Maya’s stall', 'social', step('tea', 'buyer', 2, { act: 'cup' }), step('tea', 'cup', 22, { act: 'chiya', need: { company: .009, fun: .004 } })));
   if (child) out.push(wish(1.6 + bored * 5.5 + free, 'playing', 'play', step(dice.chance(.72) ? 'playground' : 'plaza', dice.chance(.8) ? 'play' : 'any', 40, { pose: 'play', need: { fun: .011, company: .006 } })));
@@ -240,7 +243,7 @@ function pick(list, p, w, bad) {
 export function livePerson(w, p) {
   const n = p.needs, asleep = p.plan?.kind === 'sleep' && p.doing; for (const k in NEEDS) n[k] = clamp(n[k] - NEEDS[k] * (asleep && k !== 'clean' ? .35 : 1) * (k === 'rest' && p.plan?.kind === 'work' ? 1.15 : 1) * (k === 'water' && w.climate.temperature > 26 ? 1.5 : 1));
   // Body: hunger, cold and tiredness wear it down; good food and rest build it up.
-  p.health = clamp(p.health + ((n.food < .08 ? -.0007 : .00012) + (n.water < .05 ? -.0008 : 0) + (n.rest < .08 ? -.0003 : 0) + (p.diet - .55) * .00012) - p.sick * .00022, .05, 1); p.sick = Math.max(0, p.sick - (.00016 + p.health * .00012 + (asleep ? .0002 : 0)));
+  p.health = clamp(p.health + ((n.food < .08 ? -.0007 : .00012) + (n.water < .05 ? -.0008 : 0) + (n.rest < .08 ? -.0003 : 0) + (p.diet - .55) * .00012) - p.sick * .00011, .05, 1); p.sick = Math.max(0, p.sick - (.00009 + p.health * .00007 + (asleep ? .00012 : 0)));
   const feels = n.food * .16 + n.water * .1 + n.rest * .16 + n.company * .17 + n.fun * .17 + n.clean * .06 + p.health * .18, sky = (1 - w.climate.cloud * .5) * .04 - (w.fire && !w.fire.drill ? .1 : 0) - (w.works.on[w.homeOf(p).place] < .3 ? .06 : 0) + (w.worry?.[p.home] > 3 ? -.03 : 0) + w.signs.blossom * .03; p.mood += (clamp(feels * 1.12 + sky) - p.mood) * .006;
   if (p.doing && p.plan?.kind === 'work' && n.water < .3 && p.flask > 0) { n.water += .32; p.flask -= .5; }          // everyone takes a bottle to work
   if (p.doing && p.plan) work(w, p);
@@ -251,11 +254,3 @@ export function livePerson(w, p) {
     const plan = decide(w, p); if (plan) { p.lastLabel = plan.label; give(p, plan); } else p.pause = 6; }
 }
 function keep(w, p) { if (p.carry && p.carry.good === 'bag') return; }
-
-const SOLEMN = new Set(['sleep', 'fish', 'dance', 'exercise', 'pray', 'ring', 'offer', 'wash', 'pour', 'scoop', 'bless', 'aarti', 'clapping', 'singing', 'madal', 'jhyali']);
-/** People standing near each other with nothing pressing fall into talk, and get to know each other. */
-export function mingle(w) {
-  const idle = w.people.filter(p => p.doing && !p.hidden && p.plan && ['social', 'event', 'stroll', 'rest', 'eat', 'worship'].includes(p.plan.kind) && !SOLEMN.has(p.pose)); for (const p of idle) if (p.talk && !idle.some(q => q.id === p.talk && q.talk === p.id)) p.talk = null;
-  for (const p of idle) if (!p.talk) { let best = null, near = 3.1; for (const q of idle) if (q !== p && !q.talk) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < near && d > .2) { near = d; best = q; } } if (best && w.dice.chance(.4)) { p.talk = best.id; best.talk = p.id; } }
-  for (const p of idle) if (p.talk) { const q = w.people.find(q => q.id === p.talk), key = [p.id, q.id].sort().join('+'); w.bonds[key] = clamp((w.bonds[key] ?? .3) + .0009); p.needs.company = clamp(p.needs.company + .004); if (p.sick > .3 && w.dice.chance(.0012 * p.sick) && q.sick < .05) { q.sick = .5; w.note(q, `Caught a cold, probably from ${p.name.split(' ')[0]}.`); } if (w.dice.chance(.03)) p.talk = null; }
-}

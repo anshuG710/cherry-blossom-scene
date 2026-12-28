@@ -126,7 +126,7 @@ export const ACTS = {
 };
 
 /** The stretch of water where the fish are feeding, that is not too far and not too crowded. */
-export function whereToFish(w, p) { let best = null; for (const id of ['pier', 'bankBend', 'bankRun', 'bankPool', 'pond']) { const place = places()[id], go = prospect(w.wild, place.reach, w.now, w.climate), there = w.people.filter(q => q !== p && q.plan?.steps.some(s => s.at === id && s.act === 'fish')).length; if (there >= 2) continue; const s = go - there * .15 - Math.hypot(place.gate.x - p.x, place.gate.z - p.z) * .003 - (id === 'pond' && p.job === 'fisher' ? .2 : 0); if (go > .06 && (!best || s > best.s)) best = { id, go, s }; } return best; }
+export function whereToFish(w, p) { let best = null; for (const id of ['pier', 'bankBend', 'bankRun', 'bankPool', 'pond']) { const place = places()[id], go = prospect(w.wild, place.reach, w.now, w.climate), there = w.people.filter(q => q !== p && q.plan?.steps.some(s => s.at === id && s.act === 'fish')).length; if (there >= 2) continue; const s = go - there * .15 - Math.hypot(place.gate.x - p.x, place.gate.z - p.z) * .003 - (id === 'pond' && p.job === 'fisher' ? .2 : 0) + (p.tip?.at === place.reach && w.t - p.tip.t < 1800 ? .35 : 0); if (go > .06 && (!best || s > best.s)) best = { id, go, s }; } return best; }
 const nearest = (list, w, p, places) => list.reduce((a, b) => { const d = id => Math.hypot(places[id].gate.x - p.x, places[id].gate.z - p.z); return d(a) <= d(b) ? a : b; });
 const early = w => w.now.hour < 9;
 

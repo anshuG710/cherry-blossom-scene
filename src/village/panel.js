@@ -1,6 +1,8 @@
 // The village in words and figures, and a card for whoever you tap. Everything shown is read from the simulation.
+import { tidings, wishes, aboutOthers } from './tidings.js';
+import { read, toGuest, tieOf } from './chatter.js';
 import * as THREE from 'three';
-import { JOBS, kin } from './people.js';
+import { JOBS } from './people.js';
 import { places } from './spots.js';
 import { LIMITS } from './works.js';
 import { SEASON_DAYS, sunTimes } from './calendar.js';
@@ -8,8 +10,8 @@ import { sites } from './plan.js';
 import { startFire } from './world.js';
 import { sayHello, busyWith, placeName } from './talk.js';
 import { clamp } from './random.js';
-import { counters, onShow, judge, strike, settle, guestOf, LOTS } from './guest.js';
-import { amount, listed } from './barter.js';
+import { counters, onShow, judge, strike, settle, guestOf, greet, LOTS } from './guest.js';
+import { amount, listed, bondOf } from './barter.js';
 import { GOODS } from './market.js';
 import { SPECIES, REACHES } from './shoals.js';
 import { ground } from '../landscape.js';
@@ -29,6 +31,7 @@ function line(name, days, read, show) {
   svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); at(Math.round(clamp((e.clientX - r.left) / r.width) * (values.length - 1))); }); svg.addEventListener('pointerleave', () => at(values.length - 1)); return h('div', { class: 'v-line' }, h('span', {}, name), out, svg);
 }
 
+const ASK = { news: 'What is new?', hello: 'How is it going?', need: 'Do you need anything?', others: 'And the neighbours?' };
 export function makeVillagePanel({ world, village, hours, camera, controls, canvas, solids = null, busy = () => false, onFollow = () => {}, visitor = { at: () => null, fish: () => [], give() {}, goTo: null } }) {
   const open = document.getElementById('village-open'), card = h('section', { id: 'village-card', class: 'feature-card village-card', 'aria-label': 'The village', hidden: true }), note = h('button', { class: 'village-note', hidden: true, type: 'button' }), place = document.querySelector('.place span:last-child'); document.body.append(card, note);
   let tab = 'today', who = null, greeted = {}, said = '', due = 0, shown = '', followed = null, fly = null, told = world.news[0]?.t ?? 0, noteFor = 0; const at = new THREE.Vector3(), was = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), goal = new THREE.Vector3(), look = new THREE.Vector3(), sight = new THREE.Raycaster(); let peek = 0, clear = 0, ending = false;
@@ -57,10 +60,10 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
       h('h3', {}, 'Safety'), h('p', { class: 'v-quiet' }, 'Eight volunteers, seven hydrants, and a third of the tank kept back for fire.'), h('div', { class: 'v-actions' }, h('button', { type: 'button', disabled: !!world.fire, onclick: () => { startFire(world, ['homeE1', 'workshop', 'hall', 'store'][world.fires % 4], true); draw(); } }, world.fire ? world.fire.drill ? 'Drill under way' : 'Fire!' : 'Hold a fire drill'))];
   }
   function someone(p) {
-    const n = p.needs, home = world.homes.find(q => q.id === p.home), where = placeName(world, p), near = world.people.filter(q => q !== p).map(q => ({ q, tie: kin(p, q), bond: world.bonds[[p.id, q.id].sort().join('+')] ?? (q.home === p.home ? .5 : 0) })).filter(o => o.tie !== 'friend' || o.bond > .31).sort((a, b) => (b.q.home === p.home) - (a.q.home === p.home) || b.bond - a.bond).slice(0, 6);
+    const n = p.needs, home = world.homes.find(q => q.id === p.home), where = placeName(world, p), near = world.people.filter(q => q !== p).map(q => ({ q, tie: tieOf(world, p, q), bond: bondOf(world, p.id, q.id) })).filter(o => !/neighbour$/.test(o.tie) || o.bond > .40).sort((a, b) => (b.q.home === p.home) - (a.q.home === p.home) || (b.tie === 'not on speaking terms') - (a.tie === 'not on speaking terms') || b.bond - a.bond).slice(0, 8);
     return [head(`${cap(JOBS[p.job])}, ${p.age} · ${home.name} home`, p.name, true), h('p', { class: 'v-lead' }, `${cap(busyWith(world, p))}${where && !p.away ? `, ${where}` : ''}.`), h('p', { class: 'v-quiet' }, p.about),
-      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => { greeted[p.id] = (greeted[p.id] ?? -1) + 1; said = sayHello(world, p, greeted[p.id]); const a = village.crowd.of(p.id); if (a) { a.met = -99; a.greet = 0; } draw(); } }, 'Say hello'), h('button', { type: 'button', 'aria-pressed': String(followed === p.id && !ending), disabled: !!p.away, onclick: () => followed === p.id && !ending ? release() : follow(p.id) }, followed === p.id && !ending ? 'Stop following' : 'Walk along')),
-      said ? h('blockquote', { 'aria-live': 'polite' }, said) : null, h('h3', {}, 'How they are'), meter('Fed', n.food, percent(n.food), n.food < .25), meter('Rested', n.rest, percent(n.rest), n.rest < .22), meter('Company', n.company, percent(n.company), n.company < .22), meter('Joy', n.fun, percent(n.fun), n.fun < .15), meter('Health', p.health, p.sick > .1 ? 'a cold' : percent(p.health)),
+      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => talkTo(p, 'hello') }, 'Say hello'), h('button', { type: 'button', 'aria-pressed': String(followed === p.id && !ending), disabled: !!p.away, onclick: () => followed === p.id && !ending ? release() : follow(p.id) }, followed === p.id && !ending ? 'Stop following' : 'Walk along')),
+      said ? h('blockquote', { 'aria-live': 'polite' }, said) : null, greeted[`${p.id} hello`] !== undefined && !p.away && p.pose !== 'sleep' ? h('div', { class: 'v-ask', role: 'group', 'aria-label': `Ask ${p.name.split(' ')[0]}` }, ...Object.entries(ASK).map(([key, words]) => h('button', { type: 'button', onclick: () => talkTo(p, key) }, words))) : null, h('h3', {}, 'How they are'), meter('Fed', n.food, percent(n.food), n.food < .25), meter('Rested', n.rest, percent(n.rest), n.rest < .22), meter('Company', n.company, percent(n.company), n.company < .22), meter('Joy', n.fun, percent(n.fun), n.fun < .15), meter('Health', p.health, p.sick > .1 ? 'a cold' : percent(p.health)),
       h('h3', {}, 'Close to'), h('ul', { class: 'v-ties' }, ...near.map(({ q, tie }) => h('li', {}, h('button', { type: 'button', onclick: () => meet(q.id) }, q.name, h('small', {}, tie))))), ...(p.log.length ? [h('h3', {}, 'Lately'), h('ul', { class: 'v-news' }, ...p.log.slice(0, 5).map(l => h('li', {}, h('time', {}, ago(world, l.t)), l.text)))] : [])];
   }
   // ── The market: who is open, and the visitor's own swapping, with both sides on a pair of scales ──
@@ -91,6 +94,11 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
     card.replaceChildren(...(p ? someone(p) : TABS[tab][1]()).filter(Boolean), ...(p ? [] : [h('nav', { class: 'v-tabs', 'aria-label': 'Village pages' }, ...Object.entries(TABS).map(([id, [name]]) => h('button', { type: 'button', 'aria-pressed': String(id === tab), onclick: () => { tab = id; counter = null; draw(); } }, name)))])); card.scrollTop = keep; if (focus >= 0) card.querySelectorAll('button')[focus]?.focus({ preventScroll: true });
   }
   function show() { card.hidden = false; open?.setAttribute('aria-expanded', 'true'); document.body.classList.add('with-village'); draw(); } function shut() { card.hidden = true; who = null; said = ''; release(); open?.setAttribute('aria-expanded', 'false'); document.body.classList.remove('with-village'); }
+  /** Say something to somebody and hear what comes back: on the card, over their head, and out loud. */
+  function talkTo(p, what) {
+    const n = greeted[`${p.id} ${what}`] = (greeted[`${p.id} ${what}`] ?? -1) + 1, lines = { news: tidings, need: wishes, others: aboutOthers }[what]?.(world, p), line = what === 'hello' || !lines ? sayHello(world, p, n) : lines.length ? lines[n % lines.length] : '[calm]Nothing that you have not heard already.'; said = read(line).text;
+    if (!p.away && !p.hidden && p.pose !== 'sleep') { toGuest(world, p, line); const a = village.crowd.of(p.id); if (a) a.met = village.crowd.clock; } if (n < 3) greet(world, p.id, what === 'hello' ? .02 : .012); draw();
+  }
   function meet(id) { who = id; said = ''; show(); if (followed && followed !== id) follow(id); }
 
   // ── Walking along with somebody ──

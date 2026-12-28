@@ -49,12 +49,12 @@ export function fancy(w, home, g) { if (!home) return 1; const s = STOCK[g]; if 
  * the village store, where a family's notches count as well. Says what went each way.
  */
 export function swap(w, p, place, keeper, rate = 1, { list = null, limit = 17 } = {}) {
-  const m = w.market, home = w.homeOf(p), b = bag(w, p), got = {}, gave = {}; let paid = 0, took = 0, room = limit - weight(b), tally = 0, owed = 0;
-  const pay = cost => { // Goods first, best liked by the other side first; then the notched stick; then a promise.
-    let left = cost; for (const [g, at] of Object.keys(b).filter(g => b[g] > .005 && !got[g]).map(g => [g, m.worth[g] * fancy(w, keeper, g)]).sort((x, y) => y[1] / m.worth[y[0]] - x[1] / m.worth[x[0]])) { if (left < .01) break; const kg = Math.min(b[g], left / at); b[g] -= kg; put(m, place, g, kg); gave[g] = (gave[g] ?? 0) + kg; left -= kg * at; room += kg; }
+  const m = w.market, home = w.homeOf(p), b = bag(w, p), got = {}, gave = {}; let paid = 0, took = 0, room = limit - weight(b), tally = 0, owed = 0; const buying = list ?? wants(w, home, b), wanted = new Set(buying.map(x => x.good));
+  const pay = cost => { // Goods first, best liked by the other side first, but never what they have come for; then the notched stick; then a promise.
+    let left = cost; for (const [g, at] of Object.keys(b).filter(g => b[g] > .005 && !got[g] && !wanted.has(g)).map(g => [g, m.worth[g] * fancy(w, keeper, g)]).sort((x, y) => y[1] / m.worth[y[0]] - x[1] / m.worth[x[0]])) { if (left < .01) break; const kg = Math.min(b[g], left / at); b[g] -= kg; put(m, place, g, kg); gave[g] = (gave[g] ?? 0) + kg; left -= kg * at; room += kg; }
     if (left > .01 && !keeper) { const n = Math.min(left, Math.max(0, m.tally[home.id] ?? 0)); if (n > 0) { notch(m, home.id, -n); tally += n; left -= n; } } return left;
   };
-  for (const x of list ?? wants(w, home, b)) {
+  for (const x of buying) {
     const g = x.good, there = has(m, place, g); if (there < .03 || room < .1) continue; const at = m.worth[g] * rate; let kg = Math.min(x.kg, room, there * ((GOODS[g].target ?? 9) < 10 ? .5 : 1)); if (kg < .02) continue;
     let short = pay(kg * at); if (short > .01) { const trust = keeper ? 1.2 + 5 * Math.max(0, bondBetween(w, home, keeper) - .28) - (m.favours[`${home.id}>${keeper.id}`] ?? 0) : (x.need > .7 ? 2.5 : .4) + Math.min(0, m.tally[home.id] ?? 0), promise = clamp(Math.min(short, trust), 0, short); short -= promise; if (keeper) owe(w, home.id, keeper.id, promise); else notch(m, home.id, -promise); owed += promise; kg -= short / at; }
     if (kg < .02) continue; const real = take(m, place, g, kg); got[g] = (got[g] ?? 0) + real; b[g] = (b[g] ?? 0) + real; room -= real; took += real * m.worth[g];

@@ -1,6 +1,8 @@
 // Puts the village on the ground: raises every building and yard as a few merged meshes per quarter, hides small things
 // that are too far away to see, hangs the doors, and tells the shaders how brightly each home is lit.
 import * as THREE from 'three';
+import { welcome } from './tidings.js';
+import { toGuest } from './chatter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sites, toWorld, siteAt, teaStall, POLES, pati, ghat, spout, shrine } from './plan.js';
 import { ground } from '../landscape.js';
@@ -81,6 +83,8 @@ export function makeVillage(scene, tier, world, river) {
 
   const crowd = makeCrowd(root, world, tier), beasts = makeBeasts(root, world, tier, POLES.map(p => ({ ...p, y: ground(p.x, p.z) })));
   const life = makeLife(root, world, smoke, id => info[id]?.tall ?? (sites[id].kind === 'home' ? 6.6 : 5));
+  // Whoever is walked up to says something, unless they are in the middle of a talk. Not everybody at once.
+  let spoke = -9; crowd.onGreet = p => { if (p.chat || crowd.clock - spoke < 5) return false; const line = welcome(world, p); if (!line) return false; spoke = crowd.clock; toGuest(world, p, line); return true; };
   const schools = makeSchools(root, world, river), anglers = makeAnglers(root, world, crowd, schools, river);
   const waterworks = makeWaterworks(root, world, river), temple = makeTemple(root, world, crowd, river, { info, water: fields.water, light: life.light }), lit = shared.uHomeLit.value;
   function showScans(eye) { for (const s of scans) { const d = eye.distanceTo(s.sphere.center) - s.sphere.radius, here = d < (s.close.visible ? 17 : 14) * (build.lite ? .55 : 1); s.close.visible = here; if (s.away) s.away.visible = !here && d < (build.lite ? 34 : 78); } } let doorsStill = false, mirrored = false;
