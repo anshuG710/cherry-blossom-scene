@@ -1,0 +1,23 @@
+/* ── Words over people's heads, their names, and the line to write in ── */
+#company{position:fixed;inset:0;z-index:3;overflow:hidden;pointer-events:none;contain:strict}
+.photo #company{visibility:hidden}
+.said{position:absolute;left:0;top:0;width:max-content;max-width:min(250px,70vw);padding:9px 14px;border-radius:18px;background:#fffaf1f2;color:var(--ink);font-size:14px;line-height:1.4;box-shadow:0 6px 22px #0b161640;overflow-wrap:anywhere;opacity:1;transition:opacity .35s;will-change:transform}
+.said p{margin:0;animation:said .22s ease both}.said b{display:block;font-size:11px;font-weight:600;color:#9a4a61;margin-bottom:1px}
+.said:after{content:'';position:absolute;left:calc(50% + var(--tail,0px));bottom:-6px;width:14px;height:14px;margin-left:-7px;background:inherit;border-radius:0 0 4px 0;transform:rotate(45deg);clip-path:polygon(100% 0,100% 100%,0 100%)}
+.said.own{background:#fbe3e8f2}.said.away:after,.said-dock .said:after{display:none}.said.gone{opacity:0}
+.said-dock{position:absolute;left:var(--edge);top:200px;display:flex;flex-direction:column;align-items:flex-start;gap:8px}.said-dock .said{position:static}
+@keyframes said{from{opacity:0;transform:translateY(5px)}}
+.name-tag{position:absolute;left:0;top:0;display:flex;align-items:center;gap:7px;padding:5px 11px;border:0;border-radius:14px;background:#16201fa8;color:var(--cream);font:500 12.5px/1.2 inherit;font-family:inherit;white-space:nowrap;cursor:pointer;pointer-events:auto;will-change:transform}
+.name-tag[hidden]{display:none}.name-tag:before{content:'';width:8px;height:8px;border-radius:50%;background:var(--shirt);box-shadow:0 0 0 1.5px #fff8ecb0}.name-tag b{font-weight:500}.name-tag span{color:var(--soft);font-weight:400}.name-tag span:before{content:'· '}
+.name-tag:hover{background:#16201fe0}.name-tag.far span{display:none}
+#say-bar{display:flex;flex:0 1 380px;align-items:center;gap:6px;padding:4px 4px 4px 16px;border:1px solid var(--line);border-radius:24px;background:var(--sheet);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}#say-bar[hidden]{display:none}
+#say-bar label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}#say-bar input{flex:1;min-width:0;height:34px;padding:0;border:0;outline:0;background:none;color:var(--cream);font:inherit;font-size:16px}#say-bar:focus-within{border-color:var(--petal)}#say-bar input::placeholder{color:var(--faint)}
+#say-bar button{min-height:36px;width:36px;padding:0;border:0;background:#fff4e0eb;color:var(--ink);font-size:16px}
+.chat-people{list-style:none;margin:0 0 10px;padding:0 0 8px;max-height:150px;overflow:auto;border-bottom:1px solid var(--line);flex-shrink:0}.chat-people[hidden]{display:none}
+.chat-people li{display:flex;align-items:center;gap:8px;min-height:40px;font-size:13px}.chat-people i{flex:none;width:9px;height:9px;border-radius:50%}.chat-people b{font-weight:500;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-people span{flex:1;color:var(--soft);font-size:12px}
+.chat-people button{min-height:32px;padding:0 14px;border:0;border-radius:16px;background:#f3e2cb;color:var(--ink);font:500 12px/1 inherit;font-family:inherit;cursor:pointer}.chat-people button:disabled{opacity:.4;cursor:default}
+@media(max-width:760px){
+  #say-bar{flex-basis:100%}.angling #benches-toggle{display:none}.said{font-size:13.5px;max-width:min(220px,64vw)}.said-dock{top:190px;left:12px}
+  .angling .explore-tools:has(#say-bar:not([hidden]))~#activity-status{transform:translate(-50%,52px)}
+}
+@media(prefers-reduced-motion:reduce){.said p{animation:none}}

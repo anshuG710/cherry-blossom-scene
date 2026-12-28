@@ -11,6 +11,7 @@ export const ACTIONS = {
   reel: { name: 'Fish and cook', keys: ['Space'] },
   jump: { name: 'Jump', keys: ['Space'] },
   interact: { name: 'Do what is close by', keys: ['KeyF'] },
+  talk: { name: 'Talk to everybody here', keys: ['KeyT'] },
   lookLeft: { name: 'Look left', keys: ['KeyQ', 'KeyJ'] },
   lookRight: { name: 'Look right', keys: ['KeyE', 'KeyL'] },
   lookUp: { name: 'Look up', keys: ['KeyI'] },

@@ -37,7 +37,7 @@ import { makeHouse } from './house.js';
 import { makeShelters } from './shelter.js';
 import { makeBridge } from './bridge.js';
 import { makeWalking } from './walking.js';
-import { walkHeight, logs as fireSeats } from './navigation.js';
+import { walkHeight, canWalk, logs as fireSeats } from './navigation.js';
 import { initialQuality, drawnInSoftware, qualityLevels, adaptiveQuality, build, liteSteps, litePacer, framePacer } from './performance.js';
 import { benchPlaces, byHearth, hearth, hutPlaces, pagoda, secondTree, shelterPlaces } from './places.js';
 import { makeScenery } from './scenery.js';
@@ -48,7 +48,10 @@ import { makePail } from './pail.js';
 import { weigh, VARIETIES } from './angling.js';
 import { makeHearth } from './hearth.js';
 import { makeCookout } from './cookout.js';
+import { makeResting, upFrom } from './company/resting.js';
+import { makeCompany } from './company/company.js';
 import { makeDevotee } from './village/devotee.js';
+import { ring as ringBell, lightLamp, floatLamp } from './village/puja.js';
 import { makeReady } from './ready.js';
 import { makeJapan } from './japan.js';
 import { makeControls } from './controls.js';
@@ -130,10 +133,11 @@ const walking=makeWalking({scene,camera,controls,input,avatar:listener,bump:(fro
 const pad=makePad(input),stream=makeStreamFish(scene),pail=makePail(scene,listener,stream),fire=makeHearth(scene);
 const outing={scene,avatar:listener,pad,pail,stream,walking,camera,controls,input,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
  begin(){villagers.leave();window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}};
-const fishing=makeFishing({...outing,ecosystem,river,stones:meadow.stones,shoals:village.schools,open:(x,z)=>!village.crowd.actors.some(q=>q.here&&Math.hypot(q.x-x,q.z-z)<1.1),grill:()=>cookout.start()}),cookout=makeCookout({...outing,fire,fish:()=>fishing.start()});
-const devotee=makeDevotee({world,village,avatar:listener,walking,say:pad.say,begin:()=>outing.begin(),tools:$('avatar-tools'),ready:()=>avatarUnlocked&&!listenShot&&!fishing.active&&!cookout.active});
+const fishing=makeFishing({...outing,ecosystem,river,stones:meadow.stones,shoals:village.schools,open:(x,z)=>!village.crowd.actors.some(q=>q.here&&Math.hypot(q.x-x,q.z-z)<1.1),grill:()=>cookout.start(),others:()=>company.spots()}),cookout=makeCookout({...outing,fire,fish:()=>fishing.start(),taken:()=>company.cooks(),guest:()=>company.guest(),give:(to,gift)=>company.give(to,gift),full:()=>company.byTheFire()});
+const devotee=makeDevotee({world,village,avatar:listener,walking,say:pad.say,begin:()=>outing.begin(),tools:$('avatar-tools'),others:()=>company.spots(),ready:()=>avatarUnlocked&&!listenShot&&!fishing.active&&!cookout.active&&!resting.active});
 /** The visitor is up and about: the camera keeps close to them. */
-const atWork=()=>fishing.active||cookout.active,rested=()=>{fishing.cancel();cookout.cancel();},onFoot=()=>walking.enabled||atWork();
+const resting=makeResting({avatar:listener,walking,camera,controls,taken:()=>company.spots(),say:pad.say,begin:()=>outing.begin(),risen:()=>walking.set(true)});
+const atWork=()=>fishing.active||cookout.active,rested=()=>{fishing.cancel();cookout.cancel();resting.stand(true);},onFoot=()=>walking.enabled||atWork()||resting.busy;
 // Yozakura: after dark warm lamps light the old cherry from below, at its foot, on the bank and from the water's edge.
 const blossomLight=new THREE.PointLight('#ffe3cf',0,24,1.6);blossomLight.position.set(-4.6,1.9,1.2);if(!lite)scene.add(blossomLight);
 // One painted map carries all lantern light; a real light per lantern would be slow and stall at every dusk.
@@ -257,9 +261,10 @@ const zoom=makeZoom({camera,controls,input,pick,leash:()=>walking.moving,ready:(
  return home;
 }});
 /** Would a step from here run into something standing there: a table, a barrel, a wall? Felt for at knee and at chest height. */
-const feeler=new THREE.Ray(),bumps=(from,to)=>{const dx=to.x-from.x,dz=to.z-from.z,far=Math.hypot(dx,dz);if(far<1e-5)return false;const y=Math.max(walkHeight(from.x,from.z),walkHeight(from.x+dx/far*.4,from.z+dz/far*.4));for(const h of [.46,1.0]){feeler.origin.set(from.x,y+h,from.z);feeler.direction.set(dx/far,0,dz/far);if(solids.cast(feeler,.3+far))return true;}return village.crowd.inTheWay(from,to);};
+// Whoever has got inside something, a stone block say, meets its walls from behind wherever they turn: they may walk out.
+const feeler=new THREE.Ray(),trapped=()=>{feeler.direction.negate();const behind=solids.cast(feeler,.7);feeler.direction.negate();return !!behind?.inside;},bumps=(from,to)=>{const dx=to.x-from.x,dz=to.z-from.z,far=Math.hypot(dx,dz);if(far<1e-5)return false;const y=Math.max(walkHeight(from.x,from.z),walkHeight(from.x+dx/far*.4,from.z+dz/far*.4));for(const h of [.46,1.0]){feeler.origin.set(from.x,y+h,from.z);feeler.direction.set(dx/far,0,dz/far);const hit=solids.cast(feeler,.3+far);if(hit&&!(hit.inside&&trapped()))return true;}return village.crowd.inTheWay(from,to)||company.inTheWay(from,to);};
 // Bodies the villagers walk round: whoever is visiting, and the deer.
-const bodies=new Map();function others(dt){const list=[],add=(root,r)=>{if(!root.visible)return;const p=root.position,b=bodies.get(root)??{x:p.x,z:p.z,vx:0,vz:0,r,guest:true},near=Math.hypot(p.x-b.x,p.z-b.z)<1&&dt>0;b.vx=near?(p.x-b.x)/dt*2:0;b.vz=near?(p.z-b.z)/dt*2:0;b.x=p.x;b.z=p.z;bodies.set(root,b);list.push(b);};if(onFoot())add(listener.root,.3);for(const a of remoteAvatars.values())add(a.root,.3);for(const d of ecosystem.deer)add(d,.42);world.visitors=list;}
+const bodies=new Map();function others(dt){const list=[],add=(root,r)=>{if(!root.visible)return;const p=root.position,b=bodies.get(root)??{x:p.x,z:p.z,vx:0,vz:0,r,guest:true},near=Math.hypot(p.x-b.x,p.z-b.z)<1&&dt>0;b.vx=near?(p.x-b.x)/dt*2:0;b.vz=near?(p.z-b.z)/dt*2:0;b.x=p.x;b.z=p.z;bodies.set(root,b);list.push(b);};if(onFoot())add(listener.root,.3);for(const root of company.afoot)add(root,.3);for(const d of ecosystem.deer)add(d,.42);world.visitors=list;}
 // What the villagers say, as words over their heads. A switch in the settings turns them off.
 const subtitles=makeSubtitles({world,crowd:village.crowd,camera,lite:tier.lite??lite,quiet:()=>!!panel.photo||!!listenShot||resetting||!document.body.classList.contains("exploring")});$("subtitles").setAttribute('aria-checked',String(subtitles.on));$('subtitles').onclick=()=>{subtitles.on=!subtitles.on;$('subtitles').setAttribute('aria-checked',String(subtitles.on));};
 const villagers=makeVillagePanel({world,village,hours,camera,controls,canvas,input,solids,busy:()=>!!panel.photo||listenShot||resetting,visitor:{at:()=>listener.root.visible&&avatarUnlocked?listener.root.position:null,fish:()=>pail.kept.map((body,i)=>({id:body,kg:weigh(body.length,body.species),words:`${VARIETIES[body.species]}, ${body.length} cm`})),give(f){stream.remove(pail.take(f.id));},goTo(to){rested();walking.goTo(to);}},onFollow(on){if(on){rested();if(walking.enabled)walking.set(false);cinematic(false);document.body.classList.add('exploring');zoom.stop();}}});
@@ -293,7 +298,7 @@ function returnToLandscape(){
 function stand(){
  if(!avatarUnlocked)return;
  const early=!!listenShot;rested();
- if(listenerActive){const p=benches[seatIndex].localToWorld(new THREE.Vector3(seatOffset,0,1.6));scene.add(listener.root);listener.root.position.set(p.x,walkHeight(p.x,p.z),p.z);listener.root.rotation.y=benches[seatIndex].rotation.y;}
+ if(listenerActive){const p=upFrom(benchPlaces[seatIndex],seatOffset);scene.add(listener.root);listener.root.position.set(p.x,walkHeight(p.x,p.z),p.z);listener.root.rotation.y=benches[seatIndex].rotation.y;}
  listenerActive=false;listenShot=null;resetting=false;controls.enabled=true;cinematic(false);listener.walk(0,false);
  document.body.classList.remove('listening');document.body.classList.add('exploring');
  // Up again before they had quite sat down: the song they asked for plays all the same.
@@ -332,30 +337,35 @@ $('bench-go').addEventListener('click',()=>{window.dispatchEvent(new Event('ansh
 // ── One key for whatever is close by ──
 input.pans=()=>controls.enablePan;input.capture=()=>!panel.photo;input.when('walk',down=>{if(!down)return false;$('walk-open').click();return true;});
 input.when('interact',down=>{if(!down||!villagers.open||!walking.enabled)return false;villagers.shut();return true;},5);
+// One key or button opens a line to write in, or first the chat, where one gives a name.
+input.when('talk',down=>{if(!down||$('avatar-tools').hidden)return false;company.talk();return true;});
 // Whoever jumps has finished praying.
 input.when('jump',down=>{if(down&&devotee.busy)devotee.stop();return false;},5);
 const nearby=makeNearby({input,at:()=>walking.enabled&&!walking.pending&&!atWork()&&!devotee.busy&&!panel.photo&&!villagers.open?listener.root.position:null,offers:[
  p=>{let who=null,near=2.3;for(const a of village.crowd.around(p.x,p.z,2.3)){const far=Math.hypot(a.x-p.x,a.z-p.z);if(far<near){near=far;who=a;}}return who&&{far:near-.7,words:`Talk to ${who.p.name.split(' ')[0]}`,act:()=>{input.lock.leave();villagers.meet(who.p.id);}};},
  p=>{const c=villagers.counterAt(p);return c&&{far:c.far-1,words:`Trade at ${c.place.name}`,act:()=>{input.lock.leave();villagers.openCounter(c.id);}};},
  p=>devotee.here(p),
- p=>{let far=2.3,seat=-1;benches.forEach((_,i)=>{const d=Math.hypot(benchPlaces[i].x-p.x,benchPlaces[i].z-p.z);if(d<far){far=d;seat=i;}});return seat<0?null:{far,words:'Sit down',act:()=>goBench(seat)};},
+ p=>{let far=2.3,seat=-1;benches.forEach((_,i)=>{const d=Math.hypot(benchPlaces[i].x-p.x,benchPlaces[i].z-p.z);if(d<far){far=d;seat=i;}});return seat<0?null:{far,words:'Sit down',act:()=>goBench(seat,company.placeOn(seat)??0)};},
  p=>{const far=Math.hypot(hearth.x-p.x,hearth.z-p.z);return far<2.7?{far:far-.4,words:'Tend the fire',act:()=>cookout.start()}:null;},
  p=>fishing.near(p)?{far:2.2,words:'Fish here',act:()=>fishing.start()}:null]});
 const controlCard=makeControlCard({input,settings:feel});
 window.addEventListener('anshu:join-bench',event=>goBench(event.detail.bench, .65));
-window.addEventListener('anshu:host-bench',()=>{seatOffset=-.65;listener.root.position.x=seatOffset;});
+const shift=offset=>{seatOffset=offset;if(listenerActive)listener.root.position.x=offset;};
+window.addEventListener('anshu:host-bench',()=>shift(-.65));
+// Sit: on the bench one stands at, or else wherever one is; and up again from either.
+let down=false;const sitButton=()=>{const now=resting.seated||listenerActive;if(now===down)return;down=now;$('sit-toggle').textContent=now?'Stand up':'Sit';$('sit-toggle').setAttribute('aria-pressed',String(now));};
+$('sit-toggle').addEventListener('click',()=>{
+ if(resting.seated)return resting.stand();if(resting.busy)return resting.stand(true);
+ const leave=()=>window.dispatchEvent(new Event('anshu:leave-seat'));if(listenerActive){leave();stand();walking.set(true);return;}
+ const p=listener.root.position,near=benchPlaces.findIndex(b=>Math.hypot(b.x-p.x,b.z-p.z)<2.4),free=near<0?null:company.placeOn(near);if(free===null)return resting.sit();leave();goBench(near,free);
+});
+/** Whoever joins the others online comes into the valley as well, on the bench under the old tree until they get up. */
+function arrive(){if(avatarUnlocked||listenShot)return;seatIndex=0;seatOffset=company.placeOn(0)??0;benches[0].add(listener.root);listener.root.position.set(seatOffset,0,0);listener.root.rotation.set(0,0,0);listenerSeconds=10;appear();}
+const company=makeCompany({scene,camera,avatar:listener,benches,stream,river,ecosystem,fire,pail,walking,fishing,cookout,resting,devotee,ringing:kind=>({ring:ringBell,light:lightLamp,float:floatLamp}[kind]?.(world,'friend')),dress:addAtmosphere,say:pad.say,sound:(kind,much)=>ambience.tackle(kind,much),
+ me:{seat:()=>({visible:avatarUnlocked,seated:listenerActive,bench:seatIndex,offset:seatOffset}),shift,arrive,goBench,up(){stand();walking.set(true);},open:(x,z)=>canWalk(x,z)&&!bumps({x:x-.25,z},{x:x+.25,z})}});
 $('benches-toggle').addEventListener('click',()=>{$('bench-panel').hidden=!$('bench-panel').hidden;$('benches-toggle').setAttribute('aria-expanded',String(!$('bench-panel').hidden));});
 $('benches-close').addEventListener('click',()=>{$('bench-panel').hidden=true;$('benches-toggle').setAttribute('aria-expanded','false');});
 window.addEventListener('anshu:bench-focus',()=>{$('bench-panel').hidden=false;$('benches-toggle').setAttribute('aria-expanded','true');});
-window.addEventListener('anshu:peer-state',event=>{
- const {id,state}=event.detail;if(!state?.visible){const remote=remoteAvatars.get(id);if(remote)remote.root.visible=false;return;}
- let remote=remoteAvatars.get(id);if(!remote&&remoteAvatars.size<8){remote=makeListener(scene);remoteAvatars.set(id,remote);addAtmosphere(remote.root);}
- if(!remote)return;remote.root.visible=true;
- if(state.seated){benches[state.bench].add(remote.root);remote.root.position.x=state.offset;remote.root.rotation.y=0;remote.update(10,true);}
- else{scene.add(remote.root);remote.walk(performance.now()*.001,state.walking);remote.root.position.set(state.x,state.y,state.z);remote.root.rotation.y=state.angle;}
-});
-const remoteAvatars=new Map();
-window.addEventListener('anshu:peer-left',event=>{const remote=remoteAvatars.get(event.detail);if(remote){remote.root.removeFromParent();remote.root.traverse(o=>{o.geometry?.dispose();if(o.material)o.material.dispose();});remoteAvatars.delete(event.detail);}});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{$('fullscreen').title='Fullscreen is unavailable in this preview';}});
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen');});
 function fit(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);applyQuality(qualityIndex);}
@@ -363,7 +373,7 @@ function fit(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatri
 let settling=0;window.addEventListener('resize',()=>{if(!lite)return fit();clearTimeout(settling);settling=setTimeout(()=>{fit();draw();pacer.reset();},120);});
 document.addEventListener('visibilitychange',()=>{adaptive.reset();pacer.reset();});
 
-const clock=new THREE.Clock();let elapsed=0,lastPresence=0,lastKept=0;const visitorPosition=new THREE.Vector3(),press=new THREE.Vector3(),windSample={},breeze={};
+const clock=new THREE.Clock();let elapsed=0,lastKept=0;const press=new THREE.Vector3(),windSample={},breeze={};
 const ease=(name,goal,rate,dt)=>{const before=weather[name];weather[name]+=(goal-before)*(1-Math.exp(-dt*rate));if(Math.abs(goal-weather[name])<.002)weather[name]=goal;return weather[name]!==before;};
 /** What the plants show of the year; on the first of April all of it reads as it always has. */
 let dressed=0;
@@ -440,7 +450,7 @@ function advance(rawDt){
   }
  }
  if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;}}
- walking.update(real);devotee.update(dt);if(!frozen)zoom.update(real);nearby.update(real);controlCard.update(real);
+ sitButton();walking.update(real);devotee.update(dt);if(resting.busy)resting.update(dt);else if(avatarUnlocked&&!walking.enabled&&!listenerActive&&!atWork())listener.walk(0,false);if(!frozen)zoom.update(real);nearby.update(real);controlCard.update(real);
  if(settings.cinematic)sweep(dt);
  if(!listenShot&&!frozen){if(!resetting)villagers.update(dt);controls.update(real);}subtitles.update(dt,onFoot()?listener.root.position:null);
  if(!listenShot&&!frozen)bounds();
@@ -454,12 +464,12 @@ function advance(rawDt){
  }
  closeup.update(camera);
  // Grass gives way under whoever is walking.
- [listener,...remoteAvatars.values()].slice(0,4).forEach((visitor,i)=>{const on=visitor.root.visible;if(on)visitor.root.getWorldPosition(press);shared.uPress.value[i].set(on?press.x:0,on?press.z:0,on?1:0);});
+ [listener,...company.figures].slice(0,4).forEach((visitor,i)=>{const on=visitor.root.visible;if(on)visitor.root.getWorldPosition(press);shared.uPress.value[i].set(on?press.x:0,on?press.z:0,on?1:0);});
  shared.uSight.value.w+=((onFoot()&&!panel.photo&&controls.target.distanceTo(listener.root.position)<(atWork()?4.5:2.4)?1:0)-shared.uSight.value.w)*Math.min(1,dt*4);if(onFoot()){const p=listener.root.position;shared.uSight.value.set(p.x,p.y+1.4,p.z,shared.uSight.value.w);}
  meadow.update(camera);
  if(!lite&&renderFrame%10===1)for(const tree of cherries)tree.detail(camera,qualityIndex===2);
  const day=1-sky.state.night;fire.update(dt,{rain:weather.rain,wetness:weather.wet,day,ambient:river.uniforms.ambient.value,sunlight:shared.uSunColor.value,wind:fireWind(),camera});shadesOf(listener);{const g=fire.gas.state;post.settings.heat={x:hearth.x+g.x,y:fire.base+g.tall*.75+.15,z:hearth.z+g.z,tall:.75,strength:fire.level};}cookout.update(dt,weather.rain);pail.update(dt,elapsed);
- fishing.update(dt,{wind:breeze,ambient:river.uniforms.ambient.value,sun:shared.uSunColor.value,night:sky.state.night,eager:1+.3*weather.rain+.35*Math.max(0,1-Math.abs(settings.day-.72)*6)});stream.update();panel.update(dt);
+ const outside={wind:breeze,ambient:river.uniforms.ambient.value,sun:shared.uSunColor.value,night:sky.state.night,eager:1+.3*weather.rain+.35*Math.max(0,1-Math.abs(settings.day-.72)*6)};fishing.update(dt,outside);company.update(dt,elapsed,outside);stream.update();panel.update(dt);
  fogbank.drift.value.x-=(.25+breeze.x*1.3)*dt;fogbank.drift.value.y-=(.1+breeze.z*1.3)*dt;
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
  ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera,fire:{flames:fire.level,coals:fire.state.coalHeat,spot:fireSpot},world,village,wet:weather.wet,warm:THREE.MathUtils.smoothstep(world.climate.temperature,3,13),indoor:!!siteAt(camera.position.x,camera.position.z)&&camera.position.y<ground(camera.position.x,camera.position.z)+3.2});
@@ -480,7 +490,6 @@ const keep=()=>{if(capture)return;try{localStorage.setItem(KEEP,JSON.stringify(m
 function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))return;const rawDt=clock.getDelta();if(document.hidden)return;
  advance(rawDt);if(stepDue){stepDue=false;applyStep(pacer.step);}draw();
  if(elapsed-lastKept>45){lastKept=elapsed;keep();}
- if(elapsed-lastPresence>.5){lastPresence=elapsed;listener.root.getWorldPosition(visitorPosition);window.dispatchEvent(new CustomEvent('anshu:scene-state',{detail:{visible:avatarUnlocked,seated:listenerActive&&!listenShot,bench:seatIndex,offset:seatOffset,x:visitorPosition.x,y:visitorPosition.y-walking.air,z:visitorPosition.z,angle:listener.root.rotation.y,walking:walking.enabled}}));}
  if(lite){
   if((warmth+=rawDt)<3)return;                                 // let the first seconds settle before judging the phone
   const before=pacer.step,sample=pacer.sample(rawDt);if(sample){stepDue=sample.step!==before;$('pace').textContent=`${Math.round(sample.fps)} pictures a second · sharpness ${renderer.getPixelRatio().toFixed(2)}×`;}return;
@@ -490,7 +499,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={devotee,villagers,world,hours,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,pail,stream,fire,pad,light,
+ window.__scene={devotee,villagers,world,hours,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,resting,company,pail,stream,fire,pad,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm','snow'])weather[key]=name===key?1:0;weather.grey=0;if(name==='thunder'){weather.rain=1;weather.storm=.8;weather.grey=.9;}weather.wet=weather.rain;weather.lying=name==='snow'?.85:0;light();},

@@ -1,3 +1,4 @@
+import * as nav from '../src/navigation.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const pageHtml=readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -127,3 +128,13 @@ const hiccup=litePacer(2);for(let i=0;i<200;i++)hiccup.sample(i===90?.8:1/60);as
 const pace=framePacer();let drawn=0;for(let i=0;i<120;i++)if(pace(i*1000/120,60))drawn++;
 assert.equal(drawn,60,'A 120 Hz screen is drawn 60 times a second.');
 console.log('Bridge routing, collision boundaries, adaptive quality and phone pacing checks passed.');
+
+// Ways a visitor is led along: never through a fence or the rail of the bridge, both thinner than the grid they are planned on.
+{ let seed = 1, walks = 0, shut = 0; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, spot = () => ({ x: r() * 100 - 50, z: r() * 90 - 45 }), lead = (a, path) => path.every((q, i) => nav.clearWalk(i ? path[i - 1] : a, q));
+  while (walks < 300) { const a = spot(), b = spot(); if (!nav.canWalk(a.x, a.z) || !nav.canWalk(b.x, b.z)) continue; walks++; const path = nav.walkingPath(a, b); if (!path.length || !lead(a, path)) shut++; } assert(shut <= 3, `${shut} of ${walks} ways lead through something`);
+  const fire = { x: -10.4, z: 8.6 }; assert(lead(fire, nav.walkingPath(fire, { x: 1.65, z: 4.7 })), 'from the fire to the bank, not over the rail of the bridge'); }
+// From right beside the bridge to the fire and back: round to the end of the deck, never up onto it from the side.
+for (const [a, b] of [[{ x: 15.6, z: 3.1 }, byHearth(0, -.98)], [{ x: 17, z: 7 }, { x: 18, z: 11 }], [{ x: 1, z: 11.5 }, { x: 15.6, z: 3.1 }]]) {
+  const way = nav.walkingPath(a, b); assert(way.length, 'there is a way'); let at = a, was = nav.walkHeight(a.x, a.z);
+  for (const q of way) { assert(nav.clearWalk(at, q), `clear all along: ${JSON.stringify([at, q])}`); const n = Math.ceil(Math.hypot(q.x - at.x, q.z - at.z) / .1); for (let i = 1; i <= n; i++) { const h = nav.walkHeight(at.x + (q.x - at.x) * i / n, at.z + (q.z - at.z) * i / n); assert(Math.abs(h - was) < .4, `no climbing: ${(h - was).toFixed(2)} m`); was = h; } at = q; }
+}

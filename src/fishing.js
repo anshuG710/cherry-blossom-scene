@@ -5,33 +5,34 @@ import { ground, riverX, riverWidth } from './landscape.js';
 import { bridge, canWalk, clearWalk, walkingPath, walkHeight } from './navigation.js';
 import { postRows, bareRow, lanternRows, secondTree } from './places.js';
 import { makeTackle } from './tackle.js';
-import { RIVERSIDE, PONDSIDE } from './waters.js';
+import { RIVERSIDE, PONDSIDE, waterBy } from './waters.js';
 import { pond, pondGap } from './village/plan.js';
 import { VARIETIES, isKoi, weigh, inWords, nextFish, visit, fishingPhase, hooks, newFight, fight, NIBBLE } from './angling.js';
 import { PAIL } from './pail.js';
 import { spring, glide } from './springs.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), { clamp, lerp, smoothstep: rise } = THREE.MathUtils, UP = V(0, 1, 0);
-// The water being fished, and how high it stands.
-let water = RIVERSIDE, brim = .19; const edge = (x, z) => water.edge(x, z);
 /** Bank or bed, whichever a boot finds there. */
-const footing = (x, z) => edge(x, z) < 0 ? water.bed(x, z) : ground(x, z);
-const surface = (x, z) => edge(x, z) < 0 ? brim + .004 : ground(x, z) + .03;
-const STAND = .80, STRIDE = .40, LINE = .85;                   // metres from the water; a step towards it; line hanging from the tip
+export const footing = (x, z, water = waterBy(x, z)) => water.edge(x, z) < 0 ? water.bed(x, z) : ground(x, z);
+export const STRIDE = .40, LINE = .85;
+const STAND = .80;                   // metres from the water; a step towards it; line hanging from the tip
 
 /** At the pond people cast where its rim is kept clear of stones and reeds. */
-function pondSpot(from, free) {
+function pondSpot(from, free, by = from) {
   const found = []; for (let a = 0; a < Math.PI * 2; a += .03) {
     let x = pond.x + Math.cos(a) * 3, z = pond.z + Math.sin(a) * 3; while (PONDSIDE.edge(x, z) < 0) { x += Math.cos(a) * .05; z += Math.sin(a) * .05; } if (!pondGap(x, z, -.45)) continue;
     const e = .05, n = V(PONDSIDE.edge(x + e, z) - PONDSIDE.edge(x - e, z), 0, PONDSIDE.edge(x, z + e) - PONDSIDE.edge(x, z - e)).normalize(); let stand = V(x + n.x * STAND, 0, z + n.z * STAND); for (let i = 0; i < 8 && !canWalk(stand.x, stand.z); i++) stand.addScaledVector(n, .06);
-    if (canWalk(stand.x, stand.z) && free(stand.x, stand.z)) found.push({ stand, out: n.negate(), views: [-1, 1], cost: stand.distanceTo(from) });
+    if (canWalk(stand.x, stand.z) && free(stand.x, stand.z)) found.push({ stand, out: n.negate(), views: [-1, 1], cost: stand.distanceTo(by) });
   }
   return found.sort((a, b) => a.cost - b.cost).find(({ stand }) => clearWalk(from, stand) || walkingPath(from, stand).length) ?? null;
 }
-/** The best place to cast from on this side of the river: close by, but clear of lantern strings, bridge, trees and stones. */
-export function fishingSpot(from, stones = [], free = () => true) {
-  if (Math.hypot(from.x - pond.x, from.z - pond.z) < 15) return pondSpot(from, free);
-  const side = Math.sign(from.x - riverX(from.z)) || 1, found = [];
+/**
+ * The best place to cast from on this side of the river, or at the pond: close by, but clear of lantern strings, bridge, trees and
+ * stones. Whoever else is there keeps their room (`free`), and with a friend to join (`near`) it is the next free place along their bank.
+ */
+export function fishingSpot(from, stones = [], { near = null, free = () => true } = {}) {
+  const by = near ?? from; if (Math.hypot(by.x - pond.x, by.z - pond.z) < 15) return pondSpot(from, free, by);
+  const side = Math.sign(by.x - riverX(by.z)) || 1, found = [];
   for (let z = -34; z <= 30; z += .1) {
     if ( Math.abs(z - bridge.z) < 4.2 || postRows.some(post => Math.abs(post - z) < 1.15 && !bareRow(post))) continue;
     const slopeX = .186 * Math.cos(z * .031 + .4) + .1782 * Math.cos(z * .081), slopeW = .036 * Math.cos(z * .024 + 1), n = V(side, 0, -side * slopeX - slopeW).normalize(), x = riverX(z) + side * (riverWidth(z) + STAND * Math.hypot(1, slopeX));
@@ -41,20 +42,46 @@ export function fishingSpot(from, stones = [], free = () => true) {
     const strung = z < 3.1 || z > 13.5, crown = Math.min(Math.hypot(x + 2, z + 3), Math.hypot(x - secondTree.x, z - secondTree.z));
     // Under a string of lanterns: none before the face, none between the camera and the float.
     const clear = off => Math.min(...lanternRows.map(row => Math.abs(row - z - side * off))), lamps = strung ? 16 + 30 * Math.max(0, .32 - clear(0)) + 40 * Math.max(0, .36 - clear((views.includes(1) ? 1 : -1) * .56)) : 0;
-    found.push({ stand, out: n.negate(), views, cost: Math.hypot(x - from.x, z - from.z) + lamps + Math.max(0, 6 - crown) * 5 + (views.includes(1) ? 0 : 6) });
+    found.push({ stand, out: n.negate(), views, cost: (near ? Math.abs(Math.hypot(x - near.x, z - near.z) - 1.9) * 9 : Math.hypot(x - from.x, z - from.z)) + lamps * (near ? .25 : 1) + Math.max(0, 6 - crown) * 5 + (views.includes(1) ? 0 : 6) });
   }
   return found.sort((a, b) => a.cost - b.cost).find(({ stand }) => clearWalk(from, stand) || walkingPath(from, stand).length) ?? null;
 }
 
-export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill = () => {}, river, walking, camera, controls, input, stones = [], sound = () => {}, begin = () => {}, still = () => false, shoals = null, open: roomAt = () => true }) {
+/** Float and line for one moment: `s` says on which water, how high it stands (`brim`), in which phase, and where the fish has it. The visitor's own (`bob` hangs from the tip) and those of friends. */
+export function layLine(tackle, bob, s, dt, drift) {
+  const a = lineA, b = lineB, q = lineQ, { water, brim, phase, t, seconds, target, dip, hook, hooked, mouth: M, tension, across } = s, f = tackle.float, surface = (x, z) => water.edge(x, z) < 0 ? brim + .004 : ground(x, z) + .03; let spare = 0, end = null;
+  if (phase === 'wait') {
+    f.position.set(target.x, brim + dip + Math.sin(seconds * 2.3) * .008 + Math.sin(seconds * 3.7 + 1) * .005, target.z); const lying = 1.35 * Math.exp(-t * 3.4) * Math.cos(t * 6.5); a.subVectors(tackle.tip, f.position).setY(0).normalize(); q.setFromUnitVectors(UP, b.copy(UP).addScaledVector(a, .10 + lying + Math.min(.5, -dip) * -.7).addScaledVector(across, Math.sin(seconds * 1.7) * .05).normalize()); f.quaternion.slerp(q, Math.min(1, dt * 14)); spare = .42 * Math.exp(-Math.max(0, -dip) * 7); end = hook; bob.p.copy(f.position); bob.last.copy(bob.p);
+  } else if (hooked && (phase === 'fight' || phase === 'land')) { a.subVectors(tackle.tip, M); const long = a.length(); a.multiplyScalar(1 / long); f.position.copy(M).addScaledVector(a, .42); q.setFromUnitVectors(UP, a); f.quaternion.slerp(q, Math.min(1, dt * 16)); spare = phase === 'land' ? .25 : .10 * (1 - clamp(tension * 2.5, 0, 1)); end = M; if (phase === 'land' && t > 1.7) f.position.y = Math.max(f.position.y, brim); }
+  else if (s.flying) { a.copy(s.v).normalize(); q.setFromUnitVectors(UP, a.negate()); f.quaternion.slerp(q, Math.min(1, dt * 12)); f.position.copy(bob.p); spare = .5; }
+  else {
+    // A weight on a string: it swings with every movement of the tip, is dragged through the water, and settles.
+    const n = 2, h = dt / n; for (let i = 0; i < n; i++) { a.subVectors(bob.p, bob.last).multiplyScalar(Math.exp(-h * 1.1)); bob.last.copy(bob.p); bob.p.add(a); bob.p.y -= 9.8 * h * h; bob.p.addScaledVector(drift, h * h * .5); a.subVectors(bob.p, tackle.tip); const far = a.length(); if (far > s.long) bob.p.copy(tackle.tip).addScaledVector(a, s.long / far); bob.p.y = Math.max(bob.p.y, surface(bob.p.x, bob.p.z)); }
+    f.position.copy(bob.p); a.subVectors(tackle.tip, bob.p).normalize(); q.setFromUnitVectors(UP, a); f.quaternion.slerp(q, Math.min(1, dt * 14)); spare = Math.max(0, s.long - tackle.tip.distanceTo(bob.p)); end = b.copy(bob.p).addScaledVector(a, -.42); if (end.y < brim && water.edge(end.x, end.z) >= 0) end.y = surface(end.x, end.z); end = end.clone();
+  }
+  a.copy(UP).applyQuaternion(f.quaternion).multiplyScalar(.02).add(f.position); tackle.string(a, spare, end, drift, surface, s.shown);
+}
+const lineA = V(), lineB = V(), lineQ = new THREE.Quaternion();
+
+/** Everything about an angler's pose that follows a spring: where the rod is held and aimed, then the body. */
+export const ANGLE = ['gx', 'gy', 'gz', 'ax', 'ay', 'az', 'kneel', 'lean', 'twist', 'tilt', 'look', 'nod', 'brace', 'sway', 'reeling', 'step'];
+/** The rod on its rest beside whoever stands at `E`, looking `out` over the water: where the hand will find it, and which way it points. */
+export function layRod(tackle, E, out, across, grip, aim) {
+  grip.copy(E).addScaledVector(across, -.36).addScaledVector(out, .10); grip.y = E.y + .165; aim.copy(out).multiplyScalar(.915).setY(.403).addScaledVector(across, -.05).normalize();
+  const a = lineA.copy(grip).addScaledVector(aim, .66), bottom = footing(a.x, a.z), tall = clamp((a.y - bottom + .14) / .62, .8, 1.8); tackle.rest.position.set(a.x, a.y - .455 * tall, a.z); tackle.rest.rotation.y = Math.atan2(out.x, out.z); tackle.rest.scale.set(1, tall, 1);
+}
+
+export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill = () => {}, river, walking, camera, controls, input, stones = [], sound = () => {}, begin = () => {}, still = () => false, shoals = null, open: roomAt = () => true, others = () => [] }) {
   const button = document.getElementById('fish-toggle'), { touch, say } = pad, buzz = pattern => { try { navigator.vibrate?.(pattern); } catch { /* not every browser */ } };
   const tackle = makeTackle(scene, avatar);
 
+  // The water being fished, and how high it stands.
+  let water = RIVERSIDE, brim = water.level(0, 0); const edge = (x, z) => water.edge(x, z);
   let phase = 'idle', t = 0, seconds = 0, pull = false, spot = null, koi = null, plan = null, bait = 0, duel = null, caught = 0, best = 0, first = true, hands = 'rod', turned = 0, clicked = 0, steer = false, camSide = 1, lineLength = LINE, hooked = false, lineShown = true, dip = 0, dipSpeed = 0, dripping = 0, swing = 0, nibbled = -1, taken = 0, lastRun = false, casts = 0;
-  const S = V(), E = V(), out = V(), across = V(), laidGrip = V(), laidAim = V(), target = V(), hook = V(), M = V(), a = V(), b = V(), c = V(), goal = V(), drift = V(), toward = V(), q = new THREE.Quaternion(), away = { yaw: 0, stand: 0 };
+  const S = V(), E = V(), out = V(), across = V(), laidGrip = V(), laidAim = V(), target = V(), hook = V(), M = V(), a = V(), b = V(), c = V(), goal = V(), drift = V(), toward = V(), away = { yaw: 0, stand: 0 };
   const bob = { p: V(), last: V() }, swim = { p: V(), heading: 0, pitch: 0, roll: 0, vigour: 1, speed: 0 }, eye = { p: V(), v: V(), t: V(), w: V() };
   // Every part of the pose is a well-damped spring, so one movement flows into the next. `quick` is how eagerly they follow.
-  const names = ['gx', 'gy', 'gz', 'ax', 'ay', 'az', 'kneel', 'lean', 'twist', 'tilt', 'look', 'nod', 'brace', 'sway', 'reeling', 'step'], want = {}, now = {}, rate = {}, STILL = { gx: -.13, gy: 1.0, gz: .24, ax: .06, ay: .46, az: .88, kneel: 0, lean: .05, twist: .06, tilt: 0, look: 0, nod: .20, brace: 0, sway: 0, reeling: 0, step: 0 };
+  const names = ANGLE, want = {}, now = {}, rate = {}, STILL = { gx: -.13, gy: 1.0, gz: .24, ax: .06, ay: .46, az: .88, kneel: 0, lean: .05, twist: .06, tilt: 0, look: 0, nod: .20, brace: 0, sway: 0, reeling: 0, step: 0 };
   for (const name of names) { now[name] = want[name] = STILL[name]; rate[name] = 0; } let quick = 5; const open = [V(), V()], openWant = [V(), V()];
   const local = (point, into) => avatar.root.worldToLocal(into.copy(point)), world = (x, y, z, into) => avatar.root.localToWorld(into.set(x, y, z)), angleTo = point => { local(point, c); return Math.atan2(c.x, c.z); };
   const floor = (x, z) => { world(x, 0, z, c); return footing(c.x, c.z) - avatar.root.position.y; };
@@ -64,14 +91,13 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
   const rest = (over = {}) => Object.assign(want, STILL, over);
 
   // ── Start and stop ──
-  function start() {
-    begin(); spot = fishingSpot(avatar.root.position, stones, roomAt); if (!spot) { say('Walk to a clear stretch of the riverbank or the pond, then choose Fish.'); return; }
-    water = Math.hypot(spot.stand.x - pond.x, spot.stand.z - pond.z) < 15 ? PONDSIDE : RIVERSIDE; brim = water.level(spot.stand.x, spot.stand.z); tackle.level(brim); casts = 0;
+  function start(near = null) {
+    const free = (x, z) => roomAt(x, z) && !others().some(o => Math.hypot(o.x - x, o.z - z) < 1.75), at = avatar.root.position; begin(); spot = (near && fishingSpot(at, stones, { near, free })) ?? fishingSpot(at, stones, { free }); if (!spot) { say(near ? 'There is no room left on this bank. Try another one.' : 'Walk to a clear stretch of the riverbank or the pond, then choose Fish.'); return; }
+    water = waterBy(spot.stand.x, spot.stand.z); brim = water.level(spot.stand.x, spot.stand.z); tackle.level(brim); casts = 0;
     S.copy(spot.stand); S.y = ground(S.x, S.z); out.copy(spot.out); across.set(out.z, 0, -out.x); E.copy(S).addScaledVector(out, STRIDE); E.y = footing(E.x, E.z);
     away.yaw = Math.atan2(out.x, out.z); camSide = spot.views.includes(1) ? 1 : -1;
     // The rod waits beside that place: butt on the bank, its weight in a forked stick at the water's edge.
-    const right = .36; laidGrip.copy(E).addScaledVector(across, -right).addScaledVector(out, .10); laidGrip.y = E.y + .165; laidAim.copy(out).multiplyScalar(.915).setY(.403).addScaledVector(across, -.05).normalize();
-    a.copy(laidGrip).addScaledVector(laidAim, .66); const bottom = footing(a.x, a.z); const tall = clamp((a.y - bottom + .14) / .62, .8, 1.8); tackle.rest.position.set(a.x, a.y - .455 * tall, a.z); tackle.rest.rotation.y = away.yaw; tackle.rest.scale.set(1, tall, 1);
+    layRod(tackle, E, out, across, laidGrip, laidAim);
     tackle.show(true); tackle.hold(false); hands = 'open'; hooked = false; lineShown = true; first = true; lineLength = LINE; bob.p.copy(laidGrip).addScaledVector(laidAim, 3).setY(brim + .5); bob.last.copy(bob.p); steer = false; dip = dipSpeed = 0;
     for (const name of names) rate[name] = 0;
     button.textContent = pad.short ? 'Stop' : 'Put rod away'; button.setAttribute('aria-pressed', 'true'); document.body.classList.add('angling'); pad.claim(line);
@@ -241,26 +267,21 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
     if (phase === 'walk') return;
     if (hands === 'open') { for (const i of [0, 1]) open[i].lerp(openWant[i], 1 - Math.exp(-dt * 9)); avatar.angle(now, open, floor, true, STRIDE); } else tackle.follow(avatar.angle(now, tackle.wrists, floor, false, STRIDE));
   }
-  function float(dt, { wind }) {
-    const f = tackle.float; drift.set(wind.x * .35, 0, wind.z * .35); let spare = 0, end = null;
-    if (phase === 'wait') {
-      f.position.set(target.x, brim + dip + Math.sin(seconds * 2.3) * .008 + Math.sin(seconds * 3.7 + 1) * .005, target.z); const lying = 1.35 * Math.exp(-t * 3.4) * Math.cos(t * 6.5); a.subVectors(tackle.tip, f.position).setY(0).normalize(); q.setFromUnitVectors(UP, b.copy(UP).addScaledVector(a, .10 + lying + Math.min(.5, -dip) * -.7).addScaledVector(across, Math.sin(seconds * 1.7) * .05).normalize()); f.quaternion.slerp(q, Math.min(1, dt * 14)); spare = .42 * Math.exp(-Math.max(0, -dip) * 7); end = hook; bob.p.copy(f.position); bob.last.copy(bob.p);
-    } else if (hooked && (phase === 'fight' || phase === 'land')) { a.subVectors(tackle.tip, M); const long = a.length(); a.multiplyScalar(1 / long); f.position.copy(M).addScaledVector(a, .42); q.setFromUnitVectors(UP, a); f.quaternion.slerp(q, Math.min(1, dt * 16)); spare = phase === 'land' ? .25 : .10 * (1 - clamp(duel.tension * 2.5, 0, 1)); end = M; if (phase === 'land' && t > 1.7) f.position.y = Math.max(f.position.y, brim); }
-    else if (phase === 'cast' && swing === 2) { a.copy(away.v).normalize(); q.setFromUnitVectors(UP, a.negate()); f.quaternion.slerp(q, Math.min(1, dt * 12)); f.position.copy(bob.p); spare = .5; }
-    else {
-      // A weight on a string: it swings with every movement of the tip, is dragged through the water, and settles.
-      const n = 2, h = dt / n; for (let i = 0; i < n; i++) { a.subVectors(bob.p, bob.last).multiplyScalar(Math.exp(-h * 1.1)); bob.last.copy(bob.p); bob.p.add(a); bob.p.y -= 9.8 * h * h; bob.p.addScaledVector(drift, h * h * .5); a.subVectors(bob.p, tackle.tip); const far = a.length(); if (far > lineLength) bob.p.copy(tackle.tip).addScaledVector(a, lineLength / far); bob.p.y = Math.max(bob.p.y, surface(bob.p.x, bob.p.z)); }
-      f.position.copy(bob.p); a.subVectors(tackle.tip, bob.p).normalize(); q.setFromUnitVectors(UP, a); f.quaternion.slerp(q, Math.min(1, dt * 14)); spare = Math.max(0, lineLength - tackle.tip.distanceTo(bob.p)); end = b.copy(bob.p).addScaledVector(a, -.42); if (end.y < brim && edge(end.x, end.z) >= 0) end.y = surface(end.x, end.z); end = end.clone();
-    }
-    a.copy(UP).applyQuaternion(f.quaternion).multiplyScalar(.02).add(f.position); tackle.string(a, spare, end, drift, surface, lineShown);
-  }
+  function float(dt, { wind }) { drift.set(wind.x * .35, 0, wind.z * .35); layLine(tackle, bob, { water, brim, phase, t, seconds, target, dip, hook, hooked, mouth: M, tension: duel?.tension ?? 0, flying: phase === 'cast' && swing === 2, v: away.v, long: lineLength, across, shown: lineShown }, dt, drift); }
 
   // ── Where to look from ──
+  let mate = 0, beside = 0;
+  /** With a friend on the same bank the view opens towards them: from the other side of the angler, so that both are in it. */
+  function company(dt) {
+    let m = 0; if (phase === 'wait' && camera.aspect > 1.15) for (const o of others()) { a.set(o.x, 0, o.z).sub(S).setY(0); const side = a.dot(across), far = Math.abs(side); if (far > 1.2 && far < 3.8 && Math.abs(a.dot(out)) < 1.6 && (!m || far < Math.abs(m)) && spot.views.includes(-Math.sign(side))) m = side; }
+    if (m) { mate = m; camSide = -Math.sign(m); } beside += ((m ? 1 : 0) - beside) * (1 - Math.exp(-dt * 2));
+  }
   function look(dt) {
-    if (!steer || still() || phase === 'walk') return; const tall = camera.aspect < .8, near = phase === 'land' && t > .9 || phase === 'hold' || phase === 'keep' || phase === 'free' && t < 1.9;
+    if (!steer || still() || phase === 'walk') return; company(dt); const tall = camera.aspect < .8, near = phase === 'land' && t > .9 || phase === 'hold' || phase === 'keep' || phase === 'free' && t < 1.9;
     if (near) { const close = small() || phase === 'keep' ? .74 : 1; a.copy(E).addScaledVector(out, .3 + (tall ? 1.65 : 1.25) * close).addScaledVector(across, camSide * (tall ? 1.10 : 1.25) * close); a.y = E.y + (tall ? 1.20 : 1.0); b.copy(E).addScaledVector(out, .30); b.y = E.y + (tall ? .80 : .66); if (phase === 'keep') { b.addScaledVector(across, .22); b.y -= .16; } if (!tall) { b.y += .07; a.sub(b).multiplyScalar(.56 / Math.tan(camera.fov * Math.PI / 360)).add(b); } }
     else {
       const lean = phase === 'wait' ? (koi && bait > plan.arrive ? 1.0 : .55) : phase === 'fight' ? (tall ? -.35 : .2) : 0, side = tall ? .66 : 1.05; a.copy(S).addScaledVector(out, -2.6 + lean).addScaledVector(across, camSide * (side + lean * .12)); a.y = S.y + 2.12 - lean * .12; b.copy(S).addScaledVector(out, 2.3 + lean).addScaledVector(across, camSide * (tall ? .10 : 0)); b.y = S.y + (tall ? .62 : .60) - lean * .35;
+      if (beside > .01) { a.addScaledVector(out, -1.05 * beside); a.y += .16 * beside; b.addScaledVector(across, mate * .56 * beside); }
       if (phase === 'fight') { b.addScaledVector(across, Math.sin(swing) * duel.distance * .22 - camSide * (tall ? .22 : .1)); b.y += tall ? .34 : .22; }
     }
     glide(eye.p, eye.v, a, near ? 2.6 : 1.9, dt); glide(eye.t, eye.w, b, near ? 2.6 : 1.9, dt); camera.position.copy(eye.p); controls.target.copy(eye.t); camera.lookAt(controls.target);
@@ -276,6 +297,12 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
     get active() { return phase !== 'idle'; }, get busy() { return !['idle', 'ready'].includes(phase); }, get phase() { return phase; }, get state() { return { phase, t, bait, plan, duel, koi, steer, now, hands, S, E, out }; }, tackle, cancel, start, press,
     /** Close enough to the water, and clear enough of the bridge, to think of fishing. */
     near({ x, z }) { const still = Math.hypot(x - pond.x, z - pond.z) < 15, far = (still ? PONDSIDE : RIVERSIDE).edge(x, z); return far > -.2 && far < 2.4 && (still || Math.abs(z - bridge.z) > 4.2 && z > -34 && z < 30); },
+    /** What friends need to see the same: goals, not positions (company/wire.js). */
+    tell() {
+      if (phase === 'idle') return null; const fight = phase === 'fight' || phase === 'land', state = phase === 'wait' && koi && plan ? fishingPhase(bait, plan) : 'waiting';
+      return { as: 'fish', phase, t, want: names.map(name => want[name]), quick, open: [...openWant[0].toArray(), ...openWant[1].toArray()], open2: hands === 'open', spot: [S.x, S.z, away.yaw], target: [target.x, target.z], dip: state === 'bite' ? -.42 : state === 'nibble' ? -.05 : 0, hooked, mouth: fight ? M.toArray() : [0, 0, 0], taut: phase === 'fight' ? duel.tension : 0, pull, long: lineLength,
+        fish: koi && !koi.leaving && ['fight', 'land', 'hold', 'keep', 'free'].includes(phase) ? { kind: koi.kind, length: koi.length, heading: swim.heading, roll: swim.roll } : null };
+    },
     /** `scenery`: wind in metres a second, ambient and sun colours, night 0 to 1, and how eagerly the koi feed. */
     update(dt, scenery) {
       if (!dt) return; away.eager = scenery.eager * (shoals ? shoals.eager(target.x || S.x, target.z || S.z) : 1);

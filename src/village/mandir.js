@@ -150,7 +150,7 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
       clock += dt; const k = world.mandir, far = eye.copy(camera.position).distanceTo(root.position), wind = world.climate.wind; root.visible = far < (lite ? 62 : 120); eaves.visible = !mirrored && far < (lite ? 30 : 62);
       // Bells: a hand at the rope keeps time with the swing.
       const at = crowd.actors.find(a => a.p.at === 'ghanta' && a.p.pose === 'ring' && a.p.doing && a.base === 'ring'), young = at && at.size < .8; if (at) { if (big.held !== at.p.id) { big.held = at.p.id; big.wait = .35; } if ((big.wait -= dt) < 0) { big.wait = 1.36; big.move.pull(young ? .82 : 1); } at.tug = clamp(big.move.state.left / .2); if (big.end) { ends.copy(big.end).applyMatrix4(root.matrixWorld).applyMatrix4(back.copy(at.root).invert()); (at.grip ??= V()).copy(ends); } } else big.held = null;
-      if (k.rung !== rung) { rung = k.rung; if (k.last?.by === 'visitor') this.ring(k.last.bell === 'hand' ? 'big' : k.last.bell); }
+      if (k.rung !== rung) { rung = k.rung; if (['visitor', 'friend'].includes(k.last?.by)) this.ring(k.last.bell === 'hand' ? 'big' : k.last.bell); }
       for (const a of crowd.actors) { const p = a.p, here = p.at === 'mandir' && p.doing && !p.moving && p.pose === 'pray'; if (here && !asked.has(p.id)) { asked.add(p.id); if (!p.wheels && a.near < 70) pair[p.n % 2].move.pull(.9); } else if (!here) asked.delete(p.id); }
       if (root.visible) { const sway = wind * .5 * sin(clock * 1.7) * sin(clock * .43); big.step(dt, sway * .15); for (const b of pair) b.step(dt, sway * .9); hang(k.flowers); }
       // Smoke leans with the wind; the lamps light it from below after dark.

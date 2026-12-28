@@ -104,7 +104,7 @@ export function makeCrowd(parent, world, tier) {
     Object.assign(sky, { cold: smooth(9, 0, climate.temperature), hot: smooth(24, 31, climate.temperature), bright: sunny ? 1 - climate.cloud * .8 : 0, late: now.hour > 20.5 || now.hour < 6.5 ? 1 : 0 }); propMaterials().glow.emissiveIntensity = dark * 2.6;
     // Where everybody is. Whoever goes indoors out of sight still walks up to the door.
     present.length = 0; for (const a of actors) {
-      const p = a.p; if (p.away) { a.here = false; continue; } if (p.hidden) { if (!a.here) continue; a.leaving = (a.leaving ?? 0) + dt; if (a.leaving > 2.5 || !a.trail.length && !a.sits || a.near > 50) { a.here = false; a.leaving = 0; continue; } } else a.leaving = 0;
+      const p = a.p; if (p.away) { a.here = a.drawn = false; continue; } if (p.hidden) { if (!a.here) { a.drawn = false; continue; } a.leaving = (a.leaving ?? 0) + dt; if (a.leaving > 2.5 || !a.trail.length && !a.sits || a.near > 50) { a.here = a.drawn = false; a.leaving = 0; continue; } } else a.leaving = 0;
       a.waits = p.pose === 'milk' && p.doing && !!api.herd && !api.herd.milking; if (!a.here) place(a, spots); present.push(a); a.near = Math.hypot(a.x - eye.x, a.y + 1 - eye.y, a.z - eye.z);
     }
     banter(dt, present, visitor, camera, clock); for (const a of present) { travel(a, dt, spots); feel(a, dt, sky); } if (dt > 0) spread(present, dt, world.visitors?.filter(g => g.guest));

@@ -66,6 +66,8 @@ function openGround(x, z) {
 export const logs = [{ at: [0, -1.85], along: 0 }, { at: [-1.75, .1], along: Math.PI / 2 }];
 export function canWalk(x, z) {
   if (!Number.isFinite(x + z) || x < -62.5 || x > 62.5 || z < -58 || z > 50.5) return false;
+  // The four end posts of the bridge, and the stones they stand on where these stick out beside the deck.
+  { const e = Math.abs(x - bridge.x) - bridge.halfLength, f = Math.abs(z - bridge.z) - bridge.halfWidth; if (Math.hypot(e, f) < .3 || e <= 0 && e > -.62 && f > 0 && f < .5) return false; }
   if (onBridge(x, z)) return Math.abs(z - bridge.z) < bridge.halfWidth - .3;
   if (onPier(x, z)) return true;
   if (onGhat(x, z)) return x > ghat.last && Math.abs(z - ghat.z) < ghat.half - .2;
