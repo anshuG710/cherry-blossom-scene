@@ -47,7 +47,7 @@ export const GRADES = {
   dusk: { low: [-.12, -.02, .22], high: [.06, -.01, .05], contrast: .06, saturation: .10 },         // the blue hour
   night: { low: [-.14, .0, .24], high: [.07, .02, -.05], contrast: .10, saturation: .06 },          // moonlight, with lamps kept warm
   rain: { low: [-.08, .02, .09], high: [-.03, .0, .03], contrast: .07, saturation: -.04 },          // cool and quiet
-  mist: { low: [-.03, .01, .05], high: [.02, .01, -.01], contrast: .05, saturation: .02 },          // pale and pearly
+  mist: { low: [-.04, .01, .09], high: [.045, .015, -.03], contrast: .08, saturation: .08 },        // mother-of-pearl: cool shade, warm light
 };
 /** Blend grades by weight, [name, share] each, into the shared uniforms. */
 export function setGrade(shares) {

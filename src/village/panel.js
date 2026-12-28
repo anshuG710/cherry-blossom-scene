@@ -6,6 +6,7 @@ import { JOBS } from './people.js';
 import { places } from './spots.js';
 import { LIMITS } from './works.js';
 import { SEASON_DAYS, YEAR_DAYS, sunTimes } from './calendar.js';
+import { smallSeason } from './smallseasons.js';
 import { sites } from './plan.js';
 import { startFire } from './world.js';
 import { sayHello, busyWith, placeName } from './talk.js';
@@ -41,6 +42,7 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
     const { now, climate: c, festival } = world, sun = sunTimes(now.turn), gone = now.turn * YEAR_DAYS, part = Math.floor(gone / SEASON_DAYS), nextSeason = Math.max(1, Math.ceil((part + 1) * SEASON_DAYS - gone)), flowing = hours.state.flowing;
     return [head(`${clock(now.hour)} · ${now.seasonName}`, `${now.date} ${now.fullYear}`),
       h('p', { class: 'v-lead' }, `${Math.round(c.temperature)}° and ${WEATHER(c)}. Sun from ${clock(sun.rise)} to ${clock(sun.set)}. ${now.rest ? 'A day of rest: market in the morning, no school.' : 'A working day.'}`),
+      (s => h('p', { class: 'v-small' }, h('b', { lang: 'ja' }, s.kanji), h('span', {}, s.words), h('small', {}, h('i', { lang: 'ja-Latn' }, s.romaji), `, small season ${s.number} of 72`)))(smallSeason(now.turn)),
       festival ? h('p', { class: 'v-feast' }, `Today, ${festival.name}, from ${clock(festival.from)}.`) : null, flowing ? null : h('p', { class: 'v-quiet' }, 'The light is being held where you set it. Choose “Time flows” to let it move on.'),
       h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => { hours.travel(.24); } }, 'Next morning'), h('button', { type: 'button', onclick: () => { hours.skip(1); } }, 'Skip a day'), h('button', { type: 'button', onclick: () => { hours.skip(nextSeason); } }, `On to ${['summer', 'autumn', 'winter', 'the blossom'][part]}`)),
       h('h3', {}, 'What people are saying'), h('ul', { class: 'v-news' }, ...world.news.slice(0, 7).map(n => h('li', { class: n.tone }, h('time', {}, ago(world, n.t)), n.text)))];

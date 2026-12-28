@@ -13,6 +13,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 #scene{position:fixed;inset:0;width:100%;height:100%;outline:none}
 body:after{content:'';position:fixed;inset:0;pointer-events:none;z-index:1;background:linear-gradient(95deg,rgba(14,24,26,.34),transparent 46%),linear-gradient(0deg,rgba(14,24,26,.26),transparent 22%);transition:opacity 1.2s}
 .exploring:after{opacity:.35}.photo:after{opacity:0}
+/* Nobody has touched anything for a while: only the valley is left. Whatever moves brings the buttons back at once. */
+.still header,.still footer,.still .dock,.still .explore-tools,.still #walk-pad,.still #act-button,.still #jump-button,.still #reticle,.still #music-card{opacity:0;pointer-events:none;transition:opacity 3s ease}
+.still:after{opacity:0}.still #scene{cursor:none}
 .i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
 .flower{fill:currentColor}
 
@@ -32,8 +35,17 @@ header{position:absolute;top:26px;left:var(--edge);right:var(--edge);z-index:4;d
 .eyebrow{font-size:10px;letter-spacing:3px;color:var(--soft);margin:0 0 20px}
 h1{font-family:var(--serif);font-weight:400;font-size:clamp(46px,5vw,80px);line-height:1.05;letter-spacing:-1px;margin:0 0 22px;text-wrap:balance}
 .description{font-size:14px;line-height:1.85;color:var(--cream);margin:0}
-.place{display:flex;gap:13px;align-items:center;font-size:9px;letter-spacing:1.8px;margin-top:28px;color:var(--soft)}
+.place{display:flex;gap:13px;align-items:center;font-size:10px;letter-spacing:1.7px;margin-top:28px;color:var(--cream)}
 .place i{height:14px;width:1px;background:#ffffff50}
+/* The small season: its name with a brush, and what it means. */
+.small-season{display:flex;align-items:baseline;gap:13px;min-height:20px;margin:13px 0 0;font-size:13px;color:var(--cream)}
+.small-season b,#whisper b,.v-small b{font-family:'Shippori Mincho','Hiragino Mincho ProN','Yu Mincho','Noto Serif JP','Noto Serif CJK JP',serif;font-weight:400}
+.small-season b{font-size:16px;letter-spacing:3px}
+#whisper{position:fixed;left:50%;top:20%;z-index:3;margin:0;display:flex;flex-direction:column;align-items:center;gap:14px;width:max-content;max-width:88vw;text-align:center;pointer-events:none;opacity:0;filter:blur(7px);transform:translate(-50%,8px);text-shadow:0 1px 2px #142020b3,0 0 14px #142020b3,0 2px 34px #142020;transition:opacity 2.2s ease,filter 2.2s ease,transform 3.4s ease}
+#whisper:before{content:'';position:absolute;z-index:-1;inset:-80px -170px;background:radial-gradient(closest-side,rgba(20,28,34,.62),rgba(20,28,34,.40) 45%,rgba(20,28,34,.12) 75%,transparent)}
+#whisper.shown{opacity:1;filter:none;transform:translate(-50%,0)}
+#whisper b{font-size:clamp(34px,4.4vw,58px);line-height:1.15;letter-spacing:.34em;margin-right:-.34em}
+#whisper span{font-size:clamp(15px,1.25vw,18px);font-weight:500;letter-spacing:.5px}
 .exploring .intro,.exploring footer{opacity:0}
 footer{position:absolute;left:var(--edge);right:var(--edge);bottom:34px;display:flex;justify-content:space-between;z-index:2;font-size:10px;color:var(--faint);letter-spacing:.4px;pointer-events:none;transition:opacity .9s}
 footer b{font-size:14px;margin-right:6px;font-weight:400}footer i{font-style:normal;margin:0 7px;opacity:.5}
@@ -84,7 +96,7 @@ input[type=range]:disabled{opacity:.5}
 button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .toggle i{transform:translateX(11px)}
 
 /* ── Photo mode ── */
-.photo header,.photo .intro,.photo footer,.photo .dock,.photo .explore-tools,.photo #walk-pad,.photo .feature-card,.photo #activity-status,.photo .fishing-pad{opacity:0!important;pointer-events:none!important;visibility:hidden}
+.photo header,.photo .intro,.photo #whisper,.photo footer,.photo .dock,.photo .explore-tools,.photo #walk-pad,.photo .feature-card,.photo #activity-status,.photo .fishing-pad{opacity:0!important;pointer-events:none!important;visibility:hidden}
 .photo #scene{cursor:crosshair}
 #photo-bar{position:fixed;z-index:8;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:10px 14px 10px 24px;border:1px solid var(--line);border-radius:42px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);animation:sheet .32s ease both}
 #photo-bar label{display:flex;flex-direction:column;gap:1px;width:138px;font-size:11.5px;color:var(--soft)}
@@ -131,7 +143,7 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
   .brand{font-size:12px;letter-spacing:2px;gap:9px}.brand small{display:none}.brand-mark .flower{width:30px;height:30px}
   .top-right{gap:6px}.top-right .feature-button:not(#music-open) span{display:none}.top-right .feature-button:not(.round){padding:0 11px}#music-open{padding:0 14px 0 11px!important}
   .feature-button,.round{min-height:40px}.round{width:40px}
-  .intro{top:104px}.eyebrow{font-size:9px;margin-bottom:12px}h1{font-size:38px;margin:0}.description,.place{display:none}
+  .intro{top:104px}.eyebrow{font-size:9px;margin-bottom:12px}h1{font-size:38px;margin:0}.description,.place{display:none}.small-season{margin-top:16px}#whisper{top:23%}
   .bell-controls{grid-template-columns:1fr 1fr;gap:12px 20px}#bell-next{text-align:right}.bell-modes{grid-column:1/-1;justify-content:stretch}.bell-modes button{flex:1 1 auto;padding:0 8px}.bell-does [role=switch]{flex-basis:100%}.bell-does button:not([role=switch]){flex:1}
   .controls{grid-template-columns:1fr 1fr;gap:12px 20px;padding:18px 18px 14px;max-height:56dvh;overflow:auto;border-radius:22px}.controls label{font-size:12px}
   .listening .dock{display:none}
@@ -140,7 +152,7 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 }
 @media(max-width:430px){.brand>span:last-child{display:none}}
 @media(max-height:500px){.intro{display:none}.controls{max-height:62dvh;overflow:auto}}
-@media(prefers-reduced-motion:reduce){#loading .flower,.controls,#photo-print,#photo-bar{animation:none}.dock,.choices button span{transition:none}}
+@media(prefers-reduced-motion:reduce){#whisper{transform:translate(-50%,0);filter:none;transition:opacity .8s}#loading .flower,.controls,#photo-print,#photo-bar{animation:none}.dock,.choices button span{transition:none}}
 
 /* ── Exploring, benches and fishing ── */
 .tv-eyebrow{display:none}

@@ -32,6 +32,8 @@ import { sampleWind, afterDark } from './weather.js';
 import { makeNight } from './night.js';
 import { makeAir } from './air.js';
 import { makeMotes } from './motes.js';
+import { makeRainbow } from './rainbow.js';
+import { makeStillness } from './stillness.js';
 import { installSoftShadows, makeOccluders } from './shade.js';
 import { makeHouse } from './house.js';
 import { makeShelters } from './shelter.js';
@@ -71,6 +73,7 @@ import { makeStorm } from './village/storm.js';
 import { plaza } from './village/plan.js';
 import { feastLamps } from './village/feast.js';
 import { makeVillagePanel } from './village/panel.js';
+import { makeAlmanac } from './almanac.js';
 import './village/village.css';
 import { siteAt } from './village/plan.js';
 import { clearSpell } from './village/climate.js';
@@ -118,7 +121,7 @@ scene.updateMatrixWorld(true);
 const meadow=makeMeadow(scene,assets,tier,land);
 const river=makeRiver(scene,renderer,assets,meadow.stones,tier);river.eye.layers.enable(3);
 const petals=makePetals(scene,assets,cherries,tier,river.uniforms.flow);
-const air=makeWeatherAir(scene,assets,tier),motes=makeMotes(scene,tier);
+const air=makeWeatherAir(scene,assets,tier),motes=makeMotes(scene,tier),rainbow=makeRainbow(scene),bowLight=new THREE.Color();let veiled=0,bowSeen=false;
 makeBridge(scene);
 const bench=makeBench(scene,ground);
 const benches=[bench,makeBench(scene,ground,benchPlaces[1])];
@@ -201,20 +204,20 @@ async function changeQuality(index){if(changing)return;changing=true;try{askFor(
 const clouded=new THREE.Color(),nightWater=new THREE.Color(.008,.085,.17),eveningWater=new THREE.Color(.10,.125,.22);
 const eye={day:1,now:1,adapt:1,env:1,ready:false};let hours=null;
 function light(){
- const overcast=Math.max(weather.rain,weather.grey),haze=Math.max(weather.mist,weather.snow*.75),cover=overcast>=haze?{name:'rain',amount:overcast}:{name:'mist',amount:haze};
- const state=sky.set(settings.day,cover.amount>.002?cover:undefined,settings.dawn),night=state.night;
+ const overcast=Math.max(weather.rain,weather.grey),haze=Math.max(weather.mist,weather.snow*.75),cover=overcast>=haze?{name:'rain',amount:overcast}:{name:'mist',amount:haze,sun:weather.mist>=weather.snow*.75?1:.35};
+ const state=sky.set(settings.day,cover.amount>.002?cover:undefined,settings.dawn),night=state.night;veiled=cover.amount;
  sun.color.copy(state.sunColor);sun.intensity=state.intensity;
  sun.position.copy(state.direction).multiplyScalar(130).add(sun.target.position);
  scene.environmentIntensity=state.env;
  shared.uSunColor.value.copy(state.sunColor).multiplyScalar(Math.min(1.4,state.intensity*.28));
  // A tall screen shows the valley from twice as far away: thinner mist leaves the tree in sight.
  const thin=camera.aspect<.8?.68:1;
- shared.uAir.value.set(state.air*(.35+settings.fog*1.85),(settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004)*thin,.15,(1-cover.amount)*.78);
+ shared.uAir.value.set(state.air*(.35+settings.fog*1.85),(settings.fog*settings.fog*.012+weather.mist*.034+weather.rain*.004)*thin,.15,(1-cover.amount*(1-(cover.sun??0)*1.1))*.78);
  shared.uWind.value=settings.wind;
  shared.uSun.value.copy(state.sunColor).multiplyScalar(state.intensity);
  river.uniforms.ambient.value.copy(state.ambient);river.uniforms.deep.value.set('#0b2a26').lerp(nightWater,night).lerp(eveningWater,state.veil);river.uniforms.thick.value=.52+night*1.3+state.veil*1.45;
  post.settings.bloom=.02+settings.bloom*(.16+night*.12);post.settings.exposure=eye.now;post.settings.night=night;
- post.settings.rays=(1-cover.amount*.8)*(.03+settings.fog*.13)*(1-night*.8);shared.uFrame.value.z=.26+night*.10;shared.uFrame.value.w=night;
+ post.settings.rays=(1-cover.amount*.8)*(.03+settings.fog*.13)*(1-night*.8);shared.uFrame.value.z=.26+night*.10-cover.amount*(1-night)*.17;shared.uFrame.value.w=night;
  // Dust that shows the beams, steam over cool water, and shadows that lose their edge as cloud spreads the sun.
  fogbank.dust.value=(.0004+settings.fog*.0019)*(1-cover.amount*.75)*(1-night*.35);fogbank.steam.value=state.steam*(.006+settings.fog*.045);fogbank.lamp.value=1+cover.amount-night*.65;
  post.settings.murk=shared.uAir.value.x+shared.uAir.value.y*1.4+fogbank.dust.value;
@@ -277,6 +280,8 @@ const feeler=new THREE.Ray(),trapped=()=>{feeler.direction.negate();const behind
 const bodies=new Map();function others(dt){const list=[],add=(root,r)=>{if(!root.visible)return;const p=root.position,b=bodies.get(root)??{x:p.x,z:p.z,vx:0,vz:0,r,guest:true},near=Math.hypot(p.x-b.x,p.z-b.z)<1&&dt>0;b.vx=near?(p.x-b.x)/dt*2:0;b.vz=near?(p.z-b.z)/dt*2:0;b.x=p.x;b.z=p.z;bodies.set(root,b);list.push(b);};if(onFoot())add(listener.root,.3);for(const root of company.afoot)add(root,.3);for(const d of ecosystem.deer)add(d,.42);world.visitors=list;}
 // What the villagers say, as words over their heads. A switch in the settings turns them off.
 const subtitles=makeSubtitles({world,crowd:village.crowd,camera,lite:tier.lite??lite,quiet:()=>!!panel.photo||!!listenShot||resetting||!!flight||!document.body.classList.contains("exploring")});$("subtitles").setAttribute('aria-checked',String(subtitles.on));$('subtitles').onclick=()=>{subtitles.on=!subtitles.on;$('subtitles').setAttribute('aria-checked',String(subtitles.on));};
+const almanac=makeAlmanac({world,quiet:()=>!!panel.photo||listenShot||resetting||!!flight||seasons.busy});if(!capture)setTimeout(almanac.letters,1200);
+const calmly=matchMedia('(prefers-reduced-motion: reduce)'),stillness=makeStillness({calm:()=>calmly.matches||settings.cinematic||frozen,busy:()=>!document.body.classList.contains('exploring')||!!panel.photo||listenShot||resetting||!!flight||atWork()||walking.pending||input.move.far>.02||Math.abs(input.look.yaw)+Math.abs(input.look.pitch)>1e-4});
 const villagers=makeVillagePanel({world,village,hours,camera,controls,canvas,input,solids,busy:()=>!!panel.photo||listenShot||resetting||!!flight,visitor:{at:()=>listener.root.visible&&avatarUnlocked?listener.root.position:null,fish:()=>pail.kept.map((body,i)=>({id:body,kg:weigh(body.length,body.species),words:`${VARIETIES[body.species]}, ${body.length} cm`})),give(f){stream.remove(pail.take(f.id));},goTo(to){rested();walking.goTo(to);}},onFollow(on){if(on){rested();if(walking.enabled)walking.set(false);cinematic(false);document.body.classList.add('exploring');zoom.stop();}}});
 // Walls the camera would sink into on its way round: it rises over the roof instead. x, z, reach and height of each building.
 const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19],...shelterPlaces.map(s=>[s.x,s.z,3.6,4.8]),...village.roofs];
@@ -457,6 +462,8 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4)*shed,settings.river);petals.resting.visible=petals.raft.visible=shed>.04;
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
+ // Rain, and then the sun: whoever turns around sees it.
+ {const {direction,night}=sky.state,day=daysIn(world.now.turn);rainbow.update(dt,camera,{rain:weather.rain,cover:veiled,night,direction,sun:bowLight.copy(sky.state.sunColor).multiplyScalar(lite?.13:.42),season:1-step(day,228,234)*(1-step(day,336,345))});if(rainbow.much<.05)bowSeen=false;else if(rainbow.much>.55&&!bowSeen){bowSeen=true;almanac.say({kanji:'虹',words:rainbow.before(camera)?'A rainbow':'A rainbow, somewhere behind you'});}}
  const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);shelters.update(lamps,elapsed);const dark=afterDark(settings.day);village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,onFoot()?listener.root.position:null,clouded);lightGate(dark,village.life.feast.lit);japan.update(lamps,elapsed,dark);
  strikeHour(dt,lamps,dark);
  if(listenerActive){
@@ -471,7 +478,7 @@ function advance(rawDt){
  if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;}}
  sitButton();walking.update(real);devotee.update(dt);if(resting.busy)resting.update(dt);else if(avatarUnlocked&&!walking.enabled&&!listenerActive&&!atWork())listener.walk(0,false);if(!frozen)zoom.update(real);nearby.update(real);controlCard.update(real);
  if(settings.cinematic)sweep(dt);
- if(!listenShot&&!frozen){if(!resetting&&!flight)villagers.update(dt);controls.update(real);}subtitles.update(dt,onFoot()?listener.root.position:null);
+ if(!listenShot&&!frozen){if(!resetting&&!flight)villagers.update(dt);controls.update(real);}subtitles.update(dt,onFoot()?listener.root.position:null);almanac.update(dt);stillness.update(real);
  if(!listenShot&&!frozen)bounds();
  {// Leaning in: room for petals right before the lens, and on the full build a soft background behind them.
   const reach=camera.position.distanceTo(controls.target),macro=listenShot?0:1-THREE.MathUtils.smoothstep(reach,.45,1.9),lens=THREE.MathUtils.lerp(.2,.05,macro);
@@ -513,7 +520,7 @@ function shadesOf(avatar){
 let stepDue=false,warmth=0;
 const keep=()=>{if(capture)return;try{localStorage.setItem(KEEP,JSON.stringify(memoryOf(world)));}catch{/* a private window keeps nothing */}};window.addEventListener('pagehide',keep);
 function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))return;const rawDt=clock.getDelta();if(document.hidden)return;
- advance(rawDt);if(stepDue){stepDue=false;applyStep(pacer.step);}draw();
+ advance(rawDt);if(stepDue){stepDue=false;applyStep(pacer.step);}stillness.lean(camera,controls.target);draw();stillness.back(camera);
  if(elapsed-lastKept>45){lastKept=elapsed;keep();}
  if(lite){
   if((warmth+=rawDt)<3)return;                                 // let the first seconds settle before judging the phone
@@ -524,7 +531,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={belltower,ringer,devotee,villagers,world,hours,seasons,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,birds,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,resting,company,pail,stream,fire,pad,light,
+ window.__scene={belltower,ringer,devotee,villagers,world,hours,seasons,almanac,rainbow,stillness,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,birds,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,resting,company,pail,stream,fire,pad,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm','snow'])weather[key]=name===key?1:0;weather.grey=0;if(name==='thunder'){weather.rain=1;weather.storm=.8;weather.grey=.9;}weather.wet=weather.rain;weather.lying=name==='snow'?.85:0;light();},

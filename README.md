@@ -22,6 +22,14 @@ Visit: https://anshug710.github.io/cherry-blossom-scene/
 | --- | --- |
 | ![A wooden bell tower of three storeys on a hill among cherries](docs/bell-tower.jpg) | ![The bell tower on its hill beside Fuji, above the village roofs](docs/bell-hill.jpg) |
 
+## Reasons to stay a while
+
+- **Birds with bodies.** Fifteen kinds live here, and every song has a singer you can find: the white-eye in the blossom, the warbler low in the thicket, the kingfisher over the river, crows going home at dusk. They come and go with the year. Swallows arrive in April, geese pass over in autumn, the redstart keeps the winter company, and cranes dance on the fields.
+- **They notice you.** Birds keep their distance from whoever walks about. Sit still for a few minutes and they forget you, until a tit sits on the bench beside you.
+- **Seventy-two small seasons.** The old Japanese almanac gives every five days a name: *Swallows return*, *Deer shed their antlers*. Today's stands under the title and in the village card, and each new one appears for a moment as the valley enters it.
+- **After the rain.** When the sun comes out low behind a shower, a rainbow stands opposite, where it would really be. Mist glows where the sun is behind it.
+- **Stillness.** Once you have looked around, touch nothing for twenty seconds and the buttons fade away. The view rises and sinks slowly, four seconds up and six down, the pace of a calm breath. Any movement brings the buttons back. Whoever has asked their device for less motion gets a picture that keeps still.
+
 ## The village
 
 Farmers, a doctor, a smith, a bus driver and nine children plan their own days from what they need, what the weather does and what the village is short of. Rice goes from the paddy to the mill to the shop to somebody's supper; water comes down the hill, through the taps and the reed bed, back to the river. Tap a person to meet them, or press **Village** for the news and the figures.
@@ -119,7 +127,11 @@ Everybody who opens **Chat** and gives a name is in the same valley. Each sees t
 | `src/closeup.js` | Blossom within arm's reach: modelled petals, stamens, stalks and twigs |
 | `src/river.js` | Water that mirrors the valley, a visible bed, ripples and rain rings |
 | `src/weather.js` | Rain, mist, petal storm and wet surfaces |
-| `src/creatures.js`, `src/ecosystem.js` | Deer, koi and cranes |
+| `src/rainbow.js` | The bow after the rain, 42° around the point opposite the sun, and its fainter second |
+| `src/creatures.js`, `src/ecosystem.js` | Deer and koi, and the visitor's skin, hair and hand-knitted sweater |
+| `src/birds/` | The birds. `kinds.js` has their measures and postures, `shape.js` and `feathers.js` build and draw them, `perches.js` knows where one can sit, `life.js` decides what each does, and tells `ambience.js` who is singing |
+| `src/almanac.js`, `src/village/smallseasons.js` | The seventy-two small seasons, under the title and for a moment on the picture |
+| `src/stillness.js` | What happens when nobody touches anything |
 | `src/herd.js`, `src/shelter.js` | Where the deer go: they graze by day, and at night and in the rain they walk to a thatched shelter on their bank and stay until it is over |
 | `src/listener.js` | The visitor who walks, sits and listens |
 | `src/house.js`, `src/farmhouse.js`, `src/japan.js`, `src/bridge.js`, `src/bench.js`, `src/joinery.js` | Buildings, gate, pagoda, bridge and benches, built from jointed timber |
@@ -187,6 +199,7 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 | `build-cherry.py` | The two old trees, grown branch by branch |
 | `build-mountains.py`, `erode.c` | Mountains and Mount Fuji, shaped by simulated rivers |
 | `build-creatures.py`, `build-village.py`, `sculpt.py` | The deer, the visitor, the villagers and the farm animals, sculpted in code; no real person or animal was scanned |
+| `paint-birds.py` | The plumage of the fifteen birds, painted in code. `scripts/birds/studio.html` shows them one by one (`npm run dev`, then open it) |
 | `../village/build-motion.py` | The villagers' movements, taken from motion capture and fitted to their bones |
 | `fetch-models.py`, `build-props.py`, `models.json` | Furniture, tools, baskets, firewood and boulders: photoscans packed into one atlas at two levels of detail. Other models, such as Rodin exports, can take their place |
 
