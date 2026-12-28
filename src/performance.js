@@ -1,6 +1,13 @@
 export function initialQuality({ cores = 8, memory = 8, coarse = false, reduced = false } = {}) {
   return cores <= 4 || memory <= 4 || reduced ? 0 : coarse ? 1 : 2;
 }
+/** True where no graphics card helps, for instance with hardware acceleration switched off: only the light build moves there. */
+export function drawnInSoftware() {
+  try {
+    const gl = document.createElement('canvas').getContext('webgl2'), known = gl?.getExtension('WEBGL_debug_renderer_info'), name = known ? gl.getParameter(known.UNMASKED_RENDERER_WEBGL) : '';
+    gl?.getExtension('WEBGL_lose_context')?.loseContext(); return /swiftshader|llvmpipe|softpipe|basic render/i.test(name);
+  } catch { return false; }
+}
 export const qualityLevels = [
   { name: 'Eco', ratio: .75, density: .4, shadows: false, effects: false, reflectionEvery: 4 },
   { name: 'Balanced', ratio: 1, density: .7, shadows: true, effects: false, reflectionEvery: 3 },
@@ -15,7 +22,7 @@ export function adaptiveQuality(initial) {
       seconds+=dt;frames++;
       if(seconds<4)return null;
       const fps=frames/seconds;seconds=0;frames=0;
-      if(fps<32&&level>0){good=0;return {level:--level,fps};}
+      if(fps<32&&level>0){good=0;level=fps<14?0:level-1;return {level,fps};}   // far too slow: straight to the lightest
       good=fps>55?good+1:0;
       if(good>=4&&level<initial){good=0;return {level:++level,fps};}
       return {level,fps};
