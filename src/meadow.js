@@ -202,9 +202,11 @@ export function makeMeadow(scene, assets, tier, land) {
   }
 
   // ── Scanned rocks along the banks, in the shallows and scattered through the meadow ──
-  const rocks = rockMaterial(assets), full = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), shapes = lite ? full.map(g => coarse(g, 4)) : full, small = full.map(g => coarse(g, lite ? 2 : 5)), beds = [...shapes, ...small].map(() => []), stones = [];
+  const rocks = rockMaterial(assets), full = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), shapes = lite ? full.map(g => coarse(g, 4)) : full, small = full.map(g => coarse(g, lite ? 2 : 5)), beds = [...shapes, ...small].map(() => []), stones = [], seats = [], summit = new THREE.Vector3(), peak = new THREE.Vector3();
+  /** The highest point of a stone just laid, which is where a bird sits on it. */
+  const topOf = (shape, matrix) => { const p = shape.attributes.position; summit.set(0, -1e9, 0); for (let i = 0; i < p.count; i++) if (peak.fromBufferAttribute(p, i).applyMatrix4(matrix).y > summit.y) summit.copy(peak); return { x: summit.x, y: summit.y, z: summit.z }; };
   const place = (x, z, s, sink, y = ground(x, z)) => {
-    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); if (Math.abs(z - weir.z - .6) < 4.4 && Math.abs(x - riverX(z)) < riverWidth(z) + 2 || [...waterBoxes, sites.hydro].some(b => { const p = toLocal(b, x, z); return Math.abs(p.x) < b.w / 2 + .5 && Math.abs(p.z) < b.d / 2 + .5; })) return; beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone());
+    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); if (Math.abs(z - weir.z - .6) < 4.4 && Math.abs(x - riverX(z)) < riverWidth(z) + 2 || [...waterBoxes, sites.hydro].some(b => { const p = toLocal(b, x, z); return Math.abs(p.x) < b.w / 2 + .5 && Math.abs(p.z) < b.d / 2 + .5; })) return; beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone()); if (s > .34 && Math.abs(z) < 46 && seats.length < 60) seats.push({ ...topOf(shapes[k], dummy.matrix), inWater: Math.abs(x - riverX(z)) < riverWidth(z) });
   };
   const many = [210, 320, 640][tier];
   for (let i = 0; i < many; i++) {                             // boulders gather in groups at the bends
@@ -216,7 +218,7 @@ export function makeMeadow(scene, assets, tier, land) {
   const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.userData.still = list.length > 0; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
 
   const forward = new THREE.Vector3(), gaze = new THREE.Vector3();
-  return { near, far, flowers, rocks: rockMeshes, stones, rockMaterial: rocks, shapes,
+  return { near, far, flowers, rocks: rockMeshes, stones, seats, rockMaterial: rocks, shapes,
     setDensity(value) { turf.geometry.instanceCount = Math.floor(turf.userData.full * value); near.geometry.instanceCount = Math.floor(near.userData.full * value); far.geometry.instanceCount = Math.floor(far.userData.full * value); for (const f of flowers) { f.userData.count = Math.floor(f.userData.full * value); if (!lite) f.count = f.userData.count; } sortedAt.x = 1e9; },
     update(camera) {
       // Spend the blades in front of the eye rather than behind it.

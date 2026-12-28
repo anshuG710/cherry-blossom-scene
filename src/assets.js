@@ -19,6 +19,7 @@ import landHeight from './assets/real/land-height.webp';
 import landNormal from './assets/real/land-normal.webp';
 import landMask from './assets/real/land-mask.webp';
 import blossom from './assets/real/blossom.webp';
+import birds from './assets/real/birds.webp';
 import cherryBin from './assets/real/cherry.bin';
 import conifers from './assets/real/conifers-color.webp';
 import conifersN from './assets/real/conifers-normal.webp';
@@ -99,12 +100,12 @@ import { build } from './performance.js';
 
 const skies = { golden: skyGolden, noon: skyNoon, sunset: skySunset, dusk: skyDusk, night: skyNight, rain: skyRain, mist: skyMist };
 const glows = { golden: glowGolden, noon: glowNoon, sunset: glowSunset, dusk: glowDusk, night: glowNight, rain: glowRain, mist: glowMist };
-const color = { blossom, conifers, broadleaf, rocks, bark, meadow, turf, soil, pebbles, shingle, cliff, planks, hinoki, cladding, thatch, masonry };
+const color = { blossom, birds, conifers, broadleaf, rocks, bark, meadow, turf, soil, pebbles, shingle, cliff, planks, hinoki, cladding, thatch, masonry };
 const normal = { conifers: conifersN, broadleaf: broadleafN, rocks: rocksN, bark: barkN, meadow: meadowN, soil: soilN, pebbles: pebblesN, shingle: shingleN, cliff: cliffN, planks: planksN, hinoki: hinokiN, cladding: claddingN, thatch: thatchN, masonry: masonryN };
-const once = new Set(['blossom', 'spray', 'conifers', 'broadleaf', 'rocks']);
+const once = new Set(['blossom', 'birds', 'spray', 'conifers', 'broadleaf', 'rocks']);
 const small = {
   skies: { golden: smallSkyGolden, noon: smallSkyNoon, sunset: smallSkySunset, dusk: smallSkyDusk, night: smallSkyNight, rain: smallSkyRain, mist: smallSkyMist },
-  color: { blossom: smallBlossom, spray: smallSpray, conifers: smallConifers, broadleaf: smallBroadleaf, rocks: smallRocks, bark: smallBark, meadow: smallMeadow, turf: smallTurf, soil: smallSoil, pebbles: smallPebbles, shingle: smallShingle, cliff: smallCliff, planks: smallPlanks, hinoki: smallHinoki, cladding: smallCladding, thatch: smallThatch, masonry: smallMasonry },
+  color: { blossom: smallBlossom, birds, spray: smallSpray, conifers: smallConifers, broadleaf: smallBroadleaf, rocks: smallRocks, bark: smallBark, meadow: smallMeadow, turf: smallTurf, soil: smallSoil, pebbles: smallPebbles, shingle: smallShingle, cliff: smallCliff, planks: smallPlanks, hinoki: smallHinoki, cladding: smallCladding, thatch: smallThatch, masonry: smallMasonry },
   normal: { rocks: smallRocksN, bark: smallBarkN, thatch: smallThatchN, meadow: smallMeadowN, soil: smallSoilN, shingle: smallShingleN, planks: smallPlanksN, masonry: smallMasonryN, cladding: smallCladdingN },
 };
 

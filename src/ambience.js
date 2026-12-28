@@ -115,6 +115,22 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     frog(at, o) { const f = between(1750, 2150), p = [], n = whole(9, 16); for (let i = 0; i < n; i++) { const t = i * .074, k = f * (1 + .30 * i / n), a = Math.min(1, .25 + i / n * 1.2) * (i > n - 3 ? .6 : 1); p.push([t, k, 0], [t + .014, k * 1.02, a], [t + .044, k * .97, a * .7], [t + .060, k * .96, 0]); } voice(at, p, { ...o, loud: .035 }); },
     // A Ural owl far up the valley.
     owl(at, o) { const f = 365; for (const [t, l, a] of [[0, .42, .8], [.62, .30, .6], [1.02, .20, .7], [1.30, .62, 1]]) voice(at + t, [[0, f * .95, 0], [.06, f, a], [l * .7, f * 1.01, a * .9], [l, f * .93, 0]], { ...o, far: 1, loud: .12, overtone: .06 }); },
+    // The black kite wheeling high up: "pii-hyoro-ro-ro", falling and shaking.
+    kite(at, o) { const f = between(2500, 2800), p = [[0, f * .9, 0], [.10, f * 1.05, .8], [.62, f * 1.10, 1], [.74, f * .92, .5]]; let t = .80; for (let i = 0, n = whole(5, 9); i < n; i++) { const k = f * (.98 - i * .045), a = .9 - i * .075; p.push([t, k, a * .5], [t + .055, k * 1.10, a], [t + .11, k * .86, a * .4]); t += .135; } p.push([t + .06, f * .55, 0]); voice(at, p, { ...o, loud: .055, overtone: .10 }); },
+    // Red-crowned cranes in duet: his one long rattling call, her two short ones in reply.
+    crane(at, o) { let t = 0; for (let i = whole(2, 4); i > 0; i--) { const f = between(560, 620); voice(at + t, [[0, f * .72, 0], [.03, f, 1], [.30, f * 1.03, .9], [.46, f * .94, .5], [.54, f * .8, 0]], { ...o, loud: .10, type: 'sawtooth', rough: 38, formant: 1150 }); for (const q of [.56, .78]) voice(at + t + q, [[0, f * 1.10, 0], [.02, f * 1.42, .8], [.11, f * 1.36, .7], [.16, f * 1.1, 0]], { ...o, loud: .085, type: 'sawtooth', rough: 44, formant: 1500 }); t += between(1.12, 1.3); } },
+    // White wagtail, in the dip of its flight: "chichin, chichin".
+    wagtail(at, o) { let t = 0; for (let i = whole(1, 3); i > 0; i--) { const f = between(4300, 4900); for (const q of [0, .085]) voice(at + t + q, [[0, f * 1.25, 0], [.008, f * 1.3, 1], [.035, f, .8], [.055, f * .9, 0]], { ...o, loud: .036, overtone: .12 }); t += between(.34, .6); } },
+    // Kingfisher: a thin blade of a whistle along the river.
+    kingfisher(at, o) { let t = 0; for (let i = whole(1, 3); i > 0; i--) { const f = between(6300, 6900), l = between(.10, .20); voice(at + t, [[0, f * .97, 0], [.012, f, 1], [l, f * .99, .7], [l + .03, f * .93, 0]], { ...o, loud: .034 }); t += l + between(.05, .14); } },
+    // Barn swallow: a chattering run that ends in a dry buzz, "tsuchi kutte mushi kutte kuchi shibui".
+    swallow(at, o) { const p = []; let t = 0, f = 3400; for (let i = whole(10, 18); i > 0; i--) { const l = between(.035, .07); f = clamp(f * between(.8, 1.3), 2500, 5600); p.push([t, f, 0], [t + .008, f * 1.12, between(.5, 1)], [t + l, f * between(.75, 1.05), .3], [t + l + .008, f, 0]); t += l + between(.02, .055); } voice(at, p, { ...o, loud: .034 }); voice(at + t + .02, [[0, 2700, 0], [.03, 2750, .9], [.34, 2900, .8], [.42, 3300, 0]], { ...o, loud: .030, type: 'triangle', rough: 92 }); },
+    // Geese talking to one another while they pass.
+    goose(at, o) { let t = 0; for (let i = whole(6, 11); i > 0; i--) { const f = between(380, 520), hi = rand() < .4 ? 1.5 : 1; voice(at + t, [[0, f * hi * .8, 0], [.025, f * hi, 1], [.09, f * hi * 1.12, .8], [.15, f * hi * .84, 0]], { ...o, far: 1, loud: between(.03, .07), type: 'sawtooth', rough: 52, formant: 1050 }); t += between(.16, .55); } },
+    // Daurian redstart on its post in winter: "hi, hi, katta-katta".
+    redstart(at, o) { let t = 0; for (let i = whole(2, 4); i > 0; i--) { const f = between(5000, 5300); voice(at + t, [[0, f, 0], [.01, f, 1], [.06, f * .99, .8], [.085, f * .97, 0]], { ...o, loud: .034 }); t += between(.36, .7); } for (let i = 0; i < 4; i++, t += i % 2 ? .07 : .15) voice(at + t, [[0, 1500, 0], [.003, 1450, 1], [.016, 1100, .3], [.03, 900, 0]], { ...o, loud: .032, overtone: .5 }); },
+    // What a bush warbler has to say before it has practised: a dry "chak, chak".
+    chak(at, o) { let t = 0; for (let i = whole(2, 5); i > 0; i--) { voice(at + t, [[0, 3100, 0], [.004, 2900, 1], [.018, 2100, .35], [.032, 1800, 0]], { ...o, loud: .036, overtone: .4 }); t += between(.45, .9); } },
     // A carp turning at the surface.
     plop(at, o) { const f = between(300, 420); voice(at, [[0, f, 0], [.006, f, 1], [.05, f * 1.7, .5], [.11, f * 2.5, 0]], { ...o, far: .2, loud: .10 }); voice(at + .07, [[0, f * 2.1, 0], [.005, f * 2.1, .6], [.04, f * 3.1, .2], [.06, f * 3.4, 0]], { ...o, far: .2, loud: .06 }); },
     // The glass wind bell under the eaves.
@@ -130,6 +146,10 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     if (!loops.air) return; const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), end = points[points.length - 1][0]; s.buffer = loops.air.buffer; f.type = type; f.Q.value = q;
     f.frequency.setValueAtTime(points[0][1], at); g.gain.setValueAtTime(0, at); for (const [t, hz, a] of points) { f.frequency.linearRampToValueAtTime(hz, at + t + .001); g.gain.linearRampToValueAtTime(a, at + t + .001); }
     s.connect(f); f.connect(g); g.connect(to); s.start(at, rand() * 5, end + .1); s.onended = () => g.disconnect();
+  }
+  /** Wings: a flock that takes off all at once. `much` 0 to 1. */
+  function flurry(at, { pan = 0, far = .3 }, much) {
+    const to = spread(creatures), quiet = 1 - far * .85; to.pan.value = clamp(pan, -1, 1); for (let i = 0, t = at, n = whole(9, 14); i < n; i++, t += between(.030, .046)) { const a = much * quiet * .55 * Math.sin((i + .7) / (n + .4) * Math.PI); hush(t, 'bandpass', .7, [[0, 1500, 0], [.008, 1900, a], [.032, 700, 0]], to); }
   }
   // Rod, reel and fish. `much` runs from 0 to 1.
   const tackle = {
@@ -157,25 +177,29 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     const quick = .06; set(fireGain.gain, Math.min(1.3, flames) * (.62 + .25 * Math.min(1, gust)), at, quick); set(roarTone.frequency, 120 + 120 * flames + 60 * gust, at, quick); set(flutter.gain, .05 + .16 * flames * flames, at, quick); set(glowGain.gain, .05 * coals + .045 * Math.min(1, flames), at, .5);
     place(hearthAt, spot.x, spot.y, spot.z, at); const e = camera.matrixWorld.elements, l = ctx.listener, p = camera.position; if (l.positionX) { for (const [k, v] of [['positionX', p.x], ['positionY', p.y], ['positionZ', p.z], ['forwardX', -e[8]], ['forwardY', -e[9]], ['forwardZ', -e[10]], ['upX', e[4]], ['upY', e[5]], ['upZ', e[6]]]) set(l[k], v, at, .05); } else { l.setPosition?.(p.x, p.y, p.z); l.setOrientation?.(-e[8], -e[9], -e[10], e[4], e[5], e[6]); }
   }
-  // Who sings when, and how long they rest between songs.
-  const due = {}, casts = {
-    warbler: s => [s.light * (1 - s.rain), 11, 26], tit: s => [s.light * (1 - s.rain), 8, 21], whiteeye: s => [s.light * (1 - s.rain) * (1 - s.dusk), 13, 34], sparrow: s => [s.light * (1 - s.rain * .7), 5, 15], dove: s => [s.light * (1 - s.rain), 28, 60],
-    crow: s => [s.dusk * (1 - s.rain), 15, 34], frog: s => [s.night * (1 - s.rain * .5), 7, 19], owl: s => [s.night * (1 - s.rain), 26, 62], plop: s => [s.near * .8, 9, 26], chime: s => [step(.45, 1.5, s.wind) * s.home, 1.1, 5],
+  // Who sings when, and how long they rest between songs. The bush warbler finds its song again in February and drops it in August.
+  const due = {}, spring = d => d > 300 || d < 135, casts = {
+    warbler: s => [spring(s.date) ? s.light * (1 - s.rain) : 0, 11, 26], chak: s => [spring(s.date) ? 0 : s.light * (1 - s.rain), 16, 40], kite: s => [s.light * (1 - s.rain), 24, 60], swallow: s => [s.light * (1 - s.rain), 9, 22], wagtail: s => [s.light, 13, 32], kingfisher: s => [s.light * (1 - s.rain * .5), 30, 75], redstart: s => [s.light, 18, 44], tit: s => [s.light * (1 - s.rain), 8, 21], whiteeye: s => [s.light * (1 - s.rain) * (1 - s.dusk), 13, 34], sparrow: s => [s.light * (1 - s.rain * .7), 5, 15], dove: s => [s.light * (1 - s.rain), 28, 60],
+    crow: s => [Math.max(s.dusk, .35 * s.light) * (1 - s.rain), 15, 34], frog: s => [s.night * (1 - s.rain * .5), 7, 19], owl: s => [s.night * (1 - s.rain), 26, 62], plop: s => [s.near * .8, 9, 26], chime: s => [step(.45, 1.5, s.wind) * s.home, 1.1, 5],
   };
+  // Whoever is heard is somewhere to be seen, and moves its bill. Only these also call from the woods, where nobody sees them.
+  const LONG = { warbler: 1.9, chak: 2, tit: 2, whiteeye: 1.6, sparrow: 1.4, dove: 5, crow: 1.9, owl: 2, kite: 2, crane: 3.6, wagtail: .9, kingfisher: .6, swallow: 1.6, goose: 2, redstart: 1.9 }, WOODS = new Set(['warbler', 'dove', 'crow', 'owl']), AS = { chak: 'warbler' };
   const set = (param, value, at, ease = .5) => param.setTargetAtTime(value, at, ease);
   /** `state` holds day, night, rain, mist, wind, gust, river, distance and bearing to the water, bearing of the view. */
   function tick(at, state) {
-    const { warm = 1, night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0 } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
+    const { warm = 1, night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0, date = 0, singer = null } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
     set(riverGain.gain, (.03 + .36 * close) * (.30 + .55 * Math.min(1.7, river)) * (1 + rain * .2), at); set(riverPan.pan, bearing * .65 * step(1, 7, distance), at, .3); set(riverTone.frequency, 900 + 7500 * close, at); set(hiss.gain, .05 + .16 * river, at); if (loops.brook) set(loops.brook.playbackRate, .88 + .16 * river, at, 1);
     set(windGain.gain, .06 + .30 * blow ** 1.4 * (1 - mist * .4), at, .7); set(windTone.frequency, 210 + 260 * blow, at, .8); set(howlGain.gain, .10 * step(1.0, 2.3, blow), at, .9); set(howlTone.frequency, 480 + 330 * blow, at, 1.2);
     set(leafGain.gain, .02 + .30 * step(.15, 1.9, blow), at, .45); set(rainGain.gain, rain * .52, at, .9); set(nightGain.gain, .85 * step(.12, .95, night) * warm * (1 - rain * .75) * (1 - mist * .25), at, 2); set(wet.gain, 1 + mist * .5, at, 2);
-    const s = { light: (1 - step(.2, .65, night)) * (.25 + .75 * warm), night: step(.45, .95, night), rain, wind: blow, near: close, dusk: step(.60, .68, day) * (1 - step(.86, .93, day)), home };
+    const s = { light: (1 - step(.2, .65, night)) * (.25 + .75 * warm), night: step(.45, .95, night), rain, wind: blow, near: close, dusk: step(.60, .68, day) * (1 - step(.86, .93, day)), home, date };
     for (const name in casts) {
       const [chance, least, most] = casts[name](s); if (due[name] === undefined) due[name] = at + between(1.5, least + 5); if (at < due[name]) continue; due[name] = at + between(least, most); if (rand() > chance) continue;
-      const pan = Math.sin(rand() * TAU - yaw) * .85; songs[name](at + .05, { pan: name === 'plop' ? bearing * .7 : pan, far: between(.25, .95) });
+      let from = { pan: name === 'plop' ? bearing * .7 : Math.sin(rand() * TAU - yaw) * .85, far: between(.25, .95) };
+      if (singer && LONG[name]) { const heard = singer(AS[name] ?? name, LONG[name]); if (heard) from = heard; else if (WOODS.has(name) && rand() < .5) from.far = between(.75, 1); else { due[name] = at + between(3, 9); continue; } }
+      songs[name](at + .05, from);
     }
   }
-  return { tick, songs, footstep, tackle, crack, hearthSound, master, hall };
+  return { tick, songs, flurry, footstep, tackle, crack, hearthSound, master, hall };
 }
 
 /** The live soundscape: silent until the first touch, quiet under music, asleep in a hidden tab. */
@@ -213,6 +237,8 @@ export function makeAmbience() {
     /** How the bell reaches the ear just now, for whoever wants to know. */
     get bell() { return bell; },
     tackle(kind, much = 1) { if (nature && on && ctx.state === 'running') nature.tackle[kind](ctx.currentTime + .005, much); },
+    /** Something a bird did: `name` is a song, 'plop', or 'flutter' for wings; `from`: { pan, far }. */
+    bird(name, from, much = 1) { if (!nature || !on || ctx.state !== 'running') return; const at = ctx.currentTime + .01; if (name === 'flutter') nature.flurry(at, from, much); else if (name === 'plop') nature.tackle.plop(at, much * (1 - from.far)); else nature.songs[name]?.(at, from); },
     crack(strength) { if (nature && on && ctx.state === 'running') nature.crack(ctx.currentTime + .005, strength); },
     update(dt, state) {
       // What rang while nobody could hear it is not made up for later.

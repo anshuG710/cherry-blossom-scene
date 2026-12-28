@@ -39,30 +39,6 @@ function koiMaterial() {
         diffuseColor.rgb=skin;`);
   });
 }
-// A crane on the wing: long neck and legs, black trailing feathers, a touch of red on the crown.
-function craneGeometry() {
-  const position = [], color = [], wing = [], index = [], white = [.86, .85, .82], ink = [.025, .025, .03];
-  const tube = (points, tint, sides = 7) => points.forEach(([y, z, r], j) => { const first = position.length / 3; for (let i = 0; i < sides; i++) { const a = i / sides * Math.PI * 2; position.push(Math.cos(a) * r, y + Math.sin(a) * r, z); color.push(...(typeof tint === 'function' ? tint(z, Math.sin(a)) : tint)); wing.push(0, 0); } if (j) for (let i = 0; i < sides; i++) { const a = first - sides + i, b = first - sides + (i + 1) % sides; index.push(a, b, a + sides, b, b + sides, a + sides); } });
-  tube([[.0, -.50, .012], [.0, -.40, .06], [.01, -.18, .125], [.0, .06, .14], [.02, .24, .10], [.05, .36, .055], [.075, .55, .036], [.085, .74, .030], [.10, .84, .036], [.105, .90, .040], [.10, .955, .024], [.092, 1.0, .012], [.082, 1.13, .003]], (z, up) => z > .97 ? [.35, .33, .24] : z > .86 && up > .4 ? [.55, .04, .03] : z > .42 && z < .88 ? ink : white);
-  for (const s of [-1, 1]) { const at = position.length; tube([[-.03, -.34, .016], [-.05, -.62, .011], [-.055, -.95, .008], [-.06, -1.08, .012], [-.06, -1.14, .003]], ink, 4); for (let i = at; i < position.length; i += 3) position[i] += s * .035; }
-  // Each wing: a cambered sheet with separate primaries at the tip.
-  for (const s of [-1, 1]) {
-    const first = position.length / 3, U = 9, W = 4;
-    for (let i = 0; i <= U; i++) for (let j = 0; j <= W; j++) { const u = i / U, w = j / W, lead = .16 + .10 * Math.sin(u * Math.PI * .8) - .16 * u * u, chord = (.46 - .10 * u) * (1 - .25 * u * u), x = .07 + u * .86; position.push(s * x, .06 + .055 * Math.sin(w * Math.PI) * (1 - u * .5), lead - w * chord); wing.push(s * x, u); const dark = w > .7 && u < .62; color.push(...(dark ? ink : white)); }
-    for (let i = 0; i < U; i++) for (let j = 0; j < W; j++) { const a = first + i * (W + 1) + j, b = a + W + 1; s > 0 ? index.push(a, a + 1, b, a + 1, b + 1, b) : index.push(a, b, a + 1, a + 1, b, b + 1); }
-    for (let k = 0; k < 6; k++) { const n = position.length / 3, root = [.92, .06, .08 - k * .058], reach = .40 - .035 * k * k * .35, a = .16 - k * .17, tip = [root[0] + Math.cos(a) * reach, .075, root[2] + Math.sin(a) * reach]; for (const [p, dz] of [[root, .034], [root, -.034], [[(root[0] + tip[0]) / 2, .085, (root[2] + tip[2]) / 2], .034], [[(root[0] + tip[0]) / 2, .085, (root[2] + tip[2]) / 2], -.028], [tip, 0]]) { position.push(s * p[0], p[1], p[2] + dz); wing.push(s * p[0], p[0]); color.push(...white); } index.push(n, n + 1, n + 2, n + 1, n + 3, n + 2, n + 2, n + 3, n + 4); }
-  }
-  const g = new THREE.BufferGeometry(); for (const [name, data, n] of [['position', position, 3], ['color', color, 3], ['wing', wing, 2]]) g.setAttribute(name, new THREE.Float32BufferAttribute(data, n)); g.setIndex(index); g.computeVertexNormals(); return g;
-}
-function craneMaterial() {
-  const material = new THREE.MeshStandardMaterial({ roughness: .8, vertexColors: true, side: THREE.DoubleSide });
-  return extend(material, 'crane', {}, shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec2 wing;attribute vec2 beat;')
-      .replace('#include <begin_vertex>', `#include <begin_vertex>
-        float span=abs(wing.x);if(span>0.){float s=sign(wing.x),inner=min(span,.48),outer=max(0.,span-.48),a=beat.x,b=beat.x*.55+beat.y;transformed.x=s*(cos(a)*inner+cos(b)*outer);transformed.y+=sin(a)*inner+sin(b)*outer;transformed.z-=outer*.12;}else transformed.y-=beat.x*.07;`);
-  });
-}
-
 export function makeEcosystem(scene, bench, mobile) {
   mobile ||= build.lite;
   const sphere = new THREE.SphereGeometry(1, 16, 10), pose = new THREE.Object3D(), away = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -74,7 +50,6 @@ export function makeEcosystem(scene, bench, mobile) {
   const fish = Array.from({ length: mobile ? 8 : 14 }, () => ({ position: new THREE.Vector3(), full: 0 })), kindOf = i => [[0, 1, 3, 0, 2, 0, 3][i % 7], (i * .618) % 1, 1], bulk = i => .54 + .36 * ((i * .618) % 1), shoal = flock(koiGeometry(), koiMaterial(), fish.length, 'kind', kindOf, 3); shoal.name = 'koi';
   // The koi that comes to the angler's bait leaves the shoal and is drawn on its own, finer.
   const guest = { i: -1 }, solo = flock(koiNear.koiGeometry(), koiNear.koiMaterial(), 1, 'kind', () => [0, 0, 1], 3); solo.name = 'visiting koi'; solo.visible = false;
-  const birds = mobile ? 4 : 7, cranes = flock(craneGeometry(), craneMaterial(), birds, 'beat', () => [0, 0]); cranes.name = 'cranes';
   // Deer wander a few steps, crop the grass, and now and then look up to listen. At night and in the rain they stand under a roof (herd.js).
   const coat = deerCoat(), chain = [-1, 0, 1, 0, 0, 0, 0, 3, 4, 5, 6, 0];
   const deer = herd.slice(0, mobile ? 3 : 6).map(({ size }, i) => { const one = creature('deer', coat, chain); one.root.name = 'Grazing deer';one.root.scale.setScalar(size); scene.add(one.root); if (build.lite) { one.mesh.castShadow = false; footShadow(one.root, .8, 1.5); }
@@ -127,14 +102,6 @@ export function makeEcosystem(scene, bench, mobile) {
       pose.position.copy(p);pose.scale.setScalar(bulk(i));pose.up.set(0,1,0);pose.lookAt(next);pose.updateMatrix();shoal.setMatrixAt(i,pose.matrix);
     });
     shoal.instanceMatrix.needsUpdate=true;
-    // The cranes leave for their roost at nightfall and stay under cover in heavy rain.
-    const gone=Math.max(THREE.MathUtils.smoothstep(night,.35,.9),settings.rain??0),beat=cranes.geometry.attributes.beat;cranes.visible=gone<.98;
-    if(cranes.visible){for(let i=0;i<birds;i++){
-      const a=time*(.062+i*.0011)+i*.21+(i>3?2.6:0),R=22+i*2.4+gone*120,x=-6+Math.cos(a)*R,z=-26+Math.sin(a)*R*.72;
-      sampleWind(time,x,z,settings.wind,wind);const glide=THREE.MathUtils.smoothstep(Math.sin(time*.31+i*1.9),-.2,.55),flap=Math.sin(time*7.4+i*2.1)*(1-glide*.93);
-      pose.position.set(x+wind.x*.6,17+i*.7+Math.sin(a*2+i)*1.8+gone*30-flap*.05,z+wind.z*.6);pose.rotation.set(Math.cos(a*2+i)*-.05,Math.atan2(-Math.sin(a)*R,Math.cos(a)*R*.72),.24*(1-.5*glide),'YXZ');pose.scale.setScalar(1.05);pose.updateMatrix();cranes.setMatrixAt(i,pose.matrix);
-      beat.setXY(i,.10+flap*.62,-.05+.32*Math.cos(time*7.4+i*2.1)*(1-glide*.95)+.10*glide);
-    }cranes.instanceMatrix.needsUpdate=true;beat.needsUpdate=true;}
     covered=takeCover(covered,night,settings.rain??0);const haste=Math.max(.3,settings.rain??0);
     deer.forEach((d,i)=>{
       stepDeer(d,dt,covered,haste,deer);

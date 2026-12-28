@@ -15,6 +15,9 @@ const wrap = (v, n) => ((v % n) + n) % n;
 /** How much of the real year since the fourth of April has gone by, 0–1: for the sun and the warmth, which keep its pace. */
 const yearPart = turn => across(wrap(turn, 1) * YEAR_DAYS, 0, 1) / 365;
 
+/** Days since the fourth of April that lie behind this moment of the year, 0 to 365. */
+export const daysIn = turn => across(wrap(turn, 1) * YEAR_DAYS, 0, 1);
+
 /** Everything about a moment, from minutes since the first midnight. `lead`: how far the date runs ahead of the village's
  *  own count of days, so that a morning can fall on any date. `era`: the real year in which the count began. */
 export function moment(t, lead = 0, era = 2025) {

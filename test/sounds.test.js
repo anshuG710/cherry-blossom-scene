@@ -5,15 +5,8 @@ import { createWorld, startFire } from '../src/village/world.js';
 import { villageSounds } from '../src/village/sounds.js';
 import { sites, plaza } from '../src/village/plan.js';
 import { ground } from '../src/landscape.js';
+import { Node, make, ctx, count } from './audio.js';
 
-const real = (v, what) => { if (typeof v !== 'number' || !Number.isFinite(v)) throw new TypeError(`${what}: ${v} is not a number a sound can have`); return v; };
-class Param { constructor(v = 0) { this.v = v; } get value() { return this.v; } set value(v) { this.v = real(v, 'value'); }
-  setValueAtTime(v, t) { this.v = real(v, 'set'); real(t, 'time'); assert(t >= 0); return this; } linearRampToValueAtTime(v, t) { this.v = real(v, 'ramp'); real(t, 'time'); return this; }
-  exponentialRampToValueAtTime(v, t) { assert(real(v, 'curve') > 0, 'a curve never reaches nothing'); real(t, 'time'); this.v = v; return this; } setTargetAtTime(v, t, c) { this.v = real(v, 'target'); real(t, 'time'); assert(real(c, 'ease') >= 0); return this; } cancelScheduledValues() { return this; } }
-let open = 0, made = 0; class Node { constructor() { for (const k of ['gain', 'frequency', 'Q', 'detune', 'pan', 'delayTime', 'playbackRate', 'positionX', 'positionY', 'positionZ']) this[k] = new Param(1); made++; }
-  connect(to) { assert(to instanceof Node || to instanceof Param, 'joined to something that can hear it'); return to; } disconnect() {} start(t = 0) { assert(!this.on, 'started once'); real(t, 'start'); this.on = true; open++; } stop(t = 0) { assert(this.on, 'stopped after it started'); real(t, 'stop'); if (!this.off) open--; this.off = true; } }
-const make = () => new Node(), listener = Object.fromEntries(['positionX', 'positionY', 'positionZ', 'forwardX', 'forwardY', 'forwardZ', 'upX', 'upY', 'upZ'].map(k => [k, new Param()]));
-const ctx = { currentTime: 0, sampleRate: 8000, listener, createGain: make, createBiquadFilter: make, createPanner: make, createStereoPanner: make, createOscillator: make, createBufferSource: make, createDelay: make, createBuffer: (n, l) => ({ getChannelData: () => new Float32Array(l) }) };
 
 const world = createWorld(5), S = villageSounds(ctx, make(), make(), { fine: false }), at = s => ({ x: s.x, y: ground(s.x, s.z), z: s.z }), M = sites.mandir, beast = (x, z) => ({ x, y: ground(x, z), z });
 const crowd = { clock: 0, actors: world.people.map(p => ({ p, x: p.x, y: 0, z: p.z, speed: 1 })) }, village = { crowd, temple: { events: [] }, anglers: { events: [] }, wheel: { position: { x: -14, y: 1, z: 20 } }, waterworks: { state: { x: -18, y: 1, z: 34, roar: .6, hall: { x: -16, y: 1, z: 28 } } },
@@ -33,4 +26,4 @@ const told = [], strike = S.make.ghanta; S.make.ghanta = (to, when, force, echo,
 const bellAt = (away, music) => { ctx.currentTime += 60; Object.assign(camera.position, { x: M.x - away, y: 3, z: M.z }); village.temple.events.push({ name: 'ghanta', x: M.x, y: 3, z: M.z, force: .8 }); told.length = 0; S.tick({ camera, world, village: { ...village, crowd: { clock: 0, actors: [] } }, wet: 0, music }); assert.equal(told.length, 1, 'one blow, one note'); return told[0]; };
 const near = bellAt(5), song = bellAt(5, true), valley = bellAt(60); assert(near > 5 && song > near * 2 && valley < near / 2, `bell ${near.toFixed(2)} near, ${song.toFixed(2)} under a song, ${valley.toFixed(2)} from afar`);
 ctx.currentTime += 60; while (S.from(M.x, 3, M.z, 100, 30)); assert(S.from(M.x, 3, M.z, 230, 8), 'the big bell is heard even when every channel is busy');
-console.log(`Village by ear: ${heard.size} lasting sounds (${[...heard].sort().join(', ')}), ${made} parts, none of them out of range.`);
+console.log(`Village by ear: ${heard.size} lasting sounds (${[...heard].sort().join(', ')}), ${count.made} parts, none of them out of range.`);

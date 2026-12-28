@@ -36,6 +36,7 @@ import { installSoftShadows, makeOccluders } from './shade.js';
 import { makeHouse } from './house.js';
 import { makeShelters } from './shelter.js';
 import { makeBridge } from './bridge.js';
+import { makeBirds } from './birds/index.js';
 import { makeWalking } from './walking.js';
 import { walkHeight, canWalk, logs as fireSeats } from './navigation.js';
 import { initialQuality, drawnInSoftware, qualityLevels, adaptiveQuality, build, liteSteps, litePacer, framePacer } from './performance.js';
@@ -63,7 +64,7 @@ import { makeAmbience } from './ambience.js';
 import { createWorld, startFire } from './village/world.js';
 import { makeVillage } from './village/village.js';
 import { makeHours } from './village/hours.js';
-import { openingOn } from './village/calendar.js';
+import { openingOn, daysIn } from './village/calendar.js';
 import { openVillage, memoryOf } from './village/opening.js';
 import { makeSeasons } from './village/seasons.js';
 import { makeStorm } from './village/storm.js';
@@ -130,6 +131,9 @@ const house=makeHouse(scene,ground),shelters=makeShelters(scene);
 // Every visit opens on today's date, on a clear morning. Friendships and what people have learned last from visit to visit.
 const world=createWorld(undefined,assets.data.morning?openVillage(assets.data.morning,today,remembered()):null);if(!capture)recallBell(world);
 const storm=makeStorm(scene),village=makeVillage(scene,tier,world,river);
+// Fifteen kinds of birds, each with the valley to itself: whoever is heard singing is somewhere to be seen.
+const birds=makeBirds(scene,{map:assets.color.birds,lite,stones:meadow.seats,trees:cherries.map(({data,tree,drawn,root})=>({data,tree,drawn,place:{x:root.position.x,y:root.position.y,z:root.position.z,scale:root.scale.x,turn:root.rotation.y}})),grass:land.plan.grass,
+ bare:id=>['fallow','stubble','ploughed'].includes(world.land.fields[id]?.stage),on:{stir:(x,z,much)=>river.stir(x,z,much),sound:(...it)=>ambience.bird(...it)}});
 // The village's walls have a plain double that is only there while shadows are drawn.
 {const map=renderer.shadowMap,cast=map.render;map.render=(...now)=>{village.shades.visible=true;cast.apply(map,now);village.shades.visible=false;};}
 listener.root.visible=false;
@@ -402,8 +406,8 @@ function shadeFollows(){
  const texel=76/sun.shadow.mapSize.x;sunRight.set(0,1,0).cross(sky.state.direction).normalize();sunUp.copy(sky.state.direction).cross(sunRight);for(const axis of [sunRight,sunUp]){const along=focusAt.dot(axis),home=SHADE_HOME.dot(axis);focusAt.addScaledVector(axis,Math.round((along-home)/texel)*texel+home-along);}
  sun.target.position.copy(focusAt);sun.target.updateMatrixWorld();sun.position.copy(sky.state.direction).multiplyScalar(130).add(sun.target.position);shadowsDue=true;shadowsRest=0;
 }
-function mirrorPrepare(){for(const tree of cherries)tree.mirror(true);village.mirror(true);}
-function mirrorFinish(){for(const tree of cherries)tree.mirror(false);village.mirror(false);}
+function mirrorPrepare(){for(const tree of cherries)tree.mirror(true);village.mirror(true);birds.mirror(true);}
+function mirrorFinish(){for(const tree of cherries)tree.mirror(false);village.mirror(false);birds.mirror(false);}
 // The sun stands still between changes of light, so its shadows are drawn once and kept.
 let shadowsRest=0;
 /** Nose to petal: the river is a glimpse between flowers, its reflection can wait. */
@@ -436,6 +440,7 @@ function draw(still=false){
 }
 /** What hands have done since the last frame reaches the camera here and nowhere else, whether anybody walks or not. */
 function steer(dt){input.update(dt);if(frozen)return;controls.smoothing=feel.smoothing*(onFoot()?.25:1.2);const {yaw,pitch,slide}=input.look;controls.turn(yaw,pitch);if(slide)controls.slide(slide.x,slide.y,innerHeight);}
+const flock={},about={people:village.crowd.actors,dog:village.beasts.dog,cats:village.beasts.cats},guestAt=Object.assign(new THREE.Vector3(),{sitting:false});
 function advance(rawDt){
  // The valley slows down rather than skip when a machine can't keep up; whoever walks or looks around does not.
  const dt=Math.min(rawDt,.05),real=Math.min(rawDt,.25);elapsed+=dt;renderFrame++;steer(real);
@@ -486,7 +491,9 @@ function advance(rawDt){
  const outside={wind:breeze,ambient:river.uniforms.ambient.value,sun:shared.uSunColor.value,night:sky.state.night,eager:1+.3*weather.rain+.35*Math.max(0,1-Math.abs(settings.day-.72)*6)};fishing.update(dt,outside);company.update(dt,elapsed,outside);stream.update();panel.update(dt);
  fogbank.drift.value.x-=(.25+breeze.x*1.3)*dt;fogbank.drift.value.y-=(.1+breeze.z*1.3)*dt;
  sampleWind(elapsed,camera.position.x,camera.position.z,wind,windSample);
- ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera,fire:{flames:fire.level,coals:fire.state.coalHeat,spot:fireSpot},world,village,wet:weather.wet,warm:THREE.MathUtils.smoothstep(world.climate.temperature,3,13),indoor:!!siteAt(camera.position.x,camera.position.z)&&camera.position.y<ground(camera.position.x,camera.position.z)+3.2});
+ Object.assign(flock,{day:daysIn(world.now.turn),dark:afterDark(settings.day),rain:Math.max(weather.rain,weather.snow*.35),storm:weather.storm,temperature:world.climate.temperature-weather.lying*4,wild:world.wild,blossom:year.blossom,wind,time:elapsed});
+ guestAt.sitting=listenerActive||resting.busy;birds.update(dt,camera,flock,listener.root.visible&&(onFoot()||listenerActive)?listener.root.getWorldPosition(guestAt):null,about);
+ ambience.update(dt,{day:settings.day,night:sky.state.night,rain:weather.rain,mist:weather.mist,wind,gust:Math.hypot(windSample.x,windSample.z),river:settings.river,camera,fire:{flames:fire.level,coals:fire.state.coalHeat,spot:fireSpot},world,village,wet:weather.wet,warm:THREE.MathUtils.smoothstep(world.climate.temperature,3,13),date:flock.day,singer:birds.sing,indoor:!!siteAt(camera.position.x,camera.position.z)&&camera.position.y<ground(camera.position.x,camera.position.z)+3.2});
 }
 // The bell of the hours: its ringer keeps to the village clock, the tower shows each stroke and the valley hears it.
 const ringer=makeRinger(world);
@@ -517,7 +524,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={belltower,ringer,devotee,villagers,world,hours,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,resting,company,pail,stream,fire,pad,light,
+ window.__scene={belltower,ringer,devotee,villagers,world,hours,seasons,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,birds,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,resting,company,pail,stream,fire,pad,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm','snow'])weather[key]=name===key?1:0;weather.grey=0;if(name==='thunder'){weather.rain=1;weather.storm=.8;weather.grey=.9;}weather.wet=weather.rain;weather.lying=name==='snow'?.85:0;light();},
