@@ -33,7 +33,7 @@ import { makeShelters } from './shelter.js';
 import { makeBridge } from './bridge.js';
 import { makeWalking } from './walking.js';
 import { walkHeight, logs as fireSeats } from './navigation.js';
-import { initialQuality, qualityLevels, adaptiveQuality, build, liteSteps, litePacer, framePacer } from './performance.js';
+import { initialQuality, drawnInSoftware, qualityLevels, adaptiveQuality, build, liteSteps, litePacer, framePacer } from './performance.js';
 import { benchPlaces, byHearth, hearth, hutPlaces, pagoda, secondTree, shelterPlaces } from './places.js';
 import { makeScenery } from './scenery.js';
 import { makeFishing } from './fishing.js';
@@ -42,6 +42,7 @@ import { makeStreamFish } from './trout.js';
 import { makePail } from './pail.js';
 import { makeHearth } from './hearth.js';
 import { makeCookout } from './cookout.js';
+import { makeReady } from './ready.js';
 import { makeJapan } from './japan.js';
 import { makeControls } from './controls.js';
 import { makeAmbience } from './ambience.js';
@@ -65,7 +66,7 @@ const mobile=matchMedia('(max-width: 700px)').matches;
 const forcedQuality=['eco','balanced','high'].indexOf(query.get('quality'));
 const qualityStart=forcedQuality>=0?forcedQuality:initialQuality({cores:navigator.hardwareConcurrency,memory:navigator.deviceMemory,coarse:matchMedia('(pointer: coarse)').matches,reduced:matchMedia('(prefers-reduced-motion: reduce)').matches});
 // Phones, tablets and slow machines get the light build: the same valley, made anew from far less (see performance.js).
-const lite=build.lite=forcedQuality<0?matchMedia('(pointer: coarse)').matches||qualityStart===0:forcedQuality===0;
+const lite=build.lite=forcedQuality<0?matchMedia('(pointer: coarse)').matches||qualityStart===0||drawnInSoftware():forcedQuality===0;
 document.documentElement.classList.toggle('lite',lite);
 const settings={wind:.55,petals:.9,river:.8,day:.24,fog:.35,bloom:.3,cinematic:false,dawn:0};
 const weather={name:capture?'clear':'living',rain:0,mist:0,storm:0,wet:0,grey:0,snow:0,lying:0,breeze:0,thunder:0};
@@ -157,6 +158,15 @@ function applyQuality(index){
  meadow.setDensity(Math.min(1,share));land.setDensity(share);petals.state.density=Math.min(1,share);
 }
 applyQuality(qualityStart);
+const ready=makeReady(renderer,scene);let changing=false;
+/** Asks for every shader a quality level needs: what the water mirrors, and what the eye sees. */
+function askFor(index){
+ const tone=renderer.toneMapping,shadows=renderer.shadowMap.enabled,q=qualityLevels[index];renderer.shadowMap.enabled=q.shadows;
+ renderer.toneMapping=THREE.NoToneMapping;mirrorPrepare();ready.ask(river.eye,true);mirrorFinish();if(q.effects)ready.ask(camera,true);else{renderer.toneMapping=THREE.CustomToneMapping;ready.ask(camera,false);}
+ renderer.toneMapping=tone;renderer.shadowMap.enabled=shadows;
+}
+/** A slow machine steps down (or up again) once the shaders for it are there, not with the picture standing still. */
+async function changeQuality(index){if(changing)return;changing=true;try{askFor(index);await ready.wait();applyQuality(index);}finally{adaptive.reset();changing=false;}}
 
 // ── Light and weather ──
 const clouded=new THREE.Color(),nightWater=new THREE.Color(.008,.085,.17),eveningWater=new THREE.Color(.10,.125,.22);
@@ -430,7 +440,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
   if((warmth+=rawDt)<3)return;                                 // let the first seconds settle before judging the phone
   const before=pacer.step,sample=pacer.sample(rawDt);if(sample){stepDue=sample.step!==before;$('pace').textContent=`${Math.round(sample.fps)} pictures a second · sharpness ${renderer.getPixelRatio().toFixed(2)}×`;}return;
  }
- const sample=adaptive.sample(rawDt);if(sample){if(forcedQuality<0&&sample.level!==qualityIndex)applyQuality(sample.level);$('quality').textContent=`${qualityLevels[qualityIndex].name} · ${Math.round(sample.fps)} fps`;}
+ const sample=adaptive.sample(rawDt);if(sample){if(forcedQuality<0&&sample.level!==qualityIndex)changeQuality(sample.level);$('quality').textContent=`${qualityLevels[qualityIndex].name} · ${Math.round(sample.fps)} fps`;}
 }
 let frozen=false;
 if(capture){
@@ -446,10 +456,12 @@ if(lite){
  // Get every shader ready behind the loading screen; compiled one by one they would stutter through the first seconds.
  advance(.05);if(renderer.extensions.has('KHR_parallel_shader_compile'))await renderer.compileAsync(scene,camera);else renderer.compile(scene,camera);draw();river.refresh();shadowsRest=0;
 }
+// Full quality waits for its shaders here as well, with the page awake. The bar has shown the files; now it shows these.
+else if(!capture){advance(.05);askFor(qualityIndex);await ready.wait(part=>$('loading').style.setProperty('--part',part.toFixed(3)));clock.getDelta();}
 if(!query.has('step'))frame(performance.now());else{advance(.05);draw(true);}
 requestAnimationFrame(()=>$('loading').classList.add('done'));
 // The other hours arrive quietly once the first view is up.
 if(!capture)if(lite)['noon','sunset','dusk','night'].forEach((name,i)=>setTimeout(()=>sky.prefetch([name]),4000+i*2500));else setTimeout(()=>sky.prefetch(['noon','sunset','dusk','night']),2500);
 }
 grow().catch(error=>{console.error(error);$('loading').innerHTML='<p>The valley could not be loaded. Please check your connection and reload.</p>';});
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').classList.remove('done');$('loading').innerHTML='<p>The landscape paused. Reload to return to the valley.</p>';});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('loading').classList.remove('done');$('loading').innerHTML='<p>The landscape paused.</p>';window.loadingHelp?.('The graphics on this device stopped for a moment.');});
