@@ -20,7 +20,9 @@ Forty-three people, eleven households, nine rice paddies, a market without money
 - **Time** runs by itself: a day takes 48 minutes and a year 32 days, eight to a season. Picking an hour runs the village forward to it, chores and all, and holds the light there until you let time go again.
 - **Weather** follows the seasons, or can be pinned. Rain sends people indoors, fills the pond and lays the dust; it does not only change the picture.
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
-- The village is remembered in the visitor's own browser and carries on from there.
+- **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `steer.js`.
+- **Every visit opens on today's date**, on a clear morning, in the season it really is. The date then counts on faster than outside: a village day covers about a week of spring and two weeks of winter.
+- Friendships, what people have learned, and what the visitor carries and owes are remembered in the visitor's own browser. Fields, stores and weather start each visit as they are on that date.
 
 ## How it is put together
 
@@ -137,7 +139,9 @@ A new kind of object needs a line in `models.json` (triangles for near and far, 
 
 ## Checks
 
-`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and nothing is made or lost in a swap, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. A market morning is checked moment by moment for people walking through each other; eight evenings at the temple and nine days of talk have tests of their own.
+The village as it stands on each morning of the year is lived through beforehand by `node scripts/village/bake-year.mjs` and kept in `src/assets/real/year/`; a visitor fetches only today's, about 70 KB. Run it again after changing how the village lives.
+
+`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and nothing is made or lost in a swap, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. A market morning is checked moment by moment for people walking through each other; eight evenings at the temple and nine days of talk have tests of their own. The sounds are listened to with a stand-in for the browser's audio that refuses whatever the real one would refuse.
 
 After moving buildings, bake the sky map again: start `npm run dev`, then `node scripts/realism/bake-open.cjs <port>`.
 

@@ -5,7 +5,7 @@ import { court, spout, sites, toWorld } from './plan.js';
 import { ground } from '../landscape.js';
 
 /** `kit`: the raw material of sounds.js. */
-export function templeSounds({ ctx, tone, wash, gain, noise, hold, slide, from, after, tail, vowels, make, steady, rand, between }) {
+export function templeSounds({ ctx, tone, wash, gain, noise, hold, slide, from, after, tail, vowels, make, rand, between }) {
   const M = sites.mandir, floor = ground(M.x, M.z) + court.rise, bar = { song: -1, court: -1 }; let was = false, blow = 0;
   /** Partials of a cast bell: hum, prime, the minor third that makes it a bell, fifth, octave, and what dies at once. Two of them a hair apart, so it beats. */
   const CAST = [[.5, .55, 9.5], [.502, .38, 8.6], [1, .9, 6.6], [1.004, .5, 6], [1.19, .42, 4.4], [1.5, .24, 3.2], [2, .75, 2.9], [2.51, .3, 1.8], [2.98, .32, 1.3], [4.16, .24, .7], [5.43, .2, .4], [6.8, .14, .22]];
@@ -43,7 +43,7 @@ export function templeSounds({ ctx, tone, wash, gain, noise, hold, slide, from, 
       const door = toWorld(M, 0, 1.4); if (k.aarti !== was) { if (k.aarti) blow = 3; else if (k.held === world.now.day) blow = 1; was = k.aarti; } if (blow && (T.breath === undefined || ctx.currentTime > T.breath)) { blow--; T.breath = ctx.currentTime + 4.3; play('conch', door.x, floor + 2.3, door.z, 170, 3.4); }
       const doing = pose => crowd.filter(a => a.p.pose === pose && a.p.doing && !a.p.moving && !a.p.hidden && !a.p.away);
       // The keeper's hand bell, shaken for as long as the lamps are swung.
-      const lamps = doing('aarti')[0], hand = lamps && far < 80 ? hold('handbell', lamps.x, lamps.y + 1.3, lamps.z, 80, () => ({ stop() {} })) : null; if (hand) { slide(hand.level.gain, .8, .1); for (const t of [0, .062]) for (const [r, a, l] of [[1, 1, .55], [2.7, .5, .25], [5.3, .22, .1]]) tone(hand.level, at + t, [[0, 1960 * r, 0], [.002, 1960 * r, a], [l * .25, 1960 * r, a * .3], [l, 1960 * r, 0]], { loud: .12 * between(.6, 1) }); } else if (steady.handbell) slide(steady.handbell.level.gain, 0, .1);
+      const lamps = doing('aarti')[0], hand = lamps && far < 80 ? hold('handbell', lamps.x, lamps.y + 1.3, lamps.z, 80, () => ({ stop() {} })) : null; if (hand) { slide(hand.level.gain, .8, .1); for (const t of [0, .062]) for (const [r, a, l] of [[1, 1, .55], [2.7, .5, .25], [5.3, .22, .1]]) tone(hand.level, at + t, [[0, 1960 * r, 0], [.002, 1960 * r, a], [l * .25, 1960 * r, a * .3], [l, 1960 * r, 0]], { loud: .12 * between(.6, 1) }); }
       // In the court: hands on every other beat, and one verse over and over from those who know it.
       const hands = doing('clapping'); if (hands.length && far < 90) { const h = hold('court', door.x, floor + 1.4, door.z, 90, () => ({ stop() {} })); if (h) { slide(h.level.gain, 1, .1); bars('court', clock, (n, when) => { const many = Math.min(5, hands.length); for (let b = 0; b < 8; b += 2) for (let i = 0; i < many; i++) make.palms(h.level, when + b * BEAT + rand() * .035, 1.5 / Math.sqrt(many)); choir(h.level, hands, n, when, 1.1, true); }); } } else bar.court = -1;
       // In the rest shelter afterwards: whoever has the drum, whoever has the cymbals, the leader and the answer.

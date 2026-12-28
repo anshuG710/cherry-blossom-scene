@@ -192,6 +192,8 @@ export function decide(w, p) {
   // Food and drink.
   const meal = Math.max(Math.exp(-(((h - 7) / 1) ** 2)), Math.exp(-(((h - 12.4) / .8) ** 2)), Math.exp(-(((h - 18.8) / 1.1) ** 2))), hungry = (1 - n.food) ** 1.4 * 9 + meal * (n.food < .8 ? 4.2 : 0);
   if (!night || n.food < .1) { out.push(wish(hungry, h < 10 ? 'at breakfast' : h > 17 ? 'at dinner' : 'eating at home', 'eat', step(H, 'hearth', 26, { act: 'eat', need: { company: .002 } }))); if (w.meals > 1 && h > 11.4 && h < 14) out.push(wish(hungry + (p.job === 'pupil' ? 3 : .9), 'lunch at the hall', 'eat', step('hall', 'table', 26, { act: 'lunch' }))); }
+  // The tea keeper brings a box from home, so that the kettle is not left alone.
+  if (p.job === 'tea' && p.at === 'tea' && h >= HOURS.tea[0] && h < HOURS.tea[1] - 1.5) out.push(wish(hungry + 1.2, 'eating behind the counter', 'eat', step('tea', 'keeper', 14, { act: 'eat', need: { company: .002 } })));
   if (n.water < .5) { const near = p.at && ['hall', 'clinic', 'school'].includes(p.at) ? p.at : ['tapE', 'tapW', ...(p.full?.['having a drink at home'] > w.t ? [] : ['home'])].reduce((a, b) => { const d = id => { const g = places()[id === 'home' ? H : id].gate; return Math.hypot(g.x - p.x, g.z - p.z); }; return d(a) <= d(b) ? a : b; }); out.push(wish((1 - n.water) ** 1.5 * 9.5, near === 'home' ? 'having a drink at home' : 'having a drink', 'drink', near === 'home' ? step(H, 'hearth', 5, { act: 'sip' }) : near.startsWith('tap') ? step(near, 'drink', 3, { act: 'sip' }) : step(near, 'any', 3, { act: 'sip', pose: 'reach' }))); }
   if (night) return pick(out, p, w, bad);
 

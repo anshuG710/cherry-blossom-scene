@@ -14,7 +14,7 @@ export function makeControls({ hours: clock, settings, weather, camera, controls
   const picks = [...document.querySelectorAll('.pick')];
   function closePicks(except) { for (const pick of picks) if (pick !== except) { pick.classList.remove('open'); pick.querySelector('.pick-open').setAttribute('aria-expanded', 'false'); } }
   for (const pick of picks) pick.querySelector('.pick-open').addEventListener('click', event => { closePicks(pick); collapse(true); event.currentTarget.setAttribute('aria-expanded', String(pick.classList.toggle('open'))); });
-  canvas.addEventListener('pointerdown', () => closePicks());
+  canvas.addEventListener('pointerdown', () => closePicks()); $('walk-open').addEventListener('click', () => closePicks());
 
   // ── Hours: the sun travels to the hour you choose instead of jumping there ──
   const hours = [...document.querySelectorAll('[data-day]')]; 

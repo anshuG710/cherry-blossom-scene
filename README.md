@@ -47,12 +47,12 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. **Tune** has a switch for the subtitles |
 | Swap | On the square, every fourth day from the morning on, and at the tea stall, shop and stalls that are open: walk up and offer fish from your bucket for food, tea or flowers |
 | Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp |
-| Seasons | Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
+| Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. From there time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
-| Walk | Press **Listen** first; once the visitor is seated, **Walk around** appears. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
-| Fish | Appears next to **Walk around**. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
+| Walk | Press **Walk** in the dock, at any time; **Walk around** at the top does the same once the visitor is in the valley. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
+| Fish | Appears at the top once you walk or listen. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
 | Fire | The visitor carries the bucket to the fire ring by the gate, lights it and grills the catch on skewers. **Turn** the fish when one side is golden, **Eat** when both are, **Add wood** when the fire burns low. How fast a fish browns depends on the fire, the wind and the rain |
 | Benches | Choose a bench and listen with someone else |
 | Review, Chat | The buttons at the top of the page |

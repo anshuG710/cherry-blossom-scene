@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { JOBS } from './people.js';
 import { places } from './spots.js';
 import { LIMITS } from './works.js';
-import { SEASON_DAYS, sunTimes } from './calendar.js';
+import { SEASON_DAYS, YEAR_DAYS, sunTimes } from './calendar.js';
 import { sites } from './plan.js';
 import { startFire } from './world.js';
 import { sayHello, busyWith, placeName } from './talk.js';
@@ -34,15 +34,15 @@ function line(name, days, read, show) {
 const ASK = { news: 'What is new?', hello: 'How is it going?', need: 'Do you need anything?', others: 'And the neighbours?' };
 export function makeVillagePanel({ world, village, hours, camera, controls, canvas, solids = null, busy = () => false, onFollow = () => {}, visitor = { at: () => null, fish: () => [], give() {}, goTo: null } }) {
   const open = document.getElementById('village-open'), card = h('section', { id: 'village-card', class: 'feature-card village-card', 'aria-label': 'The village', hidden: true }), note = h('button', { class: 'village-note', hidden: true, type: 'button' }), place = document.querySelector('.place span:last-child'); document.body.append(card, note);
-  let tab = 'today', who = null, greeted = {}, said = '', due = 0, shown = '', followed = null, fly = null, told = world.news[0]?.t ?? 0, noteFor = 0; const at = new THREE.Vector3(), was = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), goal = new THREE.Vector3(), look = new THREE.Vector3(), sight = new THREE.Raycaster(); let peek = 0, clear = 0, ending = false;
+  let tab = 'today', who = null, greeted = {}, said = '', due = 1, shown = '', followed = null, fly = null, told = world.news[0]?.t ?? 0, noteFor = 0; const at = new THREE.Vector3(), was = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), goal = new THREE.Vector3(), look = new THREE.Vector3(), sight = new THREE.Raycaster(); let peek = 0, clear = 0, ending = false;
   const person = id => world.people.find(p => p.id === id), head = (eyebrow, title, back) => h('div', { class: 'v-head' }, back ? h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Back to the village', 'data-back': '', onclick: () => { if (!who && counter) { counter = null; draw(); return; } who = null; tab = 'people'; said = ''; draw(); } }, '‹') : null, h('div', {}, h('p', { class: 'v-eyebrow' }, eyebrow), h('h2', {}, title)), h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Close', onclick: () => shut() }, '×'));
 
   function today() {
-    const { now, climate: c, festival } = world, sun = sunTimes(now.turn), nextSeason = SEASON_DAYS - now.seasonDay, flowing = hours.state.flowing;
-    return [head(`${clock(now.hour)} · year ${now.year + 1}, day ${now.seasonDay + 1} of ${now.seasonName}`, now.date),
+    const { now, climate: c, festival } = world, sun = sunTimes(now.turn), gone = now.turn * YEAR_DAYS, part = Math.floor(gone / SEASON_DAYS), nextSeason = Math.max(1, Math.ceil((part + 1) * SEASON_DAYS - gone)), flowing = hours.state.flowing;
+    return [head(`${clock(now.hour)} · ${now.seasonName}`, `${now.date} ${now.fullYear}`),
       h('p', { class: 'v-lead' }, `${Math.round(c.temperature)}° and ${WEATHER(c)}. Sun from ${clock(sun.rise)} to ${clock(sun.set)}. ${now.rest ? 'A day of rest: market in the morning, no school.' : 'A working day.'}`),
       festival ? h('p', { class: 'v-feast' }, `Today, ${festival.name}, from ${clock(festival.from)}.`) : null, flowing ? null : h('p', { class: 'v-quiet' }, 'The light is being held where you set it. Choose “Time flows” to let it move on.'),
-      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => { hours.travel(.24); } }, 'Next morning'), h('button', { type: 'button', onclick: () => { hours.skip(1); } }, 'Skip a day'), h('button', { type: 'button', onclick: () => { hours.skip(nextSeason); } }, `On to ${['summer', 'autumn', 'winter', 'spring'][now.season]}`)),
+      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => { hours.travel(.24); } }, 'Next morning'), h('button', { type: 'button', onclick: () => { hours.skip(1); } }, 'Skip a day'), h('button', { type: 'button', onclick: () => { hours.skip(nextSeason); } }, `On to ${['summer', 'autumn', 'winter', 'the blossom'][part]}`)),
       h('h3', {}, 'What people are saying'), h('ul', { class: 'v-news' }, ...world.news.slice(0, 7).map(n => h('li', { class: n.tone }, h('time', {}, ago(world, n.t)), n.text)))];
   }
   function people() {

@@ -10,7 +10,9 @@ import { newShoals, whoBites, prospect, caught, SPECIES, RIVER } from '../src/vi
 import { counters, judge, strike, settle, onShow, guestOf, LOTS } from '../src/village/guest.js';
 import { PEOPLE, HOMES, HOURS } from '../src/village/people.js';
 import { WORK } from '../src/village/jobs.js';
-import { seasonSigns, moment, sunTimes } from '../src/village/calendar.js';
+import { readFileSync } from 'node:fs';
+import { seasonSigns, moment, sunTimes, openingOn, goldenHour } from '../src/village/calendar.js';
+import { openVillage, memoryOf } from '../src/village/opening.js';
 import { sites, siteAt, paddies, taps, stalls, pond, pondReach } from '../src/village/plan.js';
 import { PONDSIDE, RIVERSIDE } from '../src/waters.js';
 import { riverX, riverWidth } from '../src/landscape.js';
@@ -27,7 +29,20 @@ for (const p of PEOPLE) { assert(HOMES.some(h => h.id === p.home)); assert(HOURS
 console.log(`Village map: ${Object.keys(all).length} places, all reachable; the river is crossed only by the bridge.`);
 
 // ── The calendar ─────────────────────────────────────────────────────────────
-assert(seasonSigns(0).blossom > .95 && seasonSigns(.4).blossom === 0 && seasonSigns(.87).snow > .8 && seasonSigns(.4).snow === 0); const summer = sunTimes(.22), winter = sunTimes(.72); assert(summer.set - summer.rise > 14 && winter.set - winter.rise < 10); assert.equal(moment(1440 * 33).year, 1);
+assert(seasonSigns(0).blossom > .95 && seasonSigns(.4).blossom === 0 && seasonSigns(.87).snow > .8 && seasonSigns(.4).snow === 0); const summer = sunTimes(.22), winter = sunTimes(.79); assert(summer.set - summer.rise > 14 && winter.set - winter.rise < 10); assert.equal(moment(1440 * 33).year, 1);
+const baked = day => JSON.parse(readFileSync(new URL(`../src/assets/real/year/day-${String(day).padStart(2, '0')}.bin`, import.meta.url), 'utf8')), opened = (y, m, d, kept) => { const on = new Date(y, m - 1, d); return createWorld(undefined, openVillage(baked(openingOn(on).day), on, kept)); };
+// A visit opens on the day it is, whatever day that is, and the date then counts on without missing one.
+for (const on = new Date(2026, 0, 1); on.getFullYear() < 2028; on.setDate(on.getDate() + 1)) { const o = openingOn(on), m = moment(o.day * 1440 + Math.round(goldenHour(o.day) * 60), o.lead, o.era); assert.equal(`${m.date} ${m.fullYear}`, `${on.getDate()} ${on.toLocaleString('en', { month: 'long' })} ${on.getFullYear()}`); }
+{ const w = opened(2026, 12, 28), seen = [w.now.date]; assert.equal(w.now.date, '28 December'); assert.equal(w.now.seasonName, 'winter'); for (let i = 0; i < 1440; i++) { w.advance(1); if (seen.at(-1) !== w.now.date) seen.push(w.now.date); } assert.deepEqual(seen.slice(0, 6), ['28 December', '29 December', '30 December', '31 December', '1 January', '2 January']); assert.equal(w.now.fullYear, 2027); }
+// The year outside is the year in the valley.
+for (const [m, d, name, sign, at] of [[4, 6, 'spring', 'blossom', 1], [7, 20, 'summer', 'leaf', 1], [11, 10, 'autumn', 'autumn', .8], [1, 20, 'winter', 'snow', .9]]) { const w = opened(2026, m, d); assert.equal(w.now.seasonName, name); assert(w.signs[sign] >= at, `${sign} on ${d}/${m}`); for (const other of ['blossom', 'leaf', 'autumn']) if (other !== sign && sign !== 'autumn') assert(w.signs[other] < .1, `no ${other} on ${d}/${m}`); assert(w.climate.rain === 0 && w.now.hour > sunTimes(w.now.turn).rise, 'on a dry morning after sunrise'); w.advance(1440); assert(w.sums().mood > .5 && w.people.every(p => Number.isFinite(p.x) && Number.isFinite(p.needs.food))); }
+assert(Object.values(opened(2026, 12, 28).land.fields).every(f => f.crop !== 'rice' || f.stage === 'stubble' || f.stage === 'fallow'), 'the rice is in by midwinter');
+// Friendships last from visit to visit; the date does not run away with them.
+{ const w = opened(2026, 12, 28); w.advance(3000); w.people[0].learned = 77; const kept = JSON.parse(JSON.stringify(memoryOf(w))), again = opened(2026, 12, 28, kept); assert.equal(again.now.date, '28 December'); assert.equal(again.people[0].learned, 77); for (const pair in w.bonds) assert(again.bonds[pair] >= w.bonds[pair] - 1e-9); for (const odd of [{}, { people: 3, bonds: 'x' }, { people: [null], bonds: { a: null } }]) opened(2026, 12, 28, odd); }
+// So does what the visitor carries, who knows them and whom they owe; and every morning has the whole village in it.
+{ const w = opened(2026, 12, 28); w.guest.bag = { fish: .8, flower: .2 }; w.guest.met = { mayaadhikari: .6 }; w.guest.owes = { kato: .5 }; const again = opened(2026, 12, 29, JSON.parse(JSON.stringify(memoryOf(w)))); assert.deepEqual([again.guest.bag, again.guest.met, again.guest.owes], [w.guest.bag, w.guest.met, w.guest.owes]); assert.deepEqual(opened(2026, 12, 29, { guest: { bag: { fish: 'x' }, met: null } }).guest.bag, {}); }
+for (let day = 0; day < 32; day++) { const page = baked(day); assert.equal(page.people.length, PEOPLE.length, `day ${day}: everybody is there`); assert(PEOPLE.every(p => page.people.some(q => q.id === p.id)) && HOMES.every(h => page.market.stock[h.id]) && page.mandir && page.works.plant && page.market.worth, `day ${day}: run scripts/village/bake-year.mjs again`); }
+console.log('Village calendar: every date of two years opens on itself, in its own season.');
 
 // ── Things only change hands ─────────────────────────────────────────────────
 const everything = m => { const sum = {}; for (const place in m.stock) for (const g in m.stock[place]) sum[g] = (sum[g] ?? 0) + m.stock[place][g]; return sum; }, same = (a, b, why) => { for (const g of new Set([...Object.keys(a), ...Object.keys(b)])) assert(Math.abs((a[g] ?? 0) - (b[g] ?? 0)) < 1e-6, `${why}: ${g}`); };

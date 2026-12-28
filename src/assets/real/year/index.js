@@ -1,0 +1,35 @@
+// Written by scripts/village/bake-year.mjs: where each morning of the village's year is kept.
+import d0 from './day-00.bin';
+import d1 from './day-01.bin';
+import d2 from './day-02.bin';
+import d3 from './day-03.bin';
+import d4 from './day-04.bin';
+import d5 from './day-05.bin';
+import d6 from './day-06.bin';
+import d7 from './day-07.bin';
+import d8 from './day-08.bin';
+import d9 from './day-09.bin';
+import d10 from './day-10.bin';
+import d11 from './day-11.bin';
+import d12 from './day-12.bin';
+import d13 from './day-13.bin';
+import d14 from './day-14.bin';
+import d15 from './day-15.bin';
+import d16 from './day-16.bin';
+import d17 from './day-17.bin';
+import d18 from './day-18.bin';
+import d19 from './day-19.bin';
+import d20 from './day-20.bin';
+import d21 from './day-21.bin';
+import d22 from './day-22.bin';
+import d23 from './day-23.bin';
+import d24 from './day-24.bin';
+import d25 from './day-25.bin';
+import d26 from './day-26.bin';
+import d27 from './day-27.bin';
+import d28 from './day-28.bin';
+import d29 from './day-29.bin';
+import d30 from './day-30.bin';
+import d31 from './day-31.bin';
+
+export const mornings = [d0, d1, d2, d3, d4, d5, d6, d7, d8, d9, d10, d11, d12, d13, d14, d15, d16, d17, d18, d19, d20, d21, d22, d23, d24, d25, d26, d27, d28, d29, d30, d31];

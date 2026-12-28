@@ -52,6 +52,8 @@ import { makeAmbience } from './ambience.js';
 import { createWorld, startFire } from './village/world.js';
 import { makeVillage } from './village/village.js';
 import { makeHours } from './village/hours.js';
+import { openingOn } from './village/calendar.js';
+import { openVillage, memoryOf } from './village/opening.js';
 import { makeStorm } from './village/storm.js';
 import { plaza } from './village/plan.js';
 import { feastLamps } from './village/feast.js';
@@ -82,7 +84,8 @@ try {renderer=new THREE.WebGLRenderer({canvas,context:canvas.getContext('webgl2'
 renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 
 async function grow(){
-const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)));
+const today=new Date();
+const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)),capture?null:openingOn(today).day);
 installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);useBodies(assets.data.bodies,assets.data.creatures);useObjects(assets.data);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?62:46,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
@@ -108,9 +111,8 @@ const listener=makeListener(bench);
 const ecosystem=makeEcosystem(scene,bench,mobile);
 const nightSky=makeNight(scene);
 const house=makeHouse(scene,ground),shelters=makeShelters(scene);
-const world=createWorld(undefined,remembered());
-// Whoever comes back finds the village as it was left, on the next morning.
-if(world.now.day||world.now.hour>6.2)world.advance((((6.1-world.now.hour)%24+24)%24)*60);
+// Every visit opens on today's date, on a clear morning. Friendships and what people have learned last from visit to visit.
+const world=createWorld(undefined,assets.data.morning?openVillage(assets.data.morning,today,remembered()):null);
 const storm=makeStorm(scene),village=makeVillage(scene,tier,world,river);
 // The village's walls have a plain double that is only there while shadows are drawn.
 {const map=renderer.shadowMap,cast=map.render;map.render=(...now)=>{village.shades.visible=true;cast.apply(map,now);village.shades.visible=false;};}
@@ -118,7 +120,7 @@ listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,bump:(from,to)=>bumps(from,to),onStart:()=>{stand();villagers.leave();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const pad=makePad(),stream=makeStreamFish(scene),pail=makePail(scene,listener,stream),fire=makeHearth(scene);
 const outing={scene,avatar:listener,pad,pail,stream,walking,camera,controls,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
- begin(){villagers.leave();window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}$('walk-toggle').textContent='Walk around';panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}};
+ begin(){villagers.leave();window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}};
 const fishing=makeFishing({...outing,ecosystem,river,stones:meadow.stones,shoals:village.schools,open:(x,z)=>!village.crowd.actors.some(q=>q.seen&&Math.hypot(q.x-x,q.z-z)<1.1),grill:()=>cookout.start()}),cookout=makeCookout({...outing,fire,fish:()=>fishing.start()});
 const devotee=makeDevotee({world,village,avatar:listener,walking,say:pad.say,begin:()=>outing.begin(),tools:$('avatar-tools'),ready:()=>avatarUnlocked&&!listenShot&&!fishing.active&&!cookout.active});
 /** The visitor is up and about: the camera keeps close to them. */
@@ -266,25 +268,30 @@ function cinematic(on){settings.cinematic=on;$('cinematic').setAttribute('aria-c
 $('cinematic').addEventListener('click',()=>cinematic(!settings.cinematic));controls.addEventListener('start',()=>{cinematic(false);document.body.classList.add('exploring');});
 let resetting=false,listenShot=null,listenerSeconds=0,listenerActive=false,musicPlaying=false,seatIndex=0,seatOffset=0,avatarUnlocked=false;
 const shotPosition=new THREE.Vector3(),shotTarget=new THREE.Vector3();
+/** Whether the visitor is in the valley, and with them the joystick and the row of things to do. */
+function unlock(on){avatarUnlocked=on;walking.setAvailable(on);$('avatar-tools').hidden=!on;}
 function returnToLandscape(){
- panel.closePhoto();walking.setAvailable?.(false);
- rested();walking.set(false);$('walk-toggle').textContent='Walk around';$('avatar-tools').hidden=true;avatarUnlocked=false;
+ panel.closePhoto();unlock(false);
+ rested();walking.set(false);
  $('activity-status').textContent='';listenShot=null;listenerActive=false;listener.root.visible=false;controls.enabled=false;controls.enableDamping=false;controls.maxDistance=85;
  villagers.leave();zoom.stop();cinematic(false);document.body.classList.remove('exploring','listening');resetting=true;
  window.dispatchEvent(new Event('anshu:listen-cancel'));
 }
 function stand(){
  if(!avatarUnlocked)return;
- rested();
+ const early=!!listenShot;rested();
  if(listenerActive){const p=benches[seatIndex].localToWorld(new THREE.Vector3(seatOffset,0,1.6));scene.add(listener.root);listener.root.position.set(p.x,walkHeight(p.x,p.z),p.z);listener.root.rotation.y=benches[seatIndex].rotation.y;}
  listenerActive=false;listenShot=null;resetting=false;controls.enabled=true;controls.enableDamping=true;cinematic(false);listener.walk(0,false);
  document.body.classList.remove('listening');document.body.classList.add('exploring');
+ // Up again before they had quite sat down: the song they asked for plays all the same.
+ if(early)window.dispatchEvent(new Event('anshu:listen-ready'));
 }
+/** Straight into the valley, without the bench and the music first: the visitor gets up from the bench they would have sat on. */
+function appear(){if(avatarUnlocked)return;listener.root.visible=listenerActive=true;unlock(true);}
 // Messages leave by themselves once read, except while a line is in the water.
 let hush=0;new MutationObserver(()=>{clearTimeout(hush);if($('activity-status').textContent)hush=setTimeout(()=>{if(!fishing.busy&&!cookout.busy)$('activity-status').textContent='';},7000);}).observe($('activity-status'),{childList:true,characterData:true,subtree:true});
-$('walk-toggle').addEventListener('click',()=>{
- if(!avatarUnlocked)return;
- const wasWalking=walking.enabled;stand();walking.set(!wasWalking);$('walk-toggle').textContent=wasWalking?'Walk around':'Stop walking';
+for(const name of ['walk-toggle','walk-open'])$(name).addEventListener('click',()=>{
+ const wasWalking=walking.enabled;appear();stand();if(!wasWalking){villagers.leave();if(mobile)villagers.shut();}walking.set(!wasWalking);
  window.dispatchEvent(new Event('anshu:leave-seat'));
  panel.collapse(true);
 });
@@ -300,13 +307,12 @@ function sit(index=0,offset=0){
  scene.updateMatrixWorld(true);shotPosition.set(mobile?-4.2:-3.8,mobile?3.3:2.8,mobile?9:6.2);benches[index].localToWorld(shotPosition);shotTarget.set(0,.95,0);benches[index].localToWorld(shotTarget);
  listenShot={position:camera.position.clone(),target:controls.target.clone()};
  document.body.classList.add('exploring','listening');
- $('walk-toggle').textContent='Walk around';
  panel.collapse(true);
 }
-window.addEventListener('anshu:listen-request',()=>sit(seatIndex));
+// Already on the bench: the music can start at once.
+window.addEventListener('anshu:listen-request',()=>{if(listenerActive&&!listenShot)window.dispatchEvent(new Event('anshu:listen-ready'));else sit(seatIndex);});
 function goBench(index,offset=0){
- if(!avatarUnlocked){$('activity-status').textContent='Choose Listen first to bring your avatar into the valley.';return;}
- stand();walking.set(true);const approach=benches[index].localToWorld(new THREE.Vector3(offset,0,1.6));
+ appear();stand();walking.set(true);const approach=benches[index].localToWorld(new THREE.Vector3(offset,0,1.6));
  if(!walking.goTo({x:approach.x,z:approach.z},()=>sit(index,offset)))$('activity-status').textContent='Move to clear ground and try the bench again.';
 }
 $('bench-go').addEventListener('click',()=>{window.dispatchEvent(new Event('anshu:leave-seat'));goBench(+$('bench-choice').value);});
@@ -401,7 +407,7 @@ function advance(rawDt){
   if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),smooth=t*t*t*(t*(t*6-15)+10);
   camera.position.lerpVectors(listenShot.position,shotPosition,smooth);controls.target.lerpVectors(listenShot.target,shotTarget,smooth);
   camera.lookAt(controls.target);
-  if(listenerSeconds>=5.35){listenShot=null;avatarUnlocked=true;walking.setAvailable?.(true);$('avatar-tools').hidden=false;controls.enabled=true;controls.enableDamping=true;window.dispatchEvent(new Event('anshu:listen-ready'));}
+  if(listenerSeconds>=5.35){listenShot=null;unlock(true);controls.enabled=true;controls.enableDamping=true;window.dispatchEvent(new Event('anshu:listen-ready'));}
   }
  }
  if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;controls.enableDamping=true;}}
@@ -441,7 +447,7 @@ function shadesOf(avatar){
  const q=pail.root;rods[4].w=0;if(q.visible)rod(2,{x:q.position.x,y:q.position.y+.13,z:q.position.z},{x:q.position.x,y:q.position.y+.17,z:q.position.z},.21);
 }
 let stepDue=false,warmth=0;
-const keep=()=>{if(capture)return;try{localStorage.setItem(KEEP,JSON.stringify(world.save()));}catch{/* a private window keeps nothing */}};window.addEventListener('pagehide',keep);
+const keep=()=>{if(capture)return;try{localStorage.setItem(KEEP,JSON.stringify(memoryOf(world)));}catch{/* a private window keeps nothing */}};window.addEventListener('pagehide',keep);
 function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))return;const rawDt=clock.getDelta();if(document.hidden)return;
  advance(rawDt);if(stepDue){stepDue=false;applyStep(pacer.step);}draw();
  if(elapsed-lastKept>45){lastKept=elapsed;keep();}
