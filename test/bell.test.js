@@ -2,10 +2,15 @@
 // that its sound grows quieter with the way, behind roofs and hills, and as time passes. No browser is needed for any of it.
 import assert from 'node:assert/strict';
 import { createWorld } from '../src/village/world.js';
-import { RINGING, timetable, strikesOf, tollAt, nextToll, signals, doneBy, makeRinger, DRAW } from '../src/village/hourbell.js';
+import { RINGING, timetable, strikesOf, tollAt, nextToll, signals, doneBy, makeRinger, DRAW, BEAM, beamAt } from '../src/village/hourbell.js';
 import { chimeAt } from '../src/village/sounds.js';
 import { castStroke, valley, shade, bend, hourBell, HUM, PARTIALS } from '../src/bellsound.js';
-import { bellAt, hillAt, withHill, onHill, offHill, stairs, terrace, woodsAt } from '../src/bellhill.js';
+import { bellAt, hillAt, withHill, onHill, offHill, stairs, terrace, woodsAt, treads, loft, ropeGrip, inTower, diyas, lampStops } from '../src/bellhill.js';
+import { ringerFor, burning } from '../src/village/bellkeepers.js';
+import { sunTimes } from '../src/village/calendar.js';
+import { doorOf } from '../src/village/plan.js';
+import { findPath } from '../src/village/paths.js';
+import { canWalk, walkHeight, walkingPath } from '../src/navigation.js';
 import { bellHill } from '../src/places.js';
 
 { // The timetable: the hour in strokes, twelve at most, and silence at night.
@@ -68,4 +73,33 @@ const drain = work => { let r; do r = work.next(); while (!r.done); return r.val
   assert.equal(withHill(bellHill.x, bellHill.z, 5), bellHill.top); for (let a = 0; a < 6.28; a += .2) { assert.equal(hillAt(bellHill.x + Math.cos(a) * terrace.half, bellHill.z + Math.sin(a) * terrace.half), 1); assert.equal(withHill(bellHill.x + Math.cos(a) * 100, bellHill.z + Math.sin(a) * 100, 7), 7); }
   let last = bellHill.top; for (let f = stairs.from; f < stairs.to; f += .5) { const p = offHill(0, f), y = withHill(p.x, p.z, 5), back = onHill(p.x, p.z); assert(Math.abs(back.side) < 1e-9 && Math.abs(back.front - f) < 1e-9); assert(y <= last + 1e-6 && last - y < .75, `steps, not a cliff, at ${f}`); assert.equal(woodsAt(p.x, p.z), 0, 'no tree on the stairs'); last = y; } assert(last < 9, 'they come down to the valley');
 }
-console.log('Hour bell: strokes, quiet nights, a village that lives by it, bronze that fades, distance, roofs and hills verified.');
+{ // The way up: from the village to the terrace on foot, over ground and steps that nobody stumbles on, and nowhere through a wall.
+  const top = offHill(0, 5.4), back = offHill(0, -5), door = doorOf('hut7'), legs = (a, path) => path.reduce((sum, q, i) => sum + Math.hypot(q.x - (path[i - 1] ?? a).x, q.z - (path[i - 1] ?? a).z), 0);
+  for (const [a, b, name] of [[{ x: -7, z: 0 }, top, 'from the meadow'], [door, top, 'from the keepers\u2019 door'], [top, back, 'round the tower']]) for (const path of [walkingPath(a, b), findPath(a, b)]) {
+    assert(path?.length, `there is a way ${name}`); const end = path.at(-1); assert(Math.hypot(end.x - b.x, end.z - b.z) < 1.2, `${name}: it gets there`); assert(legs(a, path) < 340); let at = a, last = walkHeight(a.x, a.z);
+    for (const q of path) { const n = Math.ceil(Math.hypot(q.x - at.x, q.z - at.z) / .1); for (let i = 1; i <= n; i++) { const x = at.x + (q.x - at.x) * i / n, z = at.z + (q.z - at.z) * i / n, y = walkHeight(x, z); assert(Math.abs(y - last) < .24, `${name}: a step of ${(y - last).toFixed(2)} m at ${x.toFixed(1)}, ${z.toFixed(1)}`); last = y; } at = q; }
+  }
+  assert(Math.abs(walkHeight(top.x, top.z) - bellHill.top - terrace.tall) < .02, 'on the paving'); for (let i = 1; i < treads.length; i++) assert(treads[i - 1].y - treads[i].y < .3 && treads[i - 1].y >= treads[i].y, `tread ${i}`);
+  for (const [side, front] of [[0, 0], [2.6, 0], [0, -2.6], [6.45, 0], [0, -7.5], [3, 12], [-2.2, 30], [9, 40]]) { const p = offHill(side, front); assert(!canWalk(p.x, p.z), `no way at ${side}, ${front}: tower, edge or slope`); }
+}
+{ // The beam and the hands on its rope: they move together, touch the bronze exactly at the stroke, and stay in reach of whoever stands there.
+  assert.equal(beamAt(0, 99), BEAM.touch); assert.equal(beamAt(Infinity, Infinity), BEAM.rest); let last = beamAt(DRAW, 9), far = 0; for (let t = DRAW; t >= 0; t -= .01) { const x = beamAt(t, 9); assert(Math.abs(x - last) < .04 && x >= BEAM.touch - 1e-9); far = Math.max(far, x); last = x; const g = ropeGrip(x); assert(Math.hypot(loft.rope[0] - g.side, loft.rope[1] - g.front) < .8 && g.up > .9 && g.up < 1.3, 'in reach'); } assert(Math.abs(far - BEAM.rest - BEAM.back) < .01, 'drawn all the way back');
+}
+{ // The lamps: fifty of them, on the stones, each in reach of somebody who can stand there.
+  assert.equal(diyas.length, 50); diyas.forEach((l, i) => { const s = lampStops[l.stop], d = Math.hypot(l.x - s.x, l.z - s.z); assert(s.lamps.includes(i) && d > .3 && d < .95, `lamp ${i} is ${d.toFixed(2)} m away`); assert(Math.max(Math.abs(l.side), Math.abs(l.front)) < terrace.half - .1); assert(diyas.every((o, k) => k === i || Math.hypot(o.x - l.x, o.z - l.z) > .3), 'none stands in another'); }); for (const s of lampStops) assert(canWalk(s.x, s.z), 'the keeper finds a place');
+}
+{ // Two keepers, one bell: somebody of theirs has the rope in hand for nearly every hour, dry evenings are lit, wet ones are not, and nobody rings from the ground.
+  const w = createWorld(11), K = w.people.filter(p => p.job === 'bell'), lit = () => diyas.reduce((n, _, i) => n + burning(w, i), 0); assert.equal(K.length, 2); let tolls = 0, held = 0, dry = 0, wasWet = false, together = 0, saved = false; w.advance(1440 - w.t);
+  for (let i = 0; i < 1440 * 6; i++) {
+    w.advance(1); const h = w.now.hour, full = Math.abs(h - Math.round(h)) < .001, set = sunTimes(w.now.turn).set; for (const p of K) { assert(p.aloft === undefined || Math.abs(p.aloft - loft.y) < 1e-9 && inTower(p.x, p.z), 'aloft means in the loft'); if (['toll', 'rung'].includes(p.pose) && p.doing) assert(inTower(p.x, p.z)); if (p.pose === 'kindle' && p.doing) assert(Math.hypot(p.x - lampStops[p.plan.steps[p.plan.i].stop].x, p.z - lampStops[p.plan.steps[p.plan.i].stop].z) < .6); }
+    if (full && tollAt(h, w.bell)) { tolls++; const r = ringerFor(w, Math.round(h)); if (r?.pose === 'toll' && r.doing && r.aloft) held++; else if (r) assert(w.climate.storm > .4 || w.climate.snow > .1 || r.sick > .2 || held > tolls - 6, 'a keeper who is not there has a reason'); }
+    if (Math.abs(h - 12) < .001) assert.equal(lit(), 0, 'no lamp burns at noon'); if (Math.abs(h - set + 2) < .009) wasWet = false; if (w.climate.rain > .25 || w.climate.storm > .4) wasWet = true;
+    if (Math.abs(h - set - 1.6) < .009 && !wasWet) { dry++; assert(lit() > 40, `${lit()} lamps an hour and a half after sunset, day ${w.now.day}`); }
+    if (Math.abs(h - 3) < .001) assert.equal(lit(), 0, 'the oil lasts until about midnight');
+    if (!saved && lit() > 20 && K.some(p => p.aloft)) { saved = true; const again = createWorld(11, JSON.parse(JSON.stringify(w.save()))); assert.deepEqual(diyas.map((_, i) => burning(again, i)), diyas.map((_, i) => burning(w, i)), 'the lamps are still burning after a visit'); for (const p of K) assert.equal(again.people.find(q => q.id === p.id).aloft, p.aloft, 'and whoever was in the loft is there'); }
+  }
+  assert(held >= tolls * .95, `${held} of ${tolls} hours rung by hand`); assert(dry >= 2 && saved, `there were dry evenings to look at: ${dry}, saved ${saved}`); for (const p of K) assert(p.mood > .6 && p.health > .8, `${p.name} lives well`);
+  // Turned to an evening, the clock finds the lamps lit; turned to the morning, out.
+  const v = createWorld(5); v.advance(1440 + 600 - v.t); v.jump(60 * 11); v.advance(1); assert.equal(diyas.filter((_, i) => burning(v, i)).length, v.climate.rain > .25 || v.climate.storm > .4 ? 0 : 50); v.jump(60 * 13); v.advance(1); assert.equal(diyas.filter((_, i) => burning(v, i)).length, 0);
+}
+console.log('Hour bell: strokes, quiet nights, a village that lives by it, bronze that fades, distance, roofs and hills, the way up, the keepers and their lamps verified.');

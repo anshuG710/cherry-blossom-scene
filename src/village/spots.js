@@ -3,6 +3,8 @@ import { sites, doorOf, toWorld, paddies, plots, furrows, orchard, pasture, pond
 import { benchPlaces, torii, secondTree } from '../places.js';
 import { canWalk, walkHeight, PIER } from '../navigation.js';
 import { ground, riverX, riverWidth } from '../landscape.js';
+import { bellHill } from '../places.js';
+import { offHill, terrace, plinth, loft, lampStops } from '../bellhill.js';
 import { findPath, pathLength } from './paths.js';
 
 const S = 0, N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2;
@@ -66,6 +68,11 @@ export function places() {
     add('pethi', 'The temple steps', out(2.5, 5.45), [...[2.15, 2.85, 3.55, 4.2].flatMap(x => [rest(-x, 4.42, S), rest(x, 4.42, S)]), ...[-3.1, -2.4, -.9, -.2, 1.3, 2].map(z => rest(4.42, z, E)), ...[-.6, .1, 1.6, 2.3].map(z => rest(-4.42, z, W))], { angle: M.angle });
     const under = (x, z, pose, tag, edge, more) => { const p = toWorld(pati, x, z); return sitAt(p.x, p.z, pati.angle, walkHeight(p.x, p.z), edge, pose, tag, { roof: true, ...more }); }; add('pati', 'The rest shelter', toWorld(pati, 0, 1.75), [...[[0, -.42], [-.85, -.36], [.85, -.36], [-1.65, -.05], [1.65, -.05]].map(([x, z]) => under(x, z, 'floor', 'sing', .4, { floor: true, ahead: .23 })), ...[-1.75, -1.05, 1.05, 1.75].map(x => under(x, pati.d / 2 - .16, 'sit', 'listen', .20, { ahead: .40, solid: true }))], { angle: pati.angle });
     const steps = (x, z, pose, tag) => ({ x, z, turn: W, pose, tag }); add('ghat', 'The steps to the river', { x: 9.9, z: ghat.z }, [steps(5.86, ghat.z + .35, 'scoop', 'draw'), steps(5.86, ghat.z - .5, 'scoop', 'float'), steps(5.86, ghat.z + 1.2, 'scoop', 'float'), steps(5.9, ghat.z - 1.25, 'scoop', 'float'), steps(7.4, ghat.z - .9, 'stand', 'look'), steps(7.4, ghat.z + .9, 'stand', 'look')]); }
+  // The bell of the hours: a door that swallows whoever goes in, the loft over it with the rope, and the terrace all round.
+  { const up = (side, front, turn, pose, tag, more) => ({ ...offHill(side, front), turn: bellHill.angle + turn, pose, tag, ...more }), aloft = { aloft: loft.y }, level = bellHill.top + terrace.tall, mat = offHill(...loft.mat), edge = (side, front, turn) => { const p = offHill(side, front); return sitAt(p.x, p.z, bellHill.angle + turn, level + plinth.top, .18, 'sit', 'sit', { ahead: .48, solid: true }); }, along = offHill(1, 0);
+    add('belltower', 'The bell of the hours', offHill(0, 5.45), [up(0, 2, S, 'stand', 'inside', { hidden: true, through: [offHill(0, 5.1), offHill(0, 3.7)] }), up(...loft.ladder, N, 'rung', 'ladder', aloft), up(...loft.rope, W, 'toll', 'rope', aloft), up(...loft.lookout, S, 'stand', 'lookout', aloft), { ...sitAt(mat.x, mat.z, bellHill.angle, loft.y + .03, .4, 'floor', 'mat', { floor: true, ahead: .22, bare: true }), ...aloft },
+      up(0, 5.5, N, 'stand', 'head'), up(-2.6, 5.12, E, 'sweep', 'sweep', { row: { dx: along.x - bellHill.x, dz: along.z - bellHill.z, length: 5.2 } }), up(4.9, -4.2, S, 'sweep', 'sweep', { row: { dx: Math.sin(bellHill.angle), dz: Math.cos(bellHill.angle), length: 8.4 } }), { ...edge(-2.25, 3.6, S), tag: 'pair' }, { ...edge(-3.05, 3.6, S), tag: 'pair' }, edge(2.35, 3.6, S), edge(3.6, 1.6, E), edge(3.6, -.9, E), up(-3.4, 5.6, S, 'stand', 'look'), up(3.4, 5.6, S, 'stand', 'look'), up(5.6, 0, E, 'stand', 'look'),
+      ...lampStops.map((s, i) => ({ x: s.x, z: s.z, turn: s.turn, pose: 'kindle', tag: `diya${i}`, kept: true }))], { angle: bellHill.angle }); }
   add('torii', 'Shrine gate', { x: torii.x, z: torii.z + 2.2 }, [{ x: torii.x - .5, z: torii.z + 1.4, turn: N, pose: 'pray', tag: 'pray' }, { x: torii.x + .6, z: torii.z + 1.7, turn: N, pose: 'pray', tag: 'pray' }]);
   parkBenches.forEach((b, i) => { const s = Math.sin(b.angle), c = Math.cos(b.angle); add(`seat${i}`, 'A bench', { x: b.x + s * 1, z: b.z + c * 1 }, [-.42, .42].map(o => sitAt(b.x + c * o - s * .08, b.z - s * o - c * .08, b.angle, ground(b.x, b.z) + .458, .24, 'sit', 'sit'))); });
   add('blossoms', 'Under the river cherry', { x: secondTree.x - 2.6, z: secondTree.z + 1 }, [{ x: secondTree.x - 2.4, z: secondTree.z + 1.2, turn: E, pose: 'stand', tag: 'look' }, { x: secondTree.x - 2.7, z: secondTree.z, turn: E, pose: 'stand', tag: 'look' }]);

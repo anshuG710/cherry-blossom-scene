@@ -24,7 +24,7 @@ export function kindred(bonds = {}) {
 export function tieOf(w, a, b) { const k = kin(a, b); if (k !== 'friend') return k; const v = bondOf(w, a.id, b.id); return w.chat.cross[pair(a.id, b.id)] ? 'not on speaking terms' : v > .7 ? 'close friend' : v > .46 ? 'friend' : v > .34 ? 'good neighbour' : 'neighbour'; }
 
 // ── Who has time to talk ─────────────────────────────────────────────────────
-const CALM = new Set(['social', 'event', 'stroll', 'rest', 'eat', 'worship']), HUSH = new Set(['sleep', 'fish', 'dance', 'exercise', 'pray', 'ring', 'offer', 'wash', 'pour', 'scoop', 'bless', 'aarti', 'clapping', 'singing', 'madal', 'jhyali', 'read', 'desk', 'teach', 'hose', 'milk']);
+const CALM = new Set(['social', 'event', 'stroll', 'rest', 'eat', 'worship']), HUSH = new Set(['sleep', 'fish', 'dance', 'exercise', 'pray', 'ring', 'offer', 'wash', 'pour', 'scoop', 'bless', 'aarti', 'clapping', 'singing', 'madal', 'jhyali', 'read', 'desk', 'teach', 'hose', 'milk', 'toll', 'rung', 'kindle']);
 /** 'open' can turn round and stop for a talk, 'busy' talks over the work, 'play' shouts, null is not to be disturbed. */
 export function ease(w, p) {
   if (p.away || p.hidden || p.plan?.kind === 'alarm' || p.plan?.kind === 'sleep') return null; if (p.halt > w.t) return 'open'; if (p.queue?.there && !p.path.length) return 'open'; if (!p.doing || !p.plan || p.moving || HUSH.has(p.pose) && !(p.pose === 'fish' && !p.moving)) return null; if (p.at === 'mandir' && w.mandir.aarti) return null;

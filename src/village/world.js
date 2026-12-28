@@ -14,19 +14,20 @@ import { places } from './spots.js';
 import { newTemple, tickTemple, alms } from './puja.js';
 import { timetable, tollAt } from './hourbell.js';
 import { hearBell } from './bellcall.js';
+import { newDiyas, tickDiyas } from './bellkeepers.js';
 import { sites, hydrants, roadX, stalls, called } from './plan.js';
 import { newNeeds, movePerson, moveAll, livePerson, larderDays } from './minds.js';
 import { busPose } from './life-paths.js';
 import { newChat, kindred, tickChat, minuteChat, dayChat } from './chatter.js';
 
 export const SAVE = 3;
-const KEPT = ['t', 'lead', 'era', 'climate', 'land', 'wild', 'herd', 'works', 'market', 'build', 'bonds', 'laundry', 'meals', 'toolkit', 'mended', 'treated', 'swept', 'news', 'bus', 'fire', 'fires', 'history', 'duckDay', 'lessons', 'cups', 'guest', 'mandir', 'chat'];
+const KEPT = ['t', 'lead', 'era', 'climate', 'land', 'wild', 'herd', 'works', 'market', 'build', 'bonds', 'laundry', 'meals', 'toolkit', 'mended', 'treated', 'swept', 'news', 'bus', 'fire', 'fires', 'history', 'duckDay', 'lessons', 'cups', 'guest', 'mandir', 'chat', 'diyas'];
 
 export function createWorld(seed = 20250404, saved = null) {
   const chance = roll({ seed }), t = places(), homes = HOMES.map((h, n) => ({ ...h, n, members: PEOPLE.filter(p => p.home === h.id).map(p => p.id) }));
   const w = {
     dice: chance, hold: null, homes, homeOf: p => homes.find(h => h.id === p.home), t: 6.1 * 60, lead: 0, era: 2025, climate: newClimate(), land: newLand(), wild: newWild(), herd: newHerd(), works: newWorks(), market: newMarket(homes),
-    build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, chat: newChat(), talks: [], laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, cups: 0, mandir: newTemple(), fair: {}, worry: {}, guest: { bag: {}, met: {} }, fire: null, fires: 0, festival: null, history: [], present: {}, bell: { ...timetable(), toll: null },
+    build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, chat: newChat(), talks: [], laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, cups: 0, mandir: newTemple(), diyas: newDiyas(), fair: {}, worry: {}, guest: { bag: {}, met: {} }, fire: null, fires: 0, festival: null, history: [], present: {}, bell: { ...timetable(), toll: null },
     bus: { at: 'home', s: 0, trip: -1, riders: [], cargo: {} }, people: PEOPLE.map((p, n) => { const home = homes.find(h => h.id === p.home), g = t[home.place].gate; return { ...p, n, x: g.x, z: g.z, turn: 0, at: home.place, spot: 0, path: [], plan: null, pose: 'stand', needs: newNeeds(chance), health: clamp(.92 - Math.max(0, p.age - 60) * .006 + chance.bell() * .04), sick: 0, mood: .68, diet: .7, carry: null, talk: null, hidden: true, inside: true, moving: false, doing: false, walked: 0, pause: chance.next() * 14, learned: 0, log: [] }; }),
   };
   w.market.stock.woodyard = { wood: 260 }; w.market.stock.mandir = { goods: .9, flower: .2 }; for (const h of homes) w.market.stock[h.id].wood = 24;
@@ -52,7 +53,7 @@ function become(w, saved, born) {
 }
 /** A village saved before something was built gets it the next time it is opened. */
 const plain = v => v && typeof v === 'object' && !Array.isArray(v), grown = (fresh, old) => { if (plain(fresh) && plain(old)) for (const k in fresh) old[k] = k in old ? grown(fresh[k], old[k]) : fresh[k]; return old; };
-function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks }) => ({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks })) }; }
+function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, aloft, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks }) => ({ id, x, z, aloft, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks })) }; }
 
 function festivalOf(w) {
   const kind = CUSTOMS[w.now.yearDay]; return { hanami: { name: 'under the blossom with everyone', kind: 'picnic', from: 15.5, to: 20.5, pull: 5.6 }, bon: { name: 'dancing for Obon', kind: 'dance', from: 18.4, to: 21.4, pull: 7.4 }, harvest: { name: 'at the harvest festival', kind: 'dance', from: 15.5, to: 20.4, pull: 6.6 }, newyear: { name: 'the first visit of the year', kind: 'pray', from: 7.4, to: 12, pull: 6.2 }, tihar: { name: 'lighting lamps for Tihar', kind: 'tihar', from: 17.2, to: 21.2, pull: 6 }, shivaratri: { name: 'keeping the night of Shiva', kind: 'shiva', from: 17.4, to: 22.6, pull: 7 } }[kind] ?? null;
@@ -73,7 +74,7 @@ function guests(w, dt) {
 }
 function minute(w) {
   const before = w.now.day; w.now = moment(w.t, w.lead, w.era); if (w.hold !== null) { w.now.hour = w.hold; w.now.minute = w.hold * 60; } w.signs = seasonSigns(w.now.turn); const m = w.minuteAt;
-  tickClimate(w.climate, w.now, 1, w.dice); for (const p of w.people) if (!p.away) livePerson(w, p); minuteChat(w); tickTemple(w); if (w.fire) burn(w);
+  tickClimate(w.climate, w.now, 1, w.dice); for (const p of w.people) if (!p.away) livePerson(w, p); minuteChat(w); tickTemple(w); tickDiyas(w); if (w.fire) burn(w);
   if (m % 10 === 0) { w.present = {}; const run = {}; for (const p of w.people) if (!p.away && p.inside && p.at) { w.present[p.at] = (w.present[p.at] ?? 0) + 1; if (p.plan?.kind === 'work' && p.doing) run[p.at] = true; } tickWorks(w.works, w, w.now, 10 / 60, w.present, run); }
   if (m % 60 === 0) { if (w.hold === null) strikeHour(w); hour(w); } if (w.now.day !== before) day(w);
 }

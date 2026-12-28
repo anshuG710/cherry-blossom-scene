@@ -76,6 +76,7 @@ export const ACTS = {
   // Wood and buildings
   cut: { each(w, p, s, dt) { const c = w.land.coppice, i = c.indexOf(Math.max(...c)); if (c[i] < 14) return true; p.cut = (p.cut ?? 0) + dt * tooled(w); w.toolkit -= dt * .0001; if (p.cut > 150) { p.cut = 0; c[i] = 0; put(w.market, 'woodyard', 'wood', 460); w.tell('One slope of the coppice was cut. It will be back from the stumps by the time the next five are done.'); return true; } } },
   thin: { done(w) { put(w.market, 'woodyard', 'wood', 26); } },
+  brush: { done(w, p) { put(w.market, p.home, 'wood', 7); } },
   logs: { done(w, p, s) { lift(w, p, s.arg ?? 'woodyard', 'wood', s.kg ?? 34, 'logs'); } },
   stack: { done(w, p, s) { const kg = load(p), to = s.arg ?? 'workshop', home = w.homes.find(h => h.id === to); drop(w, p, to); if (!home || home.id === p.home) return; const g = thank(w, home, p.home, kg * w.market.worth.wood * 1.1); if (g) p.carry = { ...g, kind: 'basket', own: true }; } },
   leaves: { done(w, p) { const kg = Math.min(28, w.land.leaves); w.land.leaves -= kg; p.carry = { good: 'leaves', kg, kind: 'basket' }; } },
@@ -185,7 +186,7 @@ export const WORK = {
   },
   forest(w, p, crowd) {
     const { land, market: m, now } = w, out = [], cold = now.season === 3 || now.yearDay > 21, cords = has(m, 'woodyard', 'wood');
-    const needy = [...w.homes, { id: 'tea', place: 'tea' }].filter(h => has(m, h.id, 'wood') < (h.id === 'tea' ? 4 : 9)); if (cords > 30 && needy.length && (cold || now.season === 0)) { const h = needy[(p.age + now.day) % needy.length]; out.push(task(6, 'bringing firewood round', step('woodyard', 'load', 8, { act: 'logs' }), step(h.place, 'door', 6, { act: 'stack', arg: h.id }))); }
+    const needy = [...w.homes.filter(h => !h.far), { id: 'tea', place: 'tea' }].filter(h => has(m, h.id, 'wood') < (h.id === 'tea' ? 4 : 9)); if (cords > 30 && needy.length && (cold || now.season === 0)) { const h = needy[(p.age + now.day) % needy.length]; out.push(task(6, 'bringing firewood round', step('woodyard', 'load', 8, { act: 'logs' }), step(h.place, 'door', 6, { act: 'stack', arg: h.id }))); }
     if (Math.max(...land.coppice) >= 14 && (now.season === 3 || cords < 60)) out.push(task(5.4, 'cutting coppice', step('woodyard', 'work', 90, { act: 'cut' })));
     if (cords > 34 && has(m, 'workshop', 'wood') < 420) out.push(task(4.4, 'hauling timber to the workshop', step('woodyard', 'load', 8, { act: 'logs' }), step('workshop', 'buyer', 6, { act: 'stack' })));
     if (land.leaves > 28) out.push(task(4.2 + land.leaves / 120, 'raking leaves for compost', step('woodyard', 'any', 34, { act: 'leaves', pose: 'sweep' }), step('compost', 'work', 6, { act: 'tip', pose: 'fork' })));
@@ -198,6 +199,8 @@ export const WORK = {
   },
   weaver(w, p) { const H = w.homeOf(p).place; return [(p.strips ?? 0) > .05 ? task(4.6, 'weaving baskets', step(H, 'step', 70, { act: 'weave', pose: 'sit' })) : task(5.4, 'cutting bamboo behind the reed bed', step('reedbed', 'work', 34, { act: 'bamboo' })), task(2, 'splitting bamboo', step(H, 'door', 30, { pose: 'floor' }))]; },
   priest: service,
+  // Between their bells the keepers see to themselves: nobody carries wood up the river for them.
+  bell(w, p, crowd) { const H = w.homeOf(p).place, low = has(w.market, p.home, 'wood') < 10; return [task((low ? 6.4 : 2.2) - crowd(`${H}:garden`) * 3, 'splitting brushwood for the hearth', step(H, 'garden', 40, { act: 'brush', pose: 'hammer' })), task(2.6 - crowd(`${H}:garden`), 'in the garden under the hill', step(H, 'garden', 45, { act: 'grow' }))]; },
   carpenter(w, p) {
     const out = [], m = w.market, worst = Object.keys(w.build).reduce((a, b) => w.build[a] < w.build[b] ? a : b);
     if (w.build[worst] < .82 && has(m, 'workshop', 'wood') > 10) out.push(task(5 + (1 - w.build[worst]) * 6, `repairing ${called(worst)}`, step('workshop', 'work', 10, { act: 'logs', arg: 'workshop', kg: 12 }), step(worst, 'door', 110, { act: 'mend', pose: 'hammer' })));
@@ -230,7 +233,7 @@ export const WORK = {
   teacher(w, p) { return w.now.hour < 15.1 ? [task(6.6, 'teaching', step('school', 'teacher', 45, { act: 'teach' }))] : [task(3, 'watching the playground', step('playground', 'watch', 30))]; },
   driver(w, p) { const h = w.now.hour, trip = h > 6.9 && h < 8 ? 1 : h > 15.3 && h < 16.6 ? 2 : 0; if (trip && w.bus.at === 'home' && w.bus.trip !== w.now.day * 2 + trip) return [task(9, 'driving to town', step('busstop', 'wait', 10, { act: 'board' }))]; return [task(2.6, 'washing the bus', step('busstop', 'wait', 40, { pose: 'reach' })), task(2.4, 'carrying parcels', step('store', 'buyer', 8), step('kura', 'load', 6)), task(1.8, 'checking the fire engine', step('firehouse', 'crew', 30))]; },
   waste(w, p, crowd) {
-    const k = w.works, out = [], round = (n) => { const homes = w.homes.map(h => h.place), i = (w.now.day * 3 + n) % homes.length; return [homes[i], homes[(i + 3) % homes.length]]; };
+    const k = w.works, out = [], round = (n) => { const homes = w.homes.filter(h => !h.far).map(h => h.place), i = (w.now.day * 3 + n) % homes.length; return [homes[i], homes[(i + 3) % homes.length]]; };
     if (k.bins.food > 9) out.push(task(5.2, 'collecting kitchen scraps', round(0).map(id => step(id, 'door', 4, { act: 'scraps', pose: 'pick' })), step('compost', 'work', 10, { act: 'tip', pose: 'fork' })));
     if (k.bins.dry > 12) out.push(task(4.8, 'collecting for recycling', step(round(1)[0], 'door', 5, { act: 'papers', pose: 'pick' }), step('recycling', 'drop', 14, { act: 'sort' })));
     if (w.land.compost.turned < .6) out.push(task(4.6 - crowd('compost'), 'turning the compost', step('compost', 'work', 40, { act: 'turn' }))); if (w.wild.litter > .15) out.push(task(4, 'picking up litter', step('plaza', 'chat', 20, { act: 'litter', pose: 'pick' }))); out.push(task(1.6, 'sorting at the station', step('recycling', 'drop', 40))); return out;

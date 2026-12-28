@@ -1,6 +1,6 @@
 # The village
 
-Forty-three people, eleven households, nine rice paddies, a market without money, a power station, a temple and a river. The village is a simulation first and a picture second: everything you see is read from it, and nothing in it appears from nowhere.
+Forty-five people, twelve households, nine rice paddies, a market without money, a power station, a temple and a river. The village is a simulation first and a picture second: everything you see is read from it, and nothing in it appears from nowhere.
 
 | Rice in early summer | Harvest | The summer dance |
 | --- | --- | --- |
@@ -19,6 +19,9 @@ Forty-three people, eleven households, nine rice paddies, a market without money
 - **Visit the temple.** In its court five buttons appear: ring the bell, light a lamp, offer flowers, pray, and by the river steps float a lamp. The same rules hold as for the villagers: a lamp burns the temple's oil, and marigolds have to come from somebody's garden. To pray or to offer flowers you go up to the door and kneel there; what you bring stays lying on the sill.
 - **Time** runs by itself: a day takes 48 minutes and a year 32 days, eight to a season. Picking an hour runs the village forward to it, chores and all, and holds the light there until you let time go again.
 - **The hour bell** (*toki no kane*, 時の鐘) hangs in a tower on the hill beside Fuji and strikes the village hour, one to twelve. The bell at six gets people up, the one at twelve sends them to eat, and the one at six in the evening calls the children home and closes the shop. Those who are outdoors stop and look up; the old ones fold their hands. From nine in the evening until six it keeps still. **Tune** changes all of that, and the village follows: with the first bell at eight, it sleeps until eight.
+- **The bell keepers**, Seiji and Nagi Tokita, live in the lodge at the foot of the bell hill. Seiji has the watch until one in the afternoon, Nagi from two until the last bell. Before each hour one of them goes in at the door of the tower, climbs the ladder to the loft and draws the beam back by its rope; between two bells they sweep the terrace, eat a lunch box or look out over the valley. When neither can be there, because of a storm or an illness, the bell strikes all the same.
+- **The diyas**: from about an hour before sunset the two go round the tower with a burning taper and light fifty clay lamps, one wick after another. No two are filled alike, so they go out one by one towards midnight. Rain drowns them, and on wet evenings nobody lights any.
+- **The way up**: a path leaves the northern edge of the village, passes the lodge and ends in stone stairs. You can walk it, in about two minutes. **Visit the bell tower** under **Tune** takes you there at once.
 - **Weather** follows the seasons, or can be pinned. Rain sends people indoors, fills the pond and lays the dust; it does not only change the picture.
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
 - **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `steer.js`.
@@ -57,6 +60,7 @@ plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, 
 | `plant.js` | The hydropower station: flow through gate, racks, basin, canal and penstock; output as 9.81 × flow × head × efficiency; silt, leaves, floods and wear against it |
 | `shoals.js` | Six kinds of fish as schools that feed, move and breed by hour, warmth and season. Villagers and the visitor fish from the same numbers |
 | `hourbell.js`, `bellcall.js` | The hour bell: its timetable (`world.bell`), the ringer that spreads the strokes over real seconds, and what people do when they hear it. Hours that pass while time is skipped are not made up for |
+| `bellkeepers.js` | The two keepers: who has the watch, when to set off so as to be at the rope in time (snow makes the stairs slower), the ladder, and the lamps, with the minute at which each runs out of oil |
 | `puja.js`, `bells.js` | The temple's day, and the bell as two pendulums on one hook that sounds when they meet |
 | `chatter.js`, `topics.js`, `threads.js`, `tales.js` | Conversations: who talks with whom, about what, and what comes of it. See below |
 | `works.js` | Spring, sand filter, tank and taps; reed bed; solar panels, battery and who gets power first; bins and recycling |
@@ -145,10 +149,11 @@ The simulation only says where somebody is and what they are doing. The body fol
 Assumptions, made to fit a year into 32 days:
 
 - Crops grow, animals breed and wear builds up on the short calendar. People eat, sleep and walk on the 24-hour one.
-- Harvests are scaled so that nine small paddies matter to 43 people. In a test year more than half of the food is grown here; the rest comes by bus and is paid for from the common purse.
+- Harvests are scaled so that nine small paddies matter to 45 people. In a test year more than half of the food is grown here; the rest comes by bus and is paid for from the common purse.
 - Prices, wages and incidence of illness are plausible, not surveyed. The clinic is a story element, not medical advice.
 - The valley is Japanese and stays so. The temple, the haat and Maya's tea stall came with the Adhikari family, who moved here from Nepal and keep the temple: Hari the priest, Maya, Bishal the weaver, Sita and little Asmi.
 - The old Japanese hours were counted from nine down to four. The bell here counts as a visitor would, one to twelve, and strikes the full hour only.
+- Diyas belong to Nepal and India, not to a Japanese bell tower. Here the Tokitas took them over from the Adhikaris' temple.
 - Barter is a choice for this valley, not a claim about how Nepal or Japan trades today. Worth is counted in rice, as it once was in both.
 - The village is invented. Its architecture borrows from several regions of Japan and from the Kathmandu valley, and its people are nobody in particular.
 

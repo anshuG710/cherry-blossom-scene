@@ -6,6 +6,7 @@ import { toGuest } from './chatter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { sites, toWorld, siteAt, teaStall, POLES, pati, ghat, spout, shrine } from './plan.js';
 import { ground } from '../landscape.js';
+import { bellLodge } from '../places.js';
 import { BUILD } from './houses.js';
 import { shelter, steps, fountain } from './shrine.js';
 import { makeYards } from './yard.js';
@@ -25,16 +26,16 @@ import { build } from '../performance.js';
 import { smooth, clamp } from './random.js';
 
 const IDS = Object.keys(sites), INDEX = Object.fromEntries(IDS.map((id, i) => [id, i + 1]));
-const quarter = (x, z) => x < 12 ? z < -20 ? 'northwest' : 'west' : z < -6 ? 'north' : z < 28 ? 'middle' : 'south';
+const quarter = (x, z) => z < -100 ? 'lodge' : x < 12 ? z < -20 ? 'northwest' : 'west' : z < -6 ? 'north' : z < 28 ? 'middle' : 'south';
 
 /** Which floor each quarter metre belongs to. Walls count as belonging too, so a paper window knows its own house. */
 function homeMap() {
-  const S = 512, data = new Uint8Array(S * S * 4);
-  for (const id of IDS) { const s = id === 'mandir' ? { ...sites[id], w: shrine.room * 2, d: shrine.room * 2, open: true, gap: [-shrine.door, shrine.door] } : sites[id], reach = Math.hypot(s.w, s.d) / 2 + 1, open = s.open && s.gap; for (let j = 0; j < S; j++) { const z = -76 + (j + .5) / 4; if (Math.abs(z - s.z) > reach + 2) continue; for (let i = 0; i < S; i++) { const x = -64 + (i + .5) / 4; if (Math.abs(x - s.x) > reach + 2) continue; const c = Math.cos(s.angle), n = Math.sin(s.angle), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c, ex = Math.abs(lx) - s.w / 2, ez = Math.abs(lz) - s.d / 2, at = (j * S + i) * 4;
+  const S = 512, H = S + 72, data = new Uint8Array(S * H * 4), far = i => i >= S;
+  for (const id of IDS) { const s = id === 'mandir' ? { ...sites[id], w: shrine.room * 2, d: shrine.room * 2, open: true, gap: [-shrine.door, shrine.door] } : sites[id], reach = Math.hypot(s.w, s.d) / 2 + 1, open = s.open && s.gap; for (let j = 0; j < H; j++) { const z = far(j) ? bellLodge.z - 9 + (j - S + .5) / 4 : -76 + (j + .5) / 4; if (Math.abs(z - s.z) > reach + 2) continue; for (let i = 0; i < (far(j) ? 72 : S); i++) { const x = far(j) ? bellLodge.x - 9 + (i + .5) / 4 : -64 + (i + .5) / 4; if (Math.abs(x - s.x) > reach + 2) continue; const c = Math.cos(s.angle), n = Math.sin(s.angle), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c, ex = Math.abs(lx) - s.w / 2, ez = Math.abs(lz) - s.d / 2, at = (j * S + i) * 4;
     if (ex < .5 && ez < .5 + (lz > 0 ? 1.2 : 0)) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; if (ex < -.12 && ez < -.12) data[at + 1] = 255; }
     // Light falls out through an open front and fades over the first two metres of ground.
     if (open && lz > s.d / 2 - .2 && lz < s.d / 2 + 2.4 && lx > s.gap[0] - .5 && lx < s.gap[1] + .5) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; data[at + 1] = Math.max(data[at + 1], 200 * (1 - (lz - s.d / 2) / 2.4)); } } } }
-  const map = new THREE.DataTexture(data, S, S); map.magFilter = map.minFilter = THREE.NearestFilter; map.needsUpdate = true; return map;
+  const map = new THREE.DataTexture(data, S, H); map.magFilter = map.minFilter = THREE.NearestFilter; map.needsUpdate = true; return map;
 }
 
 /** Bare earth that grass takes over where it is not trodden: green in summer, straw in winter. */

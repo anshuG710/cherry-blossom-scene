@@ -7,7 +7,7 @@ import * as poses from './poses.js';
 import { FLOOR, seatOf, before, sense } from './seats.js';
 import { handy } from './things.js';
 import { newFace } from './faces.js';
-import { walkHeight, footHeight, canWalk } from '../navigation.js';
+import { walkHeight as ground, footHeight as step, canWalk } from '../navigation.js';
 
 const { sin, cos, abs, max, min, hypot, exp, PI, sqrt, atan2, floor, sign } = Math, { POSES, LOADS, FIDGETS, luck, noise } = poses;
 const ease = (dt, rate) => 1 - exp(-dt * rate), spot = {}, NEAR = 14, STEPS = 30, BEHIND = .22;
@@ -19,18 +19,20 @@ export function makeActor(p, i, kid) {
     phase: n * 3, pace: 0, wheel: 0, t: n * 40, since: 0, puff: 0, seat: null, sits: null, down: 0, turned: 0, P: new Float32Array(SIZE), Q: new Float32Array(SIZE), V: new Float32Array(SIZE), was: new Float32Array(SIZE), off: new Float32Array(SIZE), rate: new Float32Array(SIZE), age0: 9, key: '', base: '', fresh: true, load: [1, 1],
     feet: [0, 1].map(() => ({ x: 0, z: 0, yaw: 0, on: false, step: -1, long: .35, fx: 0, fz: 0, fyaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, pitch: 0, roll: 0, ready: false })), ground: [0, 1].map(() => ({ y: 0, pitch: 0, roll: 0 })), trod: 0, energy: 1, mood: .6, habit: 'stand', stays: 0, greet: 9, bows: null, met: -200, food: 1, eats: false, game: null, act: null, nod: 0, toward: 0, talk: null, talkWith: null, voice: false, hands: 0, mien: newFace(n), gazeAt: null, gaze: { yaw: 0, pitch: 0, vy: 0, vp: 0, eyeX: 0, eyeY: 0 }, fidget: null, next: 6 + n * 20, face, ...face, root: null });
 }
+/** The floor under this body: the ground, or high up in the loft of the bell tower. On the ladder it comes up through the floor and goes down through it. */
+const RUNGS = 2.3, floorAt = (a, x, z) => a.p.aloft ?? ground(x, z), level = (a, x, z) => floorAt(a, x, z) - (a.p.climb ? RUNGS * (a.p.climb > 0 ? 1 - min(1, a.rung) : min(1, a.rung)) : 0), foothold = (a, x, z) => a.p.aloft != null ? level(a, x, z) : step(x, z);
 /** Set down without a walk: at the start, after the clock has been turned, or when somebody comes out of a house. */
 export function place(a, spots) {
-  const p = a.p; a.x = a.px = p.x; a.z = a.pz = p.z; a.yaw = a.way = p.turn; a.y = walkHeight(p.x, p.z); a.speed = a.spin = a.sim = 0; a.trail.length = 0; a.here = true; a.fresh = true; a.key = ''; a.sits = a.waits ? null : seatOf(p, spots); a.down = a.sits ? 1 : 0; a.turned = 1; if (a.sits) settle(a, a.sits.turn);
+  const p = a.p; a.x = a.px = p.x; a.z = a.pz = p.z; a.yaw = a.way = p.turn; a.loft = p.aloft ?? null; a.rung = 0; a.y = level(a, p.x, p.z); a.speed = a.spin = a.sim = 0; a.trail.length = 0; a.here = true; a.fresh = true; a.key = ''; a.sits = a.waits ? null : seatOf(p, spots); a.down = a.sits ? 1 : 0; a.turned = 1; if (a.sits) settle(a, a.sits.turn);
 }
 /** Root of a body on its seat: the hips stay on it whichever way the legs are brought round. */
-function settle(a, way) { before(a.sits, a.size, spot, way); a.x = spot.x; a.z = spot.z; a.yaw = a.way = way; a.speed = 0; a.trail.length = 0; const y = a.sits.floor ? lerp(walkHeight(a.x, a.z), a.sits.y, sm((a.down - .35) / .4)) : walkHeight(a.x, a.z); a.y = y; }
+function settle(a, way) { before(a.sits, a.size, spot, way); a.x = spot.x; a.z = spot.z; a.yaw = a.way = way; a.speed = 0; a.trail.length = 0; const y = a.sits.floor ? lerp(level(a, a.x, a.z), a.sits.y, sm((a.down - .35) / .4)) : level(a, a.x, a.z); a.y = y; }
 
 // ── Where the body goes ──────────────────────────────────────────────────────
 /** How long it takes to get down and up again, in seconds. */
 const lowering = (a, s) => (s.ledge ? 5.2 : s.floor ? 2.5 : 1.8) * (a.age > 66 ? 1.45 : a.kid ? .8 : 1), rising = (a, s) => (s.ledge ? 4.4 : s.floor ? 2.2 : 1.5) * (a.age > 66 ? 1.45 : a.kid ? .8 : 1);
 export function travel(a, dt, spots) {
-  const p = a.p, jump = hypot(p.x - a.px, p.z - a.pz); a.px = p.x; a.pz = p.z; a.sim += ((dt > 0 ? jump / dt : 0) - a.sim) * ease(dt, 5); a.t += dt; a.since += dt;
+  const p = a.p, jump = hypot(p.x - a.px, p.z - a.pz); a.px = p.x; a.pz = p.z; a.sim += ((dt > 0 ? jump / dt : 0) - a.sim) * ease(dt, 5); a.t += dt; a.since += dt; if ((p.aloft ?? null) !== a.loft) { place(a, spots); return; } if (p.climb) { if (p.climb > 0 || p.doing && !a.trail.length) a.rung += dt * .3; } else a.rung = 0;
   const seat = a.wants = a.waits ? null : seatOf(p, spots), rush = a.sim > 5; a.floor0 = a.y;
   // Up from the last seat before going anywhere, and down onto the next one.
   if (a.sits) {
@@ -48,7 +50,7 @@ export function travel(a, dt, spots) {
     if (!a.trail.length) {                                        // here: small steps until everything is just so
       const v = min(.45, d * 2.4); a.speed += clamp(v - a.speed, -dt * 2.8, dt * 1.6); if (d > .004) { const go = min(d, a.speed * dt); a.x += dx / d * go; a.z += dz / d * go; } else a.speed = 0; a.way = a.yaw;
       swing(a, dt, spot.turn, p.wheels ? 3 : 4.6, p.wheels ? 1.2 : 2.0); if (seat && d < .05 && abs(turnBy(spot.turn - a.yaw)) < .10 && a.speed < .12) { a.sits = seat; a.down = .001; a.turned = seat.swivel ? 0 : 1; }
-      a.y += (walkHeight(a.x, a.z) - a.y) * ease(dt, 12); a.pace += (0 - a.pace) * ease(dt, 6); return;
+      a.y += (level(a, a.x, a.z) - a.y) * ease(dt, 12); a.pace += (0 - a.pace) * ease(dt, 6); return;
     }
     const end = a.trail.at(-1); if (hypot(end.x - spot.x, end.z - spot.z) < .7) { end.x = spot.x; end.z = spot.z; left = lengthOf(a); }
   }
@@ -62,7 +64,7 @@ export function travel(a, dt, spots) {
     a.speed += clamp(want - a.speed, -dt * (rush ? 40 : 3), dt * (rush ? 40 : 2.1 + (a.cruise > 2 ? 1.6 : 0))); let go = a.speed * dt; const last = a.trail.length === 1; if (last && !p.moving) go = min(go, d); a.x += sin(a.way) * go; a.z += cos(a.way) * go;
     if (!p.moving && last && hypot(a.trail[0].x - a.x, a.trail[0].z - a.z) < .07) a.trail.length = 0;
   } else a.speed = max(0, a.speed - dt * 3);
-  const most = (1.5 + a.speed * .6) * dt; a.y += rush ? walkHeight(a.x, a.z) - a.y : clamp((walkHeight(a.x, a.z) - a.y) * ease(dt, 9 + a.speed * 2), -most, most); a.pace += (clamp(a.speed / (.75 * a.size)) - a.pace) * ease(dt, 7);
+  const most = (1.5 + a.speed * .6) * dt; a.y += rush ? level(a, a.x, a.z) - a.y : clamp((level(a, a.x, a.z) - a.y) * ease(dt, 9 + a.speed * 2), -most, most); a.pace += (clamp(a.speed / (.75 * a.size)) - a.pace) * ease(dt, 7);
 }
 /** Turning has weight as well: a damped spring, no faster than feet can follow, and once begun not changed for the other way round. */
 function swing(a, dt, to, stiff, most) { let e = turnBy(to - a.yaw); if (abs(e) > 2.5 && a.spin * e < 0 && abs(a.spin) > .4) e += sign(a.spin) * 2 * PI; a.spin += clamp(e * stiff * stiff - 2 * stiff * a.spin, -26, 26) * min(dt, .04); a.spin = clamp(a.spin, -most, most); const go = a.spin * dt; a.yaw += abs(go) > abs(e) && sign(go) === sign(e) ? e : go; }
@@ -83,14 +85,14 @@ export function pose(a, dt, more) {
   if (base !== last || a.fresh) { a.since = 0; a.stays++; a.base = base; if (base === 'walk') { if (!a.fresh && last !== 'walk') a.phase = floor(a.phase) + 1 + match([a.ladder ? 'stroll' : 'walk'], a.P, a.V).seconds / clip(a.ladder ? 'stroll' : 'walk').seconds; } if (base === 'stand') a.habit = poses.habitFor(a, a.stays); } else if (base === 'stand' && a.since > 34 + a.luck * 30) { a.since = 0; a.stays++; a.habit = poses.habitFor(a, a.stays); }
   if (base === 'walk') { const v = a.speed / sqrt(a.size), hop = a.kid && p.plan?.kind === 'play' && a.speed > 1.1 && a.luck > .4; if (hop) key = 'skip'; const long = hop ? skip(Q, a.load, a.phase) : gait(Q, a.load, v, a.phase, { ladder: a.ladder, style: styleOf(a) }); a.phase += a.speed * a.k / long * dt; feet = 'gait'; bearing(Q, a, dt); }
   else if (base === 'kneeling') { poses.kneeling(Q, a, a.down); feet = 'free'; } else if (base === 'ledge') { poses.ledge(Q, a, a.down); feet = a.down > .38 ? 'free' : 'still'; } else if (base === 'lower' || base === 'rise') { if (base === 'lower') poses.lower(Q, a, a.down); else poses.rise(Q, a, 1 - a.down); if (a.seat.hang && a.down > .5) feet = 'free'; } else if (base === 'greet') poses.greet(Q, a);
-  else { if (base === 'wheels') a.wheel += a.speed * dt / 1.05; POSES[base](Q, a); if (base === 'stand') key += a.habit; if (base === 'wheels' || s && (s.floor || a.seat.hang)) feet = 'free'; }
+  else { if (base === 'wheels') a.wheel += a.speed * dt / 1.05; POSES[base](Q, a); if (base === 'stand') key += a.habit; if (base === 'wheels' || base === 'rung' || s && (s.floor || a.seat.hang)) feet = 'free'; }
   const extra = more?.(a, Q, base); key += a.part; if (extra) key += extra;
   // From one thing to the next: what is left of the last movement dies away under the new one.
   if (a.fresh) { a.V.fill(0); a.age0 = 9; for (const f of a.feet) f.ready = false; } else if (key !== a.key) { for (const i of SMOOTH) { a.off[i] = clamp(a.was[i] - Q[i], -2.6, 2.6); a.rate[i] = clamp(a.V[i], -3, 3) * .6; } a.age0 = 0; }
   a.key = key; a.age0 += dt; if (a.age0 < 1.1) { const w = 7.5, t = a.age0, e = exp(-w * t); for (const i of SMOOTH) Q[i] += (a.off[i] + (a.rate[i] + w * a.off[i]) * t) * e; }
   if (a.fresh || dt <= 0) a.was.set(Q); else for (let i = 0; i < SIZE; i++) { a.V[i] += ((Q[i] - a.was[i]) / dt - a.V[i]) * .5; a.was[i] = Q[i]; } a.P.set(Q); a.fresh = false; return feet;
 }
-export const BUSY = new Set(['hammer', 'saw', 'cook', 'hoe', 'fork', 'scythe', 'sweep', 'fish', 'hose', 'water', 'sow', 'plant', 'hang', 'milk', 'desk', 'pick', 'reach', 'exercise', 'dance', 'play', 'pray', 'teach', 'ring', 'offer', 'pour', 'bless', 'aarti', 'scoop', 'wash', 'clapping', 'rake', ...FLOOR]);
+export const BUSY = new Set(['hammer', 'saw', 'cook', 'hoe', 'fork', 'scythe', 'sweep', 'fish', 'hose', 'water', 'sow', 'plant', 'hang', 'milk', 'desk', 'pick', 'reach', 'exercise', 'dance', 'play', 'pray', 'teach', 'ring', 'offer', 'pour', 'bless', 'aarti', 'scoop', 'wash', 'clapping', 'rake', 'toll', 'kindle', 'rung', ...FLOOR]);
 /** Which activity: what the plan says, if the body is where it can be done; otherwise standing, never sitting on nothing. */
 function workOf(a) {
   const p = a.p, name = p.pose; if (a.sits && (a.wants !== a.sits || a.turned < .6)) return a.sits.floor ? 'floor' : a.sits.ledge ? 'fish' : 'sit'; if (p.moving || a.trail.length) return 'stand'; if (FLOOR.has(name)) return !a.sits ? 'stand' : a.sits.floor ? name : a.sits.ledge ? 'fish' : 'sit'; if (['sit', 'desk', 'milk', 'sleep'].includes(name)) return !a.sits ? 'stand' : a.sits.floor ? 'floor' : a.sits.ledge ? 'fish' : name === 'sleep' ? 'sit' : name; if (name === 'stand' && p.health < .45) return 'hurt'; if (!POSES[name]) return 'stand'; return name === 'fish' && a.sits && !a.sits.ledge ? 'sit' : name;
@@ -109,18 +111,18 @@ function bearing(P, a, dt) {
 const touch = p => p >= 0 ? .142 * cos(p) - .10 * sin(p) : -.13 * sin(p) - .06 * cos(p) + .202;
 /** Nobody sets a foot half on a step: how far it has to go, along itself or to the side, to stand on one height from the ball back to the heel. */
 const OFF = { x: 0, z: 0 };
-function tread(x, z, yaw, size) {
-  const s = sin(yaw), c = cos(yaw), y = (d, q) => footHeight(x + (s * d + c * q) * size, z + (c * d - s * q) * size), heel = y(-.24, 0), tip = y(.09, 0); OFF.x = OFF.z = 0; if (abs(tip - heel) < .06) return OFF;
+function tread(a, x, z, yaw, size) {
+  const s = sin(yaw), c = cos(yaw), y = (d, q) => foothold(a, x + (s * d + c * q) * size, z + (c * d - s * q) * size), heel = y(-.24, 0), tip = y(.09, 0); OFF.x = OFF.z = 0; if (abs(tip - heel) < .06) return OFF;
   for (let d = .04; d < .34; d += .04) for (const [u, q] of [[d, 0], [-d, 0], [0, d], [0, -d]]) if (abs(y(u - .24, q) - y(u + .09, q)) < .05) { OFF.x = (s * u + c * q) * size; OFF.z = (c * u - s * q) * size; return OFF; } return OFF;
 }
 /** Planted feet stay planted. Changes the pose's feet from where the movement would have them to where they are in the world. */
 export function plant(a, dt, kind, near = 0) {
   const P = a.P, c = cos(a.yaw), s = sin(a.yaw), size = a.size; let gx = 0, gz = 0;
   if (kind === 'free' || near > STEPS) { for (let i = 0; i < 2; i++) { a.feet[i].ready = false; a.ground[i].y = a.ground[i].pitch = a.ground[i].roll = 0; } if (kind !== 'free' && near <= 60) rough(a, c, s); return; }
-  const want = [0, 1].map(i => { const f = FOOT[i], q = i ? 1 : -1, yaw = a.yaw + q * P[f + 4], K = touch(P[f + 3]) * size, ax = a.x + (P[f] * c + P[f + 2] * s) * size, az = a.z + (-P[f] * s + P[f + 2] * c) * size, base = a.seat ? a.seat.floor : 0, high = P[f + 1] - base - max(ANKLE, ankleOver(P[f + 3])); let x = ax + sin(yaw) * K, z = az + cos(yaw) * K; const F = a.feet[i]; if (!a.seat) { if (high >= .16) OFF.x = OFF.z = 0; else if (F.on && kind === 'gait') { OFF.x = F.ex ?? 0; OFF.z = F.ez ?? 0; } else tread(x, z, yaw, size); const k = F.ready ? ease(dt, 20) : 1; F.ex = (F.ex ?? 0) + (OFF.x - (F.ex ?? 0)) * k; F.ez = (F.ez ?? 0) + (OFF.z - (F.ez ?? 0)) * k; x += F.ex; z += F.ez; } else F.ex = F.ez = 0; return { yaw, K, x, z, high, bears: kind === 'still' ? high < .045 : a.load[i] > (a.feet[i].on ? .35 : .5) }; });
+  const want = [0, 1].map(i => { const f = FOOT[i], q = i ? 1 : -1, yaw = a.yaw + q * P[f + 4], K = touch(P[f + 3]) * size, ax = a.x + (P[f] * c + P[f + 2] * s) * size, az = a.z + (-P[f] * s + P[f + 2] * c) * size, base = a.seat ? a.seat.floor : 0, high = P[f + 1] - base - max(ANKLE, ankleOver(P[f + 3])); let x = ax + sin(yaw) * K, z = az + cos(yaw) * K; const F = a.feet[i]; if (!a.seat) { if (high >= .16) OFF.x = OFF.z = 0; else if (F.on && kind === 'gait') { OFF.x = F.ex ?? 0; OFF.z = F.ez ?? 0; } else tread(a, x, z, yaw, size); const k = F.ready ? ease(dt, 20) : 1; F.ex = (F.ex ?? 0) + (OFF.x - (F.ex ?? 0)) * k; F.ez = (F.ez ?? 0) + (OFF.z - (F.ez ?? 0)) * k; x += F.ex; z += F.ez; } else F.ex = F.ez = 0; return { yaw, K, x, z, high, bears: kind === 'still' ? high < .045 : a.load[i] > (a.feet[i].on ? .35 : .5) }; });
   const gap = i => { const f = a.feet[i], w = want[i]; return hypot(f.x - w.x, f.z - w.z) * a.k + abs(turnBy(f.yaw - w.yaw)) * .32; }, first = gap(0) > gap(1) ? 0 : 1;
   for (const i of [first, 1 - first]) {
-    const f = a.feet[i], g = a.feet[1 - i], w = want[i], b = FOOT[i]; if (!f.ready) { f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.on = w.bears; f.step = -1; f.ox = f.oz = f.oyaw = 0; f.ready = true; f.y = footHeight(w.x, w.z); f.tilt = false; }
+    const f = a.feet[i], g = a.feet[1 - i], w = want[i], b = FOOT[i]; if (!f.ready) { f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.on = w.bears; f.step = -1; f.ox = f.oz = f.oyaw = 0; f.ready = true; f.y = foothold(a, w.x, w.z); f.tilt = false; }
     let x, z, yaw, lift = 0, roll = 0;
     if (f.step >= 0) { f.step += dt / f.long; const u = min(1, f.step), e = sm(u), to = (1 - u) * f.long; x = lerp(f.fx, w.x + sin(a.way) * a.speed * to, e); z = lerp(f.fz, w.z + cos(a.way) * a.speed * to, e); yaw = f.fyaw + turnBy(w.yaw + a.spin * to - f.fyaw) * e; lift = sin(u * PI) * f.high; roll = sin(min(1, u * 1.6) * PI) * .28 * (1 - u); if (u >= 1) { f.step = -1; f.on = true; a.trod++; f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.tilt = false; } }
     else if (w.bears) {
@@ -129,7 +131,7 @@ export function plant(a, dt, kind, near = 0) {
       x = f.x; z = f.z; yaw = f.yaw;
     } else { if (f.on) { f.on = false; f.ox = f.x - w.x; f.oz = f.z - w.z; f.oyaw = turnBy(f.yaw - w.yaw); } const k = exp(-dt * 10); f.ox *= k; f.oz *= k; f.oyaw *= k; x = w.x + f.ox; z = w.z + f.oz; yaw = w.yaw + f.oyaw; }
     // The ground under this foot: asked for while it is on its way, kept while it stands.
-    const G = a.ground[i]; if (!f.on || !f.tilt) { let y = footHeight(x, z); if (!f.on && kind === 'gait' && a.speed > .3) { const on = a.speed * .20; y = max(y, footHeight(x + sin(a.way) * on, z + cos(a.way) * on)); } f.y += (y - f.y) * (f.on ? 1 : ease(dt, y > f.y ? 24 : 14)); if ((f.on || near < NEAR) && !a.seat) { const sx = tiltOf(x, z, y, .1, 0), sz = tiltOf(x, z, y, 0, .1), k = f.on ? 1 : ease(dt, 14); f.sx = (f.sx ?? 0) + (sx - (f.sx ?? 0)) * k; f.sz = (f.sz ?? 0) + (sz - (f.sz ?? 0)) * k; } else f.sx = f.sz = 0; f.tilt = f.on; }
+    const G = a.ground[i]; if (!f.on || !f.tilt) { let y = foothold(a, x, z); if (!f.on && kind === 'gait' && a.speed > .3) { const on = a.speed * .20; y = max(y, foothold(a, x + sin(a.way) * on, z + cos(a.way) * on)); } f.y += (y - f.y) * (f.on ? 1 : ease(dt, y > f.y ? 24 : 14)); if ((f.on || near < NEAR) && !a.seat) { const sx = tiltOf(a, x, z, y, .1, 0), sz = tiltOf(a, x, z, y, 0, .1), k = f.on ? 1 : ease(dt, 14); f.sx = (f.sx ?? 0) + (sx - (f.sx ?? 0)) * k; f.sz = (f.sz ?? 0) + (sz - (f.sz ?? 0)) * k; } else f.sx = f.sz = 0; f.tilt = f.on; }
     G.pitch = -Math.atan(f.sx * s + f.sz * c); G.roll = Math.atan(f.sx * c - f.sz * s);
     const pitch = P[b + 3] + roll, K = touch(pitch) * size, down = f.sx * sin(yaw) + f.sz * cos(yaw); G.y = a.seat ? 0 : clamp((f.y - a.y - down * K) * a.k + ANKLE * (sqrt(1 + f.sx * f.sx + f.sz * f.sz) - 1), -.34, .46);      // on a bank the ankle stands higher than the ball of the foot
     const ax = x - sin(yaw) * K - a.x, az = z - cos(yaw) * K - a.z, q = i ? 1 : -1, nx = (ax * c - az * s) * a.k, nz = (ax * s + az * c) * a.k; gx += nx - P[b]; gz += nz - P[b + 2]; P[b] = nx; P[b + 2] = nz; P[b + 3] = pitch; P[b + 4] = clamp(q * turnBy(yaw - a.yaw), -.9, 1.3); P[b + 1] += lift; if (roll) { P[b + 1] += ankleOver(pitch) - ankleOver(pitch - roll); P[TOE + i] = max(0, pitch); }
@@ -137,9 +139,9 @@ export function plant(a, dt, kind, near = 0) {
   if (kind !== 'gait' && !a.seat) { P[HIP] += clamp(gx * .36, -.10, .10); P[HIP + 2] += clamp(gz * .36, -.10, .10); }                                          // the hips stay over the feet
 }
 /** How the ground leans along one way: a bank as steep as people stand on, but not the edge of a step, where it is level on one side. */
-function tiltOf(x, z, y, dx, dz) { const e = footHeight(x + dx, z + dz) - y; return abs(e) < .055 || abs(e) < .1 && abs(y - footHeight(x - dx, z - dz) - e) < .02 ? e * 10 : 0; }
+function tiltOf(a, x, z, y, dx, dz) { const e = foothold(a, x + dx, z + dz) - y; return abs(e) < .055 || abs(e) < .1 && abs(y - foothold(a, x - dx, z - dz) - e) < .02 ? e * 10 : 0; }
 /** Further off it is enough that no foot is in the ground or over it. */
-function rough(a, c, s) { for (let i = 0; i < 2; i++) { const f = FOOT[i], x = a.P[f] * a.size, z = a.P[f + 2] * a.size; a.ground[i].y = clamp((footHeight(a.x + x * c + z * s, a.z - x * s + z * c) - a.y) * a.k, -.3, .3); } }
+function rough(a, c, s) { for (let i = 0; i < 2; i++) { const f = FOOT[i], x = a.P[f] * a.size, z = a.P[f + 2] * a.size; a.ground[i].y = clamp((foothold(a, a.x + x * c + z * s, a.z - x * s + z * c) - a.y) * a.k, -.3, .3); } }
 /** Nobody stands in anybody: idle bodies move apart, a little at a time. */
 export function spread(list, dt, guests = []) {
   for (const a of list) { a.push.x *= exp(-dt * .5); a.push.z *= exp(-dt * .5); }

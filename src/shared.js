@@ -3,6 +3,7 @@ import { build } from './performance.js';
 import { gradeUniforms } from './film.js';
 import { shaped, SHAPED, weir, HELD, DAM } from './landscape.js';
 import { trailGLSL } from './bellhill.js';
+import { bellLodge } from './places.js';
 
 /** A one-pixel picture, to stand in until the real one is there. */
 function dot4(...rgba) { const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); map.needsUpdate = true; return map; }
@@ -182,10 +183,10 @@ uniform sampler2D uOpen;
 float openAt(vec3 p,vec3 n){vec2 q=(p.xz+n.xz*.55+vec2(64.,76.))/128.;if(q.x<.0||q.y<.0||q.x>1.||q.y>1.)return 1.;vec3 c=textureLod(uOpen,q,0.).rgb;float y=p.y+max(n.y,-.2)*.4,top=c.b*16.;
  float seen=mix(mix(c.r,c.g,smoothstep(1.4,4.,y)),1.,max(smoothstep(4.,13.,y),top>.5?smoothstep(top-.8,top-.15,y):0.));vec2 rim=min(q,1.-q);return mix(1.,.3+.7*seen,smoothstep(0.,.05,min(rim.x,rim.y)));}
 `;
-// Lamplight inside the houses: the map says whose floor this is (r) and how far it is indoors (g), the list how bright it is there.
+// Lamplight inside the houses: the map says whose floor this is (r) and how far it is indoors (g), the list how bright it is there. The lodge of the bell keepers, far off the map, has 18 metres square of its own below it.
 const homeGLSL = `
 uniform highp sampler2D uHomeMap;uniform float uHomeLit[32];
-vec4 homeAt(vec3 p){vec2 q=(p.xz+vec2(64.,76.))/128.;if(q.x<0.||q.y<0.||q.x>=1.||q.y>=1.)return vec4(0.);return texelFetch(uHomeMap,ivec2(q*512.),0);}
+vec4 homeAt(vec3 p){vec2 q=(p.xz-vec2(${bellLodge.x.toFixed(2)},${bellLodge.z.toFixed(2)})+9.)*4.;if(min(q.x,q.y)>0.&&max(q.x,q.y)<72.)return texelFetch(uHomeMap,ivec2(q)+ivec2(0,512),0);q=(p.xz+vec2(64.,76.))/128.;if(q.x<0.||q.y<0.||q.x>=1.||q.y>=1.)return vec4(0.);return texelFetch(uHomeMap,ivec2(q*512.),0);}
 float homeLit(vec4 h){return h.r>0.?uHomeLit[int(h.r*255.+.5)]:0.;}
 `;
 // The light build has no filtered cube of the sky; one small fisheye picture of it with soft copies does the same work.

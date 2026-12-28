@@ -26,7 +26,8 @@ const across = findPath(all.hut1.gate, all.clinic.gate); let from = all.hut1.gat
 for (const to of across) { const n = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / .3); for (let i = 0; i <= n; i++) { const x = from.x + (to.x - from.x) * i / n, z = from.z + (to.z - from.z) * i / n; if (Math.abs(x - riverX(z)) < riverWidth(z)) { assert(onBridge(x, z), 'the river is only crossed on the bridge'); bridged = true; } } from = to; }
 assert(bridged); const wheels = findPath(all.store.gate, all.hall.gate, { rough: 5 }); assert(pathLength(all.store.gate, wheels) < 60, 'the shop and the hall are joined by made ways');
 // Sphere: nobody lives more than 500 m from drinking water. Here it is a good deal nearer.
-for (const h of HOMES) assert(taps.some(t => pathLength(all[h.place].gate, findPath(all[h.place].gate, all[t.id].gate)) < 120), `${h.name} lives near a fountain`);
+// The lodge of the bell keepers stands by itself at the foot of their hill, and they know it: a long walk, but one with a way.
+for (const h of HOMES) assert(taps.some(t => pathLength(all[h.place].gate, findPath(all[h.place].gate, all[t.id].gate)) < (h.far ? 190 : 120)), `${h.name} lives near a fountain`); assert.deepEqual(HOMES.filter(h => h.far).map(h => h.id), ['tokita']);
 for (const p of PEOPLE) { assert(HOMES.some(h => h.id === p.home)); assert(HOURS[p.job] && WORK[p.job], `${p.name} has work or school`); } assert.equal(new Set(PEOPLE.map(p => p.id)).size, PEOPLE.length);
 console.log(`Village map: ${Object.keys(all).length} places, all reachable; the river is crossed only by the bridge.`);
 

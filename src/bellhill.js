@@ -79,6 +79,11 @@ export function stoneAt(x, z, each = false) {
   if (each) return treads[Math.min(n, Math.max(0, Math.ceil((front - treads[0].front - (DEEP + tread.lap) / 2) / DEEP)))].y;
   const k = (front - treads[0].front - tread.lap / 2) / DEEP, i = Math.floor(k); if (i < 0) return level + (treads[0].y - level) * Math.max(0, k + 1); if (i >= n) return treads[n].y; return treads[i].y + (treads[i + 1].y - treads[i].y) * (k - i);
 }
+/** The door of the tower, the dark room behind it and the loft above, on the hill's own axes: where a keeper stands. */
+export const loft = { y: bellHill.top + terrace.tall + 8.75 * TALL, ladder: [.44, 1.51], rope: [2.17, .30], lookout: [1, 1.85], mat: [-.75, 1.55] };
+/** Where the hands are on the pull rope while the beam hangs `out` from the bell: metres to the side of the bell's axis, in front of it, and over the floor of the loft. Drawn back they come past the hip. */
+export function ropeGrip(out, into = {}) { const k = Math.max(0, (out - .62) / .5); into.side = (out + .55) * TALL + .02 + .05 * k; into.front = .13 - .11 * k; into.up = 1.15 - .10 * k; return into; }
+export const inTower = (x, z) => { const { side, front } = onHill(x, z); return Math.abs(side) < 2.9 && Math.abs(front) < 3; };
 /** Posts and stones nobody walks through: the lanterns at the head and the foot of the stairs. */
 export const hillPosts = [-1, 1].flatMap(s => [{ side: s * 1.85 * TALL, front: terrace.half - .62 * TALL, r: .55 }, { side: s * 2.5, front: stairs.to + 2.2, r: .5 }]).map(p => ({ ...p, ...offHill(p.side, p.front) }));
 /** May feet go here, beyond the last fields? Along the trail, round the keepers' house, up the stairs and about the terrace. */
@@ -98,5 +103,20 @@ export const hillWays = [
 
 /** What grows there: 0 grass and stone, 1 forest. The top and the stairs are kept clear. */
 export function woodsAt(x, z) { const { side, front } = onHill(x, z), r = Math.hypot(side, front); return smooth(r, 9.5, 14) * (front > 0 ? smooth(Math.abs(side), 2.4, 4.6) : 1); }
+
+// ── The lamps round the tower ────────────────────────────────────────────────
+// Diyas, small clay lamps of the kind the Adhikaris light at the temple: a row along the edge of the terrace, open where the
+// stairs come up, and three to either side of the steps before the door. The keeper lights the neighbours two and three at a time.
+/** One lamp: where it stands and how high, and which of the keeper's stops it belongs to. */
+export const diyas = [];
+/** Where the keeper crouches, the way they face, and the lamps in reach there, right hand first. */
+export const lampStops = [];
+{
+  const EDGE = 6.28, STAND = 5.74, level = bellHill.top + terrace.tall, stop = (side, front, turn, lamps) => { const n = lampStops.length, at = offHill(side, front); lampStops.push({ side, front, ...at, turn: bellHill.angle + turn, lamps: lamps.map(([s, f, y = level]) => diyas.push({ side: s, front: f, ...offHill(s, f), y, stop: n }) - 1) }); };
+  // Round the terrace from the head of the stairs: `u` runs along each edge.
+  const edge = (turn, list) => { const c = Math.cos(turn), s = Math.sin(turn), put = (u, out) => [u * c + out * s, -u * s + out * c]; for (const pair of list) { const mid = Math.max(-STAND, Math.min(STAND, (pair[0] + pair.at(-1)) / 2)); stop(...put(mid, STAND), turn, pair.map(u => put(u, EDGE))); } };
+  const whole = [-5.76, -3.66, -1.57, .52, 2.62, 4.71].map(u => [u, u + 1.05]); edge(0, [[3.2, 4.24], [5.28, EDGE]]); edge(Math.PI / 2, whole); edge(Math.PI, whole); edge(-Math.PI / 2, whole); edge(0, [[-EDGE, -5.28], [-4.24, -3.2]]);
+  for (const s of [-1, 1]) stop(s * 1.98, 4.42, -s * Math.PI / 2, plinth.steps.map(([to, top]) => [s * (plinth.wide - .09), to - .19, level + top]));
+}
 /** Where the bell hangs: in the open loft, a dozen metres above the terrace. */
 export const bellAt = { x: bellHill.x, y: bellHill.top + terrace.tall + 10.4 * TALL, z: bellHill.z };

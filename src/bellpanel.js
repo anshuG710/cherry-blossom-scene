@@ -25,7 +25,7 @@ export function makeBellPanel({ world, ringer, ambience, visit, keep = true }) {
     const s = signals(b); $('bell-signals').title = b.ring === 'off' ? '' : `At ${clock(s.morning)}, ${clock(s.noon)} and ${clock(s.evening)}`; tell();
   }
   const tell = () => { const words = coming(); if (line.value !== words) line.value = words; };
-  function change(what) { Object.assign(b, timetable({ ...b, ...what }, b)); if (keep) try { const { toll, ...kept } = b; localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* a private window keeps nothing */ } show(); }
+  function change(what) { Object.assign(b, timetable({ ...b, ...what }, b)); if (keep) try { const { toll, swing, ...kept } = b; localStorage.setItem(KEY, JSON.stringify(kept)); } catch { /* a private window keeps nothing */ } show(); }
   for (const button of modes) button.addEventListener('click', () => change({ ring: button.dataset.ring }));
   for (const name of Object.keys(rows)) $(`bell-${name}`).addEventListener('input', event => change({ [name]: +event.target.value }));
   $('bell-quiet').addEventListener('click', () => change({ quiet: !b.quiet }));

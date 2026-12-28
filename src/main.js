@@ -55,6 +55,8 @@ import { ring as ringBell, lightLamp, floatLamp } from './village/puja.js';
 import { makeReady } from './ready.js';
 import { makeJapan } from './japan.js';
 import { makeBellTower } from './belltower.js';
+import { makeDiyas } from './diyas.js';
+import { atDoor, atRope } from './village/bellkeepers.js';
 import { makeRinger } from './village/hourbell.js';
 import { makeBellPanel, recallBell } from './bellpanel.js';
 import { bellAt, offHill } from './bellhill.js';
@@ -129,7 +131,7 @@ const nightSky=makeNight(scene);
 const house=makeHouse(scene,ground),shelters=makeShelters(scene);
 // Every visit opens on today's date, on a clear morning. Friendships and what people have learned last from visit to visit.
 const world=createWorld(undefined,assets.data.morning?openVillage(assets.data.morning,today,remembered()):null);if(!capture)recallBell(world);
-const storm=makeStorm(scene),village=makeVillage(scene,tier,world,river);
+const storm=makeStorm(scene),village=makeVillage(scene,tier,world,river),diyas=makeDiyas(scene,world);
 // The village's walls have a plain double that is only there while shadows are drawn.
 {const map=renderer.shadowMap,cast=map.render;map.render=(...now)=>{village.shades.visible=true;cast.apply(map,now);village.shades.visible=false;};}
 listener.root.visible=false;
@@ -492,7 +494,7 @@ function advance(rawDt){
 }
 // The bell of the hours: its ringer keeps to the village clock, the tower shows each stroke and the valley hears it.
 const ringer=makeRinger(world);
-function strikeHour(dt,lamps,dark){const stroke=ringer.tick(dt,hours.state.travelling);belltower.update(dt,ringer,THREE.MathUtils.smoothstep(lamps,.5,.88),dark);if(stroke)ambience.toll(stroke);}
+function strikeHour(dt,lamps,dark){const stroke=ringer.tick(dt,hours.state.travelling);diyas.update(dt,dark,camera);belltower.update(dt,ringer,THREE.MathUtils.smoothstep(lamps,.5,.88),dark,{door:atDoor(world),rope:atRope(world),lamps:diyas.share});if(stroke)ambience.toll(stroke);}
 ambience.land={height:landAt,roofs};makeBellPanel({world,ringer,ambience,visit:visitBell,keep:!capture});
 /** What moves the flames: the wind down at the ground, where grass and banks have slowed it. */
 const fireSpot={x:hearth.x,y:ground(hearth.x,hearth.z)+.4,z:hearth.z};fire.onPop(strength=>ambience.crack(strength));
@@ -519,7 +521,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={belltower,ringer,devotee,villagers,world,hours,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,resting,company,pail,stream,fire,pad,light,
+ window.__scene={belltower,diyas,ringer,devotee,villagers,world,hours,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,input,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,resting,company,pail,stream,fire,pad,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm','snow'])weather[key]=name===key?1:0;weather.grey=0;if(name==='thunder'){weather.rain=1;weather.storm=.8;weather.grey=.9;}weather.wet=weather.rain;weather.lying=name==='snow'?.85:0;light();},

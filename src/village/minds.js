@@ -17,6 +17,8 @@ import { HOURS, isChild, VOLUNTEERS } from './people.js';
 import { worship, feast, service, keeper, rounds } from './puja.js';
 import { errands, KIND, metUp, overCounter, speak } from './chatter.js';
 import { risesAt, sinceBell, knocksOff, harking } from './bellcall.js';
+import { bellDuty, calledUp, staysNear, byLadder, mount, uphill, morningWatch, siesta, ROOFED } from './bellkeepers.js';
+import { inTower } from '../bellhill.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const NEEDS = { food: 1 / 780, water: 1 / 520, rest: 1 / 1180, company: 1 / 1300, fun: 1 / 1000, clean: 1 / 1500 };
@@ -37,20 +39,21 @@ function straighten(p, out, gate) {
 }
 /** All the points from where someone is to a spot: out through the door, along the ways, in through the next door. `exit` counts those up to the street. */
 export function route(p, at, spot) {
+  if (spot.aloft != null) return { path: [{ x: spot.x, z: spot.z }], exit: 0 }; if (p.aloft == null && inTower(p.x, p.z)) { const [step, sill] = places().belltower.spots[0].through; return { path: [sill, step, ...route({ ...p, ...step, at: 'belltower', spot: -2, path: [] }, at, spot).path], exit: 0 }; }
   const t = places(), from = p.at && t[p.at], to = t[at], out = [], free = !from || !!p.path?.length, indoors = !free && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !(p.spot === -1 && !p.inside), hall = s => !s.front || s.open; let exit = 0;
-  if (p.at === at && !free) { if (indoors && !spot.out) return { path: across(at, p, spot), exit }; if (!to.indoor) return { path: to.field ? [{ x: spot.x, z: spot.z }] : around(p, spot, p.wheels), exit }; }
+  if (p.at === at && !free) { if (indoors && !spot.out) return { path: across(at, p, spot), exit }; if (!to.indoor) return { path: to.field ? [{ x: spot.x, z: spot.z }] : spot.through ? [...around(p, spot.through[0]), ...spot.through.slice(1), { x: spot.x, z: spot.z }] : around(p, spot, p.wheels), exit }; }
   if (indoors) { if (hall(from.site)) out.push(...across(p.at, p, hallOf(p.at))); out.push(from.gate); exit = out.length; }
   // Whoever is outdoors already sets off from where they stand; only fields and front steps are left by their gate.
   const straight = !free && !indoors && !from.indoor && !from.field; if (!free && !indoors && !straight && p.at !== at) out.push(from.gate);
   const start = out.length ? from.gate : p; if (p.at !== at || free) out.push(...(free || straight ? findPath(p, to.gate, { rough: p.wheels ? 5 : 1 }) ?? [to.gate] : road(p.at, at, p.wheels)));
   const last = out.length ? out[out.length - 1] : start; if (to.indoor && !spot.out) { const door = hallOf(at); if (hall(to.site)) out.push(door, ...across(at, door, spot)); else out.push({ x: spot.x, z: spot.z }); }
-  else if (to.field) out.push({ x: spot.x, z: spot.z }); else out.push(...around(last, spot, p.wheels));
+  else if (to.field) out.push({ x: spot.x, z: spot.z }); else if (spot.through) out.push(...around(last, spot.through[0], p.wheels), ...spot.through.slice(1), { x: spot.x, z: spot.z }); else out.push(...around(last, spot, p.wheels));
   if (!p.wheels && p.at !== at) { if (from && !free && !indoors && !from.field) straighten(p, out, from.gate); if (!to.indoor && !to.field) straighten(p, out, to.gate); }
   return { path: out, exit };
 }
 export function pace(w, p) {
   const urge = p.plan?.kind === 'alarm' ? 2.1 : p.plan?.kind === 'play' || (isChild(p) && p.age < 12 && p.needs.fun > .6 && !p.carry) ? 1.35 : 1, age = p.wheels ? .85 : p.age > 72 ? .62 : p.age > 60 ? .85 : p.age < 9 ? .85 : 1;
-  return 2.7 * age * urge * (p.carry && p.carry.kg > 12 ? .82 : 1) * (1 - w.climate.snow * .3) * (w.climate.rain > .5 && !p.wheels ? 1.12 : 1) * (.8 + .2 * p.health);
+  return 2.7 * age * urge * uphill(p) * (p.carry && p.carry.kg > 12 ? .82 : 1) * (1 - w.climate.snow * .3) * (w.climate.rain > .5 && !p.wheels ? 1.12 : 1) * (.8 + .2 * p.health);
 }
 
 // ── Finding a free spot ──────────────────────────────────────────────────────
@@ -91,7 +94,7 @@ function wait(w, p) {
   if (p.path.length) return true; q.there = true; p.moving = false; p.pose = 'stand'; p.turn = slots[i].turn; return false;
 }
 function begin(w, p) {
-  const s = p.plan.steps[p.plan.i]; if (!s) return finish(p); const key = `${s.at}:${s.tag}`, list = (w.lines ??= {})[key], served = SERVED.test(key); let found = served && list?.length ? null : findSpot(w, p, s.at, s.tag) ?? (s.tag !== 'any' && !s.act && !served ? findSpot(w, p, s.at, 'any') : null);
+  const s = p.plan.steps[p.plan.i]; if (!s) return finish(p); const rungs = byLadder(p, s); if (rungs) { p.plan.steps.splice(p.plan.i, 0, ...rungs); return begin(w, p); } const key = `${s.at}:${s.tag}`, list = (w.lines ??= {})[key], served = SERVED.test(key); let found = served && list?.length ? null : findSpot(w, p, s.at, s.tag) ?? (s.tag !== 'any' && !s.act && !served ? findSpot(w, p, s.at, 'any') : null);
   if (!found && served && places()[s.at]?.spots.some(x => x.tag === s.tag)) { const line = w.lines[key] ??= []; if (line.length < fileAt(s.at, s.tag).length) { line.push(p.id); p.queue = { list: line, at: s.at, tag: s.tag, i: -1, since: w.t }; return; } }
   if (!found) { p.plan.waited = (p.plan.waited ?? 0) + 1; if (p.plan.waited > 2 && !p.carry) { (p.full ??= {})[p.plan.label] = w.t + 25; return finish(p); } if (p.plan.waited > 6) { p.plan.i++; return; } p.pause = 5; return; }
   // A brigade doesn't queue at the door: hoses side by side in front, helpers a few steps behind them.
@@ -99,7 +102,7 @@ function begin(w, p) {
   goTo(w, p, s, found);
 }
 function goTo(w, p, s, found) {
-  const r = route(p, s.at, found.spot); p.exit = p.inside && p.at ? r.exit : 0; if (!p.exit && p.at !== s.at) { p.at = null; p.inside = false; } p.path = s.loop ? [...rounds(s.loop), ...r.path] : r.path; p.leg = null; p.stuck = 0; p.squeeze = 0; p.aside = null; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
+  mount(p, s, found.spot); const r = route(p, s.at, found.spot); p.exit = p.inside && p.at ? r.exit : 0; if (!p.exit && p.at !== s.at) { p.at = null; p.inside = false; } p.path = s.loop ? [...rounds(s.loop), ...r.path] : r.path; p.leg = null; p.stuck = 0; p.squeeze = 0; p.aside = null; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
   p.toPose = s.pose ?? found.spot.pose; p.toHidden = !!found.spot.hidden || (s.hide ?? false); p.row = found.spot.row ? { ...found.spot.row, x: found.spot.x, z: found.spot.z, s: p.row?.at === s.at ? p.row.s : (p.n * .37) % 1, dir: 1, at: s.at } : null;
 }
 function finish(p) { leaveLine(p); p.deal = null; p.plan = null; p.path = []; p.leg = null; p.doing = false; p.row = null; }
@@ -188,17 +191,18 @@ export const larderDays = larder;
 const OUTDOOR = new Set(['ghanta', 'diyo', 'hiti', 'pethi', 'ghat', 'plaza', 'playground', 'pier', 'torii', 'blossoms', 'bridge', 'racks', 'orchard', 'pasture', 'hives', 'compost', 'woodyard', 'pond', 'reedbed', 'temple', ...taps.map(t => t.id), ...parkBenches.map((_, i) => 'seat' + i)]);
 /** Who stands behind a stall today: its own keeper, or somebody else of the family when they are ill or away. */
 const tends = (w, s) => { const able = q => q && !q.away && q.sick < .4, own = w.people.find(q => q.id === s.seller); return able(own) ? own : w.people.find(q => q.home === s.home && q !== own && q.age > 16 && q.age < 80 && able(q)) ?? null; };
-const outdoors = s => OUTDOOR.has(s.at) || /^(paddy|plot|hydrant|stall|bank)/.test(s.at) || ['garden', 'step', 'laundry', 'veranda'].includes(s.tag);
+const outdoors = s => s.at === 'belltower' ? !ROOFED.has(s.tag) : OUTDOOR.has(s.at) || /^(paddy|plot|hydrant|stall|bank)/.test(s.at) || ['garden', 'step', 'laundry', 'veranda'].includes(s.tag);
 
 export function decide(w, p) {
-  const { now, climate, dice } = w, h = now.hour, n = p.needs, home = w.homeOf(p), H = home.place, child = isChild(p), out = [], bad = harsh(climate), mild = smooth(4, 14, climate.temperature) * (1 - bad), up = risesAt(w, p), bed = child ? 20.4 : p.job === 'herd' ? 20.8 : p.age > 64 ? 21 : 22.2, night = h > bed || h < up;
+  const { now, climate, dice } = w, h = now.hour, n = p.needs, home = w.homeOf(p), H = home.place, child = isChild(p), out = [], bad = harsh(climate), mild = smooth(4, 14, climate.temperature) * (1 - bad), up = risesAt(w, p), bed = child ? 20.4 : p.job === 'herd' ? 20.8 : morningWatch(p) ? 20.6 : p.age > 64 ? 21 : 22.2, night = h > bed || h < up;
   // An alarm comes before everything.
   if (w.fire && VOLUNTEERS.includes(p.id) && p.health > .4) { const i = VOLUNTEERS.indexOf(p.id); if (w.fire.known) return i < 4 ? wish(99, w.fire.drill ? 'at the fire drill' : 'fighting the fire', 'alarm', p.at === 'firehouse' || p.hose ? [] : step('firehouse', 'crew', 2), step(w.fire.hydrant, 'work', 1), step(w.fire.at, 'door', 200, { act: 'hose', pose: 'hose' })) : wish(98, w.fire.drill ? 'at the fire drill' : 'keeping people clear of the fire', 'alarm', step(w.fire.at, 'door', 200, { act: 'seeFire', pose: 'stand' })); }
   if (p.sick > .55 && !night) { const open = !now.rest && h > 8.6 && h < 16.2 && p.told !== now.day; if (open) out.push(wish(9, 'going to the clinic', 'health', step('clinic', 'wait', 8), step('clinic', 'patient', 30, { act: 'treat' }))); out.push(wish(6.8, 'in bed with a cold', 'health', step(H, 'hearth', 90, { hide: true, need: { rest: .0012 } }))); }
+  const duty = bellDuty(w, p); if (duty) return duty;
   // Sleep: long at night, or a nap when worn out.
   // Nobody lies down hungry or thirsty: a night takes about a fifth of a meal and a third of a drink.
   if (night && n.rest > .06) { if (n.food < .3) out.push(wish(13, 'a late bite before bed', 'eat', step(H, 'hearth', 18, { act: 'eat' }))); if (n.water < .4) out.push(wish(13.5, 'having a drink at home', 'drink', step(H, 'hearth', 5, { act: 'sip' }))); }
-  if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75)) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
+  if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75) || (h > 13 && h < 16 && siesta(p))) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
   // The noon bell brings everybody to the table, and the evening bell the children home.
   const noon = sinceBell(w, 'noon', h), dusk = sinceBell(w, 'evening', h), table = (noon !== null && noon < 1.4 && !(p.job === 'cook') || dusk !== null && dusk < 1.4) && n.food < .86 ? 2.2 : 0;
   // Food and drink.
@@ -248,7 +252,7 @@ export function decide(w, p) {
   return pick(out, p, w, bad);
 }
 function pick(list, p, w, bad) {
-  let best = null, top = -Infinity;
+  let best = null, top = -Infinity; if (staysNear(w, p)) { const H = w.homeOf(p).place, near = list.filter(x => x.steps.every(s => s.at === H)); if (near.length) list = near; }
   for (const x of list) {
     if (!x.steps.length || p.full?.[x.label] > w.t) continue; const first = x.steps[0], g = places()[first.at]?.gate; if (!g) continue; let s = x.score + (w.dice.next() - .5) * .8 - Math.min(2.2, Math.hypot(g.x - p.x, g.z - p.z) * .012) * (x.kind === 'work' ? .4 : 1);
     if (x.kind !== 'alarm' && x.steps.some(outdoors)) s -= bad * (x.kind === 'work' ? 2.6 : 6) + (w.climate.storm > .5 ? 7 : 0); if (p.lastLabel === x.label && !['work', 'sleep'].includes(x.kind)) s -= 1.1; if (s > top) { top = s; best = x; }
@@ -266,7 +270,7 @@ export function livePerson(w, p) {
   if (p.doing && p.plan) work(w, p);
   if (p.pause > 0) return;
   // Break off for the bell, for weather or an alarm.
-  if (p.plan && knocksOff(w, p)) { delete p.knocks; finish(p); }
+  if (p.plan && knocksOff(w, p)) { delete p.knocks; finish(p); } if (calledUp(w, p)) finish(p);
   if (p.plan && p.plan.kind !== 'alarm') { const s = p.plan.steps[p.plan.i]; if (w.fire?.known && VOLUNTEERS.includes(p.id) && p.health > .4 && p.plan.kind !== 'health') { keep(w, p); finish(p); } else if (s && outdoors(s) && w.climate.storm > .55 && p.plan.kind !== 'event-end') { if (!p.carry) finish(p); } else if (p.plan.kind === 'sleep' && w.fire?.known && w.fire.at === w.homeOf(p).place) finish(p); }
   if (!p.plan) { if (p.carry?.good === 'water') p.carry = null; if (p.carry) { const c = p.carry; give(p, c.good === 'bag' || c.own ? { label: 'taking things home', kind: 'errand', steps: [step(p.home === 'sato' ? 'store' : w.homeOf(p).place, p.home === 'sato' ? 'any' : 'door', 3, { act: 'putAway' })] } : { label: 'putting things away', kind: 'errand', steps: [GOODS[c.good] ? step(c.good === 'wood' ? 'workshop' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'store' : 'kura', c.good === 'wood' ? 'buyer' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'stock' : 'load', 4, { act: 'shelve' }) : step(c.good === 'dry' ? 'recycling' : 'compost', c.good === 'dry' ? 'drop' : 'work', 4, { act: c.good === 'dry' ? 'sort' : 'tip' })] }); return; }
     const plan = decide(w, p); if (plan) { p.lastLabel = plan.label; give(p, plan); } else p.pause = 6; }
