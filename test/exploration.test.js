@@ -1,3 +1,4 @@
+import * as nav from '../src/navigation.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const pageHtml=readFileSync(new URL('../index.html',import.meta.url),'utf8');
@@ -127,3 +128,8 @@ const hiccup=litePacer(2);for(let i=0;i<200;i++)hiccup.sample(i===90?.8:1/60);as
 const pace=framePacer();let drawn=0;for(let i=0;i<120;i++)if(pace(i*1000/120,60))drawn++;
 assert.equal(drawn,60,'A 120 Hz screen is drawn 60 times a second.');
 console.log('Bridge routing, collision boundaries, adaptive quality and phone pacing checks passed.');
+
+// Ways a visitor is led along: never through a fence or the rail of the bridge, both thinner than the grid they are planned on.
+{ let seed = 1, walks = 0, shut = 0; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, spot = () => ({ x: r() * 100 - 50, z: r() * 90 - 45 }), lead = (a, path) => path.every((q, i) => nav.clearWalk(i ? path[i - 1] : a, q));
+  while (walks < 300) { const a = spot(), b = spot(); if (!nav.canWalk(a.x, a.z) || !nav.canWalk(b.x, b.z)) continue; walks++; const path = nav.walkingPath(a, b); if (!path.length || !lead(a, path)) shut++; } assert(shut <= 3, `${shut} of ${walks} ways lead through something`);
+  const fire = { x: -10.4, z: 8.6 }; assert(lead(fire, nav.walkingPath(fire, { x: 1.65, z: 4.7 })), 'from the fire to the bank, not over the rail of the bridge'); }

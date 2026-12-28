@@ -16,13 +16,14 @@ export function makeSolids() {
     add(...objects) { queue.push(...objects); },
     /** Pack one more object if any is waiting; call it when there is a moment to spare. */
     prepare() { const object = queue.shift(); if (object) pack(object); return queue.length; },
+    /** The nearest thing hit; `inside` says that its surface was met from behind. */
     cast(ray, far = 120) {
       while (this.prepare()); let best = null, nearest = far;
       const met = []; for (const one of boxes) { if (!one.one.object.visible || !one.one.object.parent) continue; const enter = one.box.containsPoint(ray.origin) ? 0 : ray.intersectBox(one.box, at) ? at.distanceTo(ray.origin) : Infinity; if (enter < far) met.push([enter, one]); }
       met.sort((x, y) => x[0] - y[0]);
       for (const [enter, { one, from, to }] of met) {
         if (enter > nearest) break;
-        for (let k = from; k < to; k += 3) if (ray.intersectTriangle(corner(one, k, a), corner(one, k + 1, b), corner(one, k + 2, c), false, at)) { const d = at.distanceTo(ray.origin); if (d < nearest) { nearest = d; best = { point: at.clone(), distance: d, object: one.object }; } }
+        for (let k = from; k < to; k += 3) if (ray.intersectTriangle(corner(one, k, a), corner(one, k + 1, b), corner(one, k + 2, c), false, at)) { const d = at.distanceTo(ray.origin); if (d < nearest) { nearest = d; best = { point: at.clone(), distance: d, object: one.object, inside: b.sub(a).cross(c.sub(a)).dot(ray.direction) > 0 }; } }
       }
       return best;
     },

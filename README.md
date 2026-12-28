@@ -46,7 +46,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Village | **Village** in the dock opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
 | Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. **Tune** has a switch for the subtitles |
 | Swap | On the square, every fourth day from the morning on, and at the tea stall, shop and stalls that are open: walk up and offer fish from your bucket for food, tea or flowers |
-| Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp |
+| Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp. Friends who are online see it, and hear the bell |
 | Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. The Season button takes the valley to spring, summer, autumn or winter at the hour it has, and back to today. Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
@@ -54,10 +54,21 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Walk | Press **Walk** in the dock, at any time; **Walk around** at the top does the same once the visitor is in the valley. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
 | Fish | Appears at the top once you walk or listen. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
 | Fire | The visitor carries the bucket to the fire ring by the gate, lights it and grills the catch on skewers. **Turn** the fish when one side is golden, **Eat** when both are, **Add wood** when the fire burns low. How fast a fish browns depends on the fire, the wind and the rain |
+| Sit | Sits down where the visitor stands: in the grass, on a bench or on a log at the fire if one is close, or on the edge of the pier with the feet over the water. **Stand up** or any walking key gets up again |
 | Benches | Choose a bench and listen with someone else |
+| Talk (button at the top) | Opens a line to write in, also with `T`. The words appear over the visitor's head |
 | Review, Chat | The buttons at the top of the page |
 
 **Photo mode** hides the page, and adds zoom, soft focus (tap what should be sharp) and a thirds grid. It saves a PNG up to 3200 pixels wide, or opens the share sheet on a phone.
+
+### Together
+
+Everybody who opens **Chat** and gives a name is in the same valley. Each sees the others' characters do what they really do: walk, sit, cast, fight a fish, hold it up, tend the fire, grill and eat.
+
+- **Join.** The list at the top of the chat shows who is there and what they are doing. **Join**, or a tap on the name over somebody's head, brings the visitor to them: beside them in the grass or on the bench, to the next free place along the bank, or to their fire.
+- **Fish side by side.** Each has their own rod, float and bucket. The view opens far enough to show both.
+- **One fire.** Three can cook round it, others sit on the logs. **Share** hands a grilled fish to a friend who has none, and they eat it.
+- **Talk.** What one writes, in the chat or with **Talk**, floats over their head for everybody. The character plays it too: a wave for hello, joined hands for namaste, a laugh, a cheer, a bow for thanks, a nod, a shake of the head, or talking hands. Those near turn to whoever speaks.
 
 **Nature sounds** start with the first click or tap: river, wind, leaves, rain, insects, and birds and frogs that change with the hour. They are made in code with Web Audio, become quieter under music, and can be turned off with the leaf button. The choice is remembered.
 
@@ -91,6 +102,8 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/cookout.js`, `src/roast.js` | Supper by the fire: the visitor's movements, and how the heat that reaches each side of a fish dries, browns or burns it |
 | `src/ambience.js` | Nature sounds, made in code. The campfire is heard from where it stands, and each crack belongs to a log that bursts |
 | `src/fishing.js`, `src/angling.js`, `src/tackle.js`, `src/koi.js`, `src/trout.js`, `src/pail.js`, `src/pad.js` | Fishing: the visitor's movements and the camera, the rules of a catch, rod, reel, line and float, the koi and the river fish seen up close, the bucket, and the round button |
+| `src/company/` | Visitors together: `wire.js` says what travels between them and how little of it is believed, `friend.js` moves a friend's character, `resting.js` sits down, `bubbles.js` shows words and names, `company.js` joins it all |
+| `src/skewers.js` | Fish on their sticks by the fire, for the visitor and for friends |
 | `src/village/` | The village: its plan, its simulation, its buildings, people, animals and sounds. See [docs/VILLAGE.md](docs/VILLAGE.md) |
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
 | `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |

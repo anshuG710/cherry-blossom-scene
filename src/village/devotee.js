@@ -16,6 +16,17 @@ const AT = { ring: ['ghanta', ['bell']], light: ['diyo', ['lamp']], offer: ['man
 /** What can be gathered nearby when there is no garland in the bag. */
 const GATHERED = ['a handful of fallen cherry petals', 'a few meadow flowers', 'three red maple leaves', 'a bel leaf from the keeper’s bowl'];
 
+/** A hand whose fingers point along `f` and whose palm faces `n`. */
+const facing = (s, f, n, into) => into.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().copy(n).multiplyScalar(-s), V().copy(f).negate(), V().crossVectors(V().copy(n).multiplyScalar(-s), V().copy(f).negate())));
+/** How the hands are held, each time right and left: hanging, giving, or palm to palm. */
+export const PALMS = [
+  [-1, 1].map(s => facing(s, V(0, -1, .08).normalize(), V(-s, 0, 0), new THREE.Quaternion())),
+  [-1, 1].map(s => facing(s, V(-s * .25, .05, .967).normalize(), V(0, .998, -.05).normalize(), new THREE.Quaternion())),
+  [-1, 1].map(s => facing(s, V(0, .97, .243).normalize(), V(-s, 0, 0), new THREE.Quaternion())),
+], [HANG, GIVE, UP] = PALMS;
+/** Everything about the body here that follows what is being done. */
+export const DEVOUT = ['kneel', 'lean', 'twist', 'tilt', 'nod', 'look', 'sway', 'brace'];
+
 /** What the visitor's hands do to the temple. Plain rules, so they can be tested without a picture. Returns the line that is said. */
 export function devote(w, kind) {
   const g = guestOf(w), k = w.mandir, mine = g.temple ??= {}, q = keeper(w), here = q?.doing && !q.moving && q.at === 'mandir' ? q : null, h = w.now.hour; mine.day = w.now.day;
@@ -33,16 +44,13 @@ export function devote(w, kind) {
   const ask = q && prayer(w, q); return ask?.for === 'rain' ? 'It is quiet. You catch yourself asking for rain, for the fields.' : k.water > .5 ? 'It is quiet. A drop falls on the stone, and then another.' : 'It is quiet. Bronze, brick, and the river below.';
 }
 
-export function makeDevotee({ world, village, avatar, walking, say, begin, tools, ready }) {
+export function makeDevotee({ world, village, avatar, walking, say, begin, tools, ready, others = () => [] }) {
   const T = village.temple, group = document.createElement('span'), buttons = {}; group.id = 'temple-tools'; group.hidden = true; tools.insertBefore(group, tools.querySelector('#walk-status'));
   for (const kind in NAMES) { const b = document.createElement('button'); b.type = 'button'; b.textContent = NAMES[kind]; b.dataset.temple = kind; b.addEventListener('click', () => ask(kind)); group.append(b); buttons[kind] = b; }
   const wrists = [V(), V()], want = [V(), V()], hands = [new THREE.Quaternion(), new THREE.Quaternion()], spot0 = V(), a = V(), rest = s => V(s * .23, .92, .07), cup = leafLamp(); cup.visible = false; avatar.root.parent?.add(cup);
-  /** A hand whose fingers point along `f` and whose palm faces `n`. */
-  const facing = (s, f, n, into) => into.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().copy(n).multiplyScalar(-s), V().copy(f).negate(), V().crossVectors(V().copy(n).multiplyScalar(-s), V().copy(f).negate())));
-  const UP = [-1, 1].map(s => facing(s, V(0, .97, .243).normalize(), V(-s, 0, 0), new THREE.Quaternion())), GIVE = [-1, 1].map(s => facing(s, V(-s * .25, .05, .967).normalize(), V(0, .998, -.05).normalize(), new THREE.Quaternion())), HANG = [-1, 1].map(s => facing(s, V(0, -1, .08).normalize(), V(-s, 0, 0), new THREE.Quaternion()));
-  let act = null, going = null, since = 0, turnSum = 0, last = null; const now = { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, step: 0 };
+  let act = null, going = null, shown = null, since = 0, turnSum = 0, last = null; const now = { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, step: 0 };
   const floor = (x, z) => { avatar.root.localToWorld(a.set(x, 0, z)); return walkHeight(a.x, a.z) - avatar.root.position.y; };
-  const taken = s => village.crowd.actors.some(q => q.here && Math.hypot(q.x - s.x, q.z - s.z) < .62);
+  const taken = s => village.crowd.actors.some(q => q.here && Math.hypot(q.x - s.x, q.z - s.z) < .62) || others().some(o => Math.hypot(o.x - s.x, o.z - s.z) < .62);
   /** Walk to the right place, then do it. A second press on the bell pulls again. */
   function ask(kind) {
     if (act?.kind === 'ring' && kind === 'ring') { if (act.t > .9) { act.t = .55; act.done = false; } return; } if (act && !act.done) return;
@@ -50,12 +58,15 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
     if (!free.length) { say(kind === 'ring' ? 'Somebody is at the bell. Wait a moment.' : kind === 'light' ? 'Others are at the lamps. Wait a moment.' : 'There is no room just now. Wait a moment.'); return; } if (!walking.enabled) begin(); const s = free[0], start = () => { going = null; act = { kind, t: 0, done: false, spot: s }; spot0.copy(avatar.root.position); wrists.forEach((w, i) => w.copy(rest(i ? 1 : -1))); };
     if (Math.hypot(s.x - p.x, s.z - p.z) < .2) start(); else if (walking.goTo(s, start)) { going = kind; say(''); } else say('Come a little closer first.');
   }
-  function stop() { act = null; T.held.length = 0; cup.visible = false; avatar.grip(false); }
+  function stop() { act = shown = null; T.held.length = 0; cup.visible = false; avatar.grip(false); }
   /** Once round with the god on the right hand, or the other way. */
   function round(p) { const l = toLocal(sites.mandir, p.x, p.z), far = Math.max(Math.abs(l.x), Math.abs(l.z)); if (far > shrine.tiers[0][0] + 1.2 || far < 1.2) { last = null; turnSum = 0; return; } const at = Math.atan2(l.x, l.z); if (last !== null) turnSum += Math.atan2(Math.sin(at - last), Math.cos(at - last)); last = at; if (Math.abs(turnSum) < Math.PI * 1.94) return; const right = turnSum < 0; turnSum = 0; const g = guestOf(world), q = keeper(world); (g.temple ??= {}).round = right ? world.t : undefined; if (q && right) greet(world, q.id, .03); say(right ? 'Once round, with the god on your right hand, as it should be.' : 'Someone on the steps smiles, and draws a circle in the air the other way round.'); }
   const mark = new THREE.Mesh(new THREE.CircleGeometry(.0085, 10).scale(.8, 1.5, 1), new THREE.MeshStandardMaterial({ color: '#b3201c', roughness: .95, side: THREE.DoubleSide })); mark.visible = false; avatar.brow(mark);
   return {
-    ask, stop, group, get busy() { return !!act; }, get going() { return going; },
+    ask, stop, group,
+    /** What friends need to see the same: goals, not positions (company/wire.js). */
+    tell: () => act && shown ? { as: 'temple', phase: act.kind, t: act.t, want: DEVOUT.map(name => now[name]), open: [...want[0].toArray(), ...want[1].toArray()], ...shown } : null,
+    get busy() { return !!act; }, get going() { return going; },
     /** After walking has set the body for this frame. */
     update(dt) {
       if (going && !walking.pending) going = null;
@@ -70,7 +81,7 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
       else if (kind === 'offer') { want[0].lerp(V(-.085, 1.10 - .20 * smooth(.9, 1.6, t), .46), k); want[1].lerp(V(.085, 1.10 - .20 * smooth(.9, 1.6, t), .46), k); open = GIVE; now.lean = (.12 + .32 * smooth(.8, 1.6, t)) * k; now.nod = .22 * k; if (!act.done && t > 1.6) { act.done = true; say1(devote(world, kind)); } }
       else if (kind === 'float') { const down = smooth(.4, 1.4, t) * (1 - smooth(L - 1.1, L - .1, t)); now.kneel = .62 * down; now.lean = .62 * down + .1 * k; now.nod = .12 * k; const y = 1.02 - .52 * down; want[0].lerp(V(-.09, y, .44 + .10 * down), k); want[1].lerp(V(.09, y, .44 + .10 * down), k); open = GIVE; if (!act.done) { root.localToWorld(cup.position.set(0, y + .035, .60 + .10 * down)); cup.visible = k > .3; if (cup.visible) T.held.push(cup.position.clone().setY(cup.position.y + .035)); if (t > 2.0) { act.done = true; cup.visible = false; say1(devote(world, kind)); } } }
       else { const bow = smooth(1, 2, t) * (1 - smooth(3.6, 4.6, t)); want[0].lerp(V(-.028, 1.25 - .05 * bow, .27 + .11 * bow), k); want[1].lerp(V(.028, 1.25 - .05 * bow, .27 + .11 * bow), k); open = UP; now.lean = .05 * k + .26 * bow; now.nod = .10 * k + .34 * bow; if (!act.done && t > 3.4) { act.done = true; say1(devote(world, kind)); } }
-      wrists.forEach((w, i) => w.lerp(want[i], 1 - Math.exp(-dt * 11))); for (const i of [0, 1]) hands[i].copy(HANG[i]).slerp(open[i], clamp(k * 1.3)); avatar.angle(now, wrists, kind === 'float' ? (x, z) => Math.min(.06, floor(x, z)) : floor, hands, 0); avatar.grip([fist, false]); if (t >= L) stop();
+      wrists.forEach((w, i) => w.lerp(want[i], 1 - Math.exp(-dt * 11))); for (const i of [0, 1]) hands[i].copy(HANG[i]).slerp(open[i], clamp(k * 1.3)); avatar.angle(now, wrists, kind === 'float' ? (x, z) => Math.min(.06, floor(x, z)) : floor, hands, 0); avatar.grip([fist, false]); shown = { palm: Math.max(0, PALMS.findIndex(p => p[0] === open[0])), firm: clamp(k * 1.3), bare: fist }; if (t >= L) stop();
     },
   };
 }
