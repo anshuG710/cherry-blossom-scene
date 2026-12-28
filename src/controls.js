@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp;
 const hourNow = day => day < .33 ? 'golden' : day < .57 ? 'noon' : day < .77 ? 'sunset' : day < .9 ? 'dusk' : 'night';
 
 /** The dock (hours, weather, finer controls), nature volume, and photo mode. */
-export function makeControls({ hours: clock, seasons, settings, weather, camera, controls, canvas, post, ambience, mobile, walking, snapshot, full }) {
+export function makeControls({ hours: clock, seasons, settings, weather, camera, controls, input, post, ambience, mobile, walking, snapshot, full }) {
   const dock = document.querySelector('.dock'), dayInput = $('day'), touch = matchMedia('(pointer: coarse)').matches;
   const glyph = (button, name) => button.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -14,7 +14,7 @@ export function makeControls({ hours: clock, seasons, settings, weather, camera,
   const picks = [...document.querySelectorAll('.pick')];
   function closePicks(except) { for (const pick of picks) if (pick !== except) { pick.classList.remove('open'); pick.querySelector('.pick-open').setAttribute('aria-expanded', 'false'); } }
   for (const pick of picks) pick.querySelector('.pick-open').addEventListener('click', event => { closePicks(pick); collapse(true); event.currentTarget.setAttribute('aria-expanded', String(pick.classList.toggle('open'))); });
-  canvas.addEventListener('pointerdown', () => closePicks()); $('walk-open').addEventListener('click', () => closePicks());
+  input.when('press', () => { closePicks(); }); $('walk-open').addEventListener('click', () => closePicks());
 
   // ── Hours: the sun travels to the hour you choose instead of jumping there ──
   const hours = [...document.querySelectorAll('[data-day]')]; 
@@ -40,11 +40,11 @@ export function makeControls({ hours: clock, seasons, settings, weather, camera,
   $('nature-toggle').addEventListener('click', () => { ambience.on = !(ambience.on && ambience.volume > 0); });
 
   // ── Photo mode ──
-  let photo = null, busy = false, print = null, hintTimer = 0, printTimer = 0, press = null;
+  let photo = null, busy = false, print = null, hintTimer = 0, printTimer = 0;
   const lens = { zoom: 0, blur: 0, focus: 20, aim: 20 }, wide = 74, tele = 13, fill = input => input.style.setProperty('--value', `${(input.value - input.min) / (input.max - input.min) * 100}%`);
   function hint(text, seconds = 4) { $('photo-hint').textContent = text; $('photo-hint').hidden = !text; clearTimeout(hintTimer); if (text) hintTimer = setTimeout(() => { $('photo-hint').hidden = true; }, seconds * 1000); }
   function openPhoto() {
-    if (photo) return; collapse(true); closePicks();
+    if (photo) return; collapse(true); closePicks(); input.lock.leave();
     photo = { fov: camera.fov, pan: controls.enablePan, blur: post.settings.blur };
     document.body.classList.add('photo'); document.body.classList.toggle('no-focus', !full()); $('photo-bar').hidden = false;
     lens.zoom = $('photo-zoom').value = Math.log(wide / camera.fov) / Math.log(wide / tele); lens.blur = $('photo-blur').value = 0; fill($('photo-zoom')); fill($('photo-blur'));
@@ -72,17 +72,14 @@ export function makeControls({ hours: clock, seasons, settings, weather, camera,
   $('photo-open').addEventListener('click', openPhoto); $('photo-close').addEventListener('click', closePhoto); $('photo-shutter').addEventListener('click', shoot);
   $('photo-grid').addEventListener('click', event => { const on = $('photo-thirds').hidden; $('photo-thirds').hidden = !on; event.currentTarget.setAttribute('aria-pressed', String(on)); });
   for (const name of ['zoom', 'blur']) $(`photo-${name}`).addEventListener('input', event => { lens[name] = +event.target.value; fill(event.target); if (name === 'blur' && lens.blur && !lens.told) { lens.told = true; hint('Tap the scene to choose what is sharp.', 3); } });
-  canvas.addEventListener('pointerdown', event => { press = photo ? { x: event.clientX, y: event.clientY } : null; });
-  canvas.addEventListener('pointerup', event => {
-    if (!photo || !press || !full() || Math.hypot(event.clientX - press.x, event.clientY - press.y) > 6) return;
-    const distance = post.distanceAt(event.clientX / innerWidth, 1 - event.clientY / innerHeight); if (!distance) return; lens.aim = distance;
+  // While a picture is being framed, a tap chooses what is sharp and nothing else: nobody walks off, no card opens.
+  input.when('tap', ({ x, y }) => {
+    if (!photo) return false; const distance = full() && post.distanceAt(x / innerWidth, 1 - y / innerHeight); if (!distance) return true; lens.aim = distance;
     if (!lens.blur) { lens.blur = $('photo-blur').value = .38; fill($('photo-blur')); }
-    const mark = $('photo-focus'); mark.style.left = `${event.clientX}px`; mark.style.top = `${event.clientY}px`; mark.classList.remove('seen'); void mark.offsetWidth; mark.classList.add('seen');
-  });
-  window.addEventListener('keydown', event => {
-    if (event.ctrlKey || event.metaKey || event.altKey || document.activeElement?.matches('input:not([type=range]),textarea,select') || document.querySelector('dialog[open]')) return;
-    if (event.key === 'Escape') { if (photo) closePhoto(); else { closePicks(); collapse(true); } } else if (event.key === 'p' || event.key === 'P') photo ? closePhoto() : openPhoto();
-  });
+    const mark = $('photo-focus'); mark.style.left = `${x}px`; mark.style.top = `${y}px`; mark.classList.remove('seen'); void mark.offsetWidth; mark.classList.add('seen'); return true;
+  }, 30);
+  input.when('cancel', () => { if (photo) { closePhoto(); return true; } closePicks(); collapse(true); return false; }, 10);
+  input.when('photo', down => { if (!down) return false; photo ? closePhoto() : openPhoto(); return true; });
 
   return {
     get photo() { return !!photo; }, collapse, closePhoto, openPhoto,

@@ -72,7 +72,7 @@ input[type=range]:disabled{opacity:.5}
 .camera-controls{display:flex;flex-direction:column;justify-content:center;gap:2px}
 .camera-controls button{display:flex;align-items:center;gap:10px;min-height:32px;border:0;background:none;font-size:12.5px;text-align:left;padding:0;white-space:nowrap}
 #pace{grid-column:1/-1;margin:-6px 0 -4px;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}#pace:empty{display:none}
-#reset{color:var(--soft)}#reset span{font-size:16px;width:27px;text-align:center}
+#reset,#controls-tune{color:var(--soft)}:is(#reset,#controls-tune) span{font-size:16px;width:27px;text-align:center}
 .toggle{width:27px;height:16px;background:#fff4e033;border-radius:9px;display:inline-flex;align-items:center;padding:3px;transition:background .25s}
 .toggle i{width:10px;height:10px;background:var(--cream);border-radius:50%;transition:transform .25s}
 button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .toggle i{transform:translateX(11px)}
@@ -137,8 +137,8 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 
 /* ── Exploring, benches and fishing ── */
 .tv-eyebrow{display:none}
-.explore-tools{position:fixed;top:92px;left:var(--edge);z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:min(560px,calc(100vw - 2*var(--edge)))}
-.explore-tools button{white-space:nowrap}#temple-tools:not([hidden]){display:contents}#temple-tools button[hidden]{display:none}.at-temple #fish-toggle:not([aria-pressed=true]),.at-temple #fire-toggle:not([aria-pressed=true]),.at-temple #benches-toggle{display:none}
+.explore-tools{pointer-events:none;position:fixed;top:92px;left:var(--edge);z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:min(560px,calc(100vw - 2*var(--edge)))}
+.explore-tools button,#say-bar{pointer-events:auto}.explore-tools button{white-space:nowrap}#temple-tools:not([hidden]){display:contents}#temple-tools button[hidden]{display:none}.at-temple #fish-toggle:not([aria-pressed=true]),.at-temple #fire-toggle:not([aria-pressed=true]),.at-temple #benches-toggle{display:none}
 .explore-tools button[aria-pressed=true]{background:#fff4e0eb;color:var(--ink)}
 #walk-status{font-size:12px;max-width:430px;padding:8px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}#walk-status:empty{display:none}
 #walk-pad{position:fixed;left:var(--edge);bottom:max(26px,env(safe-area-inset-bottom));z-index:4;display:flex;flex-direction:column;align-items:center;width:150px;gap:8px;touch-action:none}

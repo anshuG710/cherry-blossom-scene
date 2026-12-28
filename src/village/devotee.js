@@ -85,6 +85,8 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
   const mark = new THREE.Mesh(new THREE.CircleGeometry(.0085, 10).scale(.8, 1.5, 1), new THREE.MeshStandardMaterial({ color: '#b3201c', roughness: .95, side: THREE.DoubleSide })); mark.visible = false; avatar.brow(mark);
   return {
     ask, stop, group,
+    /** What the place where somebody stands is for, if anything. */
+    here(p) { let best = null; if (!group.hidden) for (const kind of ['ring', 'light', 'pray', 'float']) if (!buttons[kind].hidden) for (const s of places()[AT[kind][0]].spots) { const far = Math.hypot(s.x - p.x, s.z - p.z); if (AT[kind][1].includes(s.tag) && far < 1.8 && (!best || far < best.far) && !taken(s)) best = { far, words: NAMES[kind], act: () => ask(kind) }; } return best; },
     /** What friends need to see the same: goals, not positions (company/wire.js). */
     tell: () => act && shown ? { as: 'temple', phase: act.kind, t: act.t, want: DEVOUT.map(name => now[name]), open: [...want[0].toArray(), ...want[1].toArray()], ...shown } : null,
     get busy() { return !!act; }, get going() { return going; },
