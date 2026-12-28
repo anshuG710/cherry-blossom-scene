@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ground, riverX, riverWidth } from '../src/landscape.js';
+import { ground, riverX, riverWidth, waterAt, DAM } from '../src/landscape.js';
 import { blossomGeometry } from '../src/details.js';
 import { sampleWind, advancePetal, daylight } from '../src/weather.js';
 
@@ -9,7 +9,8 @@ for (let z = -155; z <= 65; z += .25) {
   assert.ok(Number.isFinite(center) && width > 0);
   for (const side of [-1, 1]) {
     const edge = center + side * width;
-    assert.ok(Math.abs(ground(edge, z) - .22) < 1e-9);
+    // The banks start just above the water, below the weir and above it; only the weir itself is in between.
+    if (z < DAM[1] || z > DAM[0]) assert.ok(Math.abs(ground(edge, z) - .03 - waterAt(z)) < 1e-9, `bank at ${z}`);
     assert.ok(ground(edge + side, z) > .22);
   }
   assert.ok(Math.abs(riverX(z + .01) - center) < .01);

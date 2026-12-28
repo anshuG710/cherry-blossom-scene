@@ -36,7 +36,7 @@ for(let seed=1;seed<=200;seed++){const plan=visit(dice(seed*97)),{bite,hold,arri
   assert.ok(arrive>1&&bite<20&&nibbles.every((t,i)=>t>arrive&&t<bite-.5&&(!i||t>nibbles[i-1]+.5)),'It arrives, nibbles now and then, and bites.');
   assert.equal(fishingPhase(arrive,plan),'waiting');assert.equal(fishingPhase(bite+.01,plan),'bite');assert.equal(fishingPhase(bite+hold,plan),'missed');if(nibbles.length)assert.equal(fishingPhase(nibbles[0]+.1,plan),'nibble');
   assert.ok(!hooks(bite-.5,plan)&&hooks(bite+.1,plan)&&!hooks(bite+hold+.1,plan));}
-assert.equal(VARIETIES.length, 7);assert.ok(weigh(60)>3&&weigh(60)<4&&weigh(90)>11&&weigh(90)<13);
+assert.equal(VARIETIES.length, 8);assert.ok(weigh(60)>3&&weigh(60)<4&&weigh(90)>11&&weigh(90)<13);
 for(let x=-40;x<=42;x+=8)for(let z=-46;z<=38;z+=8){const from={x,z};if(!canWalk(x,z))continue;
   const spot=fishingSpot(from,[]);assert.ok(spot,'There is always somewhere to fish.');const {stand,out}=spot,at=reach=>Math.abs(stand.x+out.x*reach-riverX(stand.z+out.z*reach))-riverWidth(stand.z+out.z*reach);
   assert.ok(canWalk(stand.x,stand.z)&&at(0)>.5&&at(.4)>-.1&&at(4.5)<-2.5,'From dry ground the float lands well out in the water.');assert.equal(Math.sign(stand.x-riverX(stand.z)),Math.sign(from.x-riverX(from.z)),'Nobody has to cross the bridge for it.');

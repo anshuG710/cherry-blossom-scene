@@ -1,6 +1,6 @@
 # Safe Place
 
-A real-time cherry blossom valley in the browser, made with Three.js. You can orbit it, walk through it, sit on a bench and listen to music. Behind the river lies a village of thirty-eight people that lives its own days, seasons and harvests.
+A real-time cherry blossom valley in the browser, made with Three.js. You can orbit it, walk through it, sit on a bench and listen to music. Behind the river lies a village of forty-three people that lives its own days, seasons and harvests.
 
 Visit: https://anshug710.github.io/cherry-blossom-scene/
 
@@ -14,9 +14,15 @@ Visit: https://anshug710.github.io/cherry-blossom-scene/
 | --- | --- | --- |
 | ![The village square](docs/village-square.jpg) | ![Rice paddies](docs/village-fields.jpg) | ![The summer dance](docs/village-feast.jpg) |
 
+| Market day | Evening worship | The power station |
+| --- | --- | --- |
+| ![Stalls on market day](docs/village-market.jpg) | ![The Shiva temple at dusk](docs/village-temple.jpg) | ![The hydropower station and the weir](docs/village-power.jpg) |
+
 ## The village
 
 Farmers, a doctor, a smith, a bus driver and nine children plan their own days from what they need, what the weather does and what the village is short of. Rice goes from the paddy to the mill to the shop to somebody's supper; water comes down the hill, through the taps and the reed bed, back to the river. Tap a person to meet them, or press **Village** for the news and the figures.
+
+Everything hangs together. The river turns the turbine that lights the houses, and feeds the fish that end up on the market. There is no money on the square: people swap what they have for what they need, and friends get a kinder deal. A Shiva temple, kept by a family from Nepal, wakes before sunrise and sings at dusk. People greet, gossip, tell stories, fall out and make up, and what one hears from another changes what they do next.
 
 [How the village works](docs/VILLAGE.md): the systems, the research, the assumptions, the measurements and the limits.
 
@@ -37,12 +43,15 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Look closely | Scroll or pinch on anything: the camera travels there, close enough to count the stamens of a single blossom. Zoom out to return |
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
-| Village | **Village** at the top opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
+| Village | **Village** in the dock opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
+| Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. **Tune** has a switch for the subtitles |
+| Swap | On the square, every fourth day from the morning on, and at the tea stall, shop and stalls that are open: walk up and offer fish from your bucket for food, tea or flowers |
+| Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp |
 | Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. The Season button takes the valley to spring, summer, autumn or winter at the hour it has, and back to today. Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
-| Walk | Press **Walk** in the dock, at any time; **Walk around** at the top does the same once the visitor is in the valley. Use WASD or arrow keys, tap the ground, use the on-screen joystick, or a gamepad. `Shift` runs, `Space` jumps, and `F` does what is close by: talk to a neighbour, sit down, light the fire, fish |
+| Walk | Press **Walk** in the dock, at any time; **Walk around** at the top does the same once the visitor is in the valley. Use WASD or arrow keys, tap the ground, use the on-screen joystick, or a gamepad. `Shift` runs, `Space` jumps, and `F` does what is close by: talk to a neighbour, trade at a stall, pray at the temple, sit down, light the fire, fish |
 | Fish | Appears at the top once you walk or listen. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
 | Fire | The visitor carries the bucket to the fire ring by the gate, lights it and grills the catch on skewers. **Turn** the fish when one side is golden, **Eat** when both are, **Add wood** when the fire burns low. How fast a fish browns depends on the fire, the wind and the rain |
 | Benches | Choose a bench and listen with someone else |

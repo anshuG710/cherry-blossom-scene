@@ -12,21 +12,21 @@ function outline(FORM, t) { let k = 0; while (k < FORM.length - 2 && t > FORM[k 
 const along = (points, u) => { const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))); return curve.getPoint(u); };
 
 /** A fish from its outline, its fins and its eyes; `fins(fin, back, belly, n)` lays the sheets. koi.js and trout.js draw their own. */
-export function fishGeometry({ outline: FORM, fins, eye, barbels = [] }) {
+export function fishGeometry({ outline: FORM, fins, eye, barbels = [], light = false }) {
   const form = t => outline(FORM, t);
   // `part`: across the body x is lips to tail and y once around; on fins x runs out along the rays, y across them; z says which.
-  const position = [], part = [], index = [], rings = build.lite ? 38 : 60, sides = build.lite ? 20 : 32;
+  const position = [], part = [], index = [], rings = light ? 14 : build.lite ? 38 : 60, sides = light ? 10 : build.lite ? 20 : 32, [ER, ES] = light ? [2, 6] : [6, 10];
   for (let j = 0; j <= rings; j++) { const t = (j / rings) ** 1.35, [up, down, wide] = form(t); for (let i = 0; i <= sides; i++) { const a = i / sides * Math.PI * 2 - Math.PI / 2, s = Math.sin(a), c = Math.cos(a); position.push(Math.sign(c) * Math.abs(c) ** .92 * wide, (s > 0 ? up : down) * s, NOSE - t * (NOSE - ROOT)); part.push(t, i / sides, 0); } }
   const row = sides + 1; for (let j = 0; j < rings; j++) for (let i = 0; i < sides; i++) { const q = j * row + i; index.push(q, q + row, q + 1, q + 1, q + row, q + row + 1); }
   for (const j of [0, rings]) { const n = position.length / 3; position.push(0, -.001, j ? ROOT - .006 : NOSE - .012); part.push(j ? 1 : 0, .5, 0); for (let i = 0; i < sides; i++) j ? index.push(j * row + i, n, j * row + i + 1) : index.push(i + 1, n, i); }
   // Fins: a sheet between a root line and an outer edge, bowed a little so it catches the light like cloth.
-  const fin = (root, edge, bow, rays, out = 6) => { const n = position.length / 3; for (let v = 0; v <= rays; v++) { const a = along(root, v / rays), b = along(edge, v / rays); for (let u = 0; u <= out; u++) { const k = u / out, lift = Math.sin(k * Math.PI) + .35 * Math.sin(v * 2.1) * k * k; position.push(a.x + (b.x - a.x) * k + bow[0] * lift, a.y + (b.y - a.y) * k + bow[1] * lift, a.z + (b.z - a.z) * k + bow[2] * lift); part.push(k, v / rays, 1); } } for (let v = 0; v < rays; v++) for (let u = 0; u < out; u++) { const q = n + v * (out + 1) + u; index.push(q, q + 1, q + out + 1, q + 1, q + out + 2, q + out + 1); } };
-  const back = z => form((NOSE - z) / (NOSE - ROOT))[0] - .006, belly = z => -form((NOSE - z) / (NOSE - ROOT))[1] + .008, fine = build.lite ? 1 : 1.6, n = k => Math.round(k * fine);
+  const fin = (root, edge, bow, rays, out = 6) => { if (light) out = 2; const n = position.length / 3; for (let v = 0; v <= rays; v++) { const a = along(root, v / rays), b = along(edge, v / rays); for (let u = 0; u <= out; u++) { const k = u / out, lift = Math.sin(k * Math.PI) + .35 * Math.sin(v * 2.1) * k * k; position.push(a.x + (b.x - a.x) * k + bow[0] * lift, a.y + (b.y - a.y) * k + bow[1] * lift, a.z + (b.z - a.z) * k + bow[2] * lift); part.push(k, v / rays, 1); } } for (let v = 0; v < rays; v++) for (let u = 0; u < out; u++) { const q = n + v * (out + 1) + u; index.push(q, q + 1, q + out + 1, q + 1, q + out + 2, q + out + 1); } };
+  const back = z => form((NOSE - z) / (NOSE - ROOT))[0] - .006, belly = z => -form((NOSE - z) / (NOSE - ROOT))[1] + .008, fine = light ? .34 : build.lite ? 1 : 1.6, n = k => Math.max(2, Math.round(k * fine));
   fins(fin, back, belly, n);
   for (const s of [-1, 1]) {
     // Eyes stand a little proud of the head.
-    const e = position.length / 3, R = eye.r; for (let j = 0; j <= 6; j++) for (let i = 0; i <= 10; i++) { const a = j / 6 * Math.PI * .5, b = i / 10 * Math.PI * 2, d = new THREE.Vector3(Math.cos(a) * s, Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b)); position.push(s * eye.x + d.x * R * .75, eye.y + d.y * R, eye.z + d.z * R); part.push(Math.sin(a), i / 10, 2); }
-    for (let j = 0; j < 6; j++) for (let i = 0; i < 10; i++) { const q = e + j * 11 + i; index.push(q, q + 1, q + 11, q + 1, q + 12, q + 11); }
+    const e = position.length / 3, R = eye.r; for (let j = 0; j <= ER; j++) for (let i = 0; i <= ES; i++) { const a = j / ER * Math.PI * .5, b = i / ES * Math.PI * 2, d = new THREE.Vector3(Math.cos(a) * s, Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b)); position.push(s * eye.x + d.x * R * .75, eye.y + d.y * R, eye.z + d.z * R); part.push(Math.sin(a), i / ES, 2); }
+    for (let j = 0; j < ER; j++) for (let i = 0; i < ES; i++) { const w = ES + 1, q = e + j * w + i; index.push(q, q + 1, q + w, q + 1, q + w + 1, q + w); }
     for (const [x, y, z, l] of barbels) { const b = position.length / 3; for (let j = 0; j <= 4; j++) { const k = j / 4, r = .0024 * (1 - k * .75); for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; position.push(s * (x + l * .45 * k) + Math.cos(a) * r, y - l * k * (.6 + .4 * k), z + Math.sin(a) * r - .004 * k); part.push(k, i / 5, 3); } } for (let j = 0; j < 4; j++) for (let i = 0; i < 5; i++) { const q = b + j * 5 + i, m = b + j * 5 + (i + 1) % 5; index.push(q, q + 5, m, m, q + 5, m + 5); } }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('part', new THREE.Float32BufferAttribute(part, 3)); g.setIndex(index); g.computeVertexNormals();

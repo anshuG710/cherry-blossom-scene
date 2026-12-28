@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
 import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
-import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, carts, parkBenches, taps, plots, ridge, siteAt } from './village/plan.js';
+import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, taps, plots, ridge, waterBoxes, POLES, siteAt, court, inCourt, courtBoxes, shrineFloor, shrineOpen, pati, onGhat, ghatHeight, ghat } from './village/plan.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
 
@@ -17,6 +17,7 @@ export function onBridge(x, z) {
 export const onPier = (x, z) => Math.abs(z - pier.z) < pier.half && x > pier.from && x < pier.end;
 /** Floors lie above the ground around them. */
 export function floorAt(x, z) {
+  if (inCourt(x, z)) { if (within(pati, x, z, -.05)) return court.rise + pati.floor; const p = toLocal(sites.mandir, x, z); return court.rise + shrineFloor(p.x, p.z); }
   { const d = Math.abs(x - bridge.x) - bridge.halfLength; if (d > 0 && d < .65 && Math.abs(z - bridge.z) < bridge.halfWidth + .35) return Math.max(0, ground(bridge.x + Math.sign(x - bridge.x) * (bridge.halfLength + .1), bridge.z) + .11 - ground(x, z)); }     // the threshold stones of the bridge
   for (const s of STEPPED) { if (Math.abs(x - s.x) > 9 || Math.abs(z - s.z) > 9) continue; const p = toLocal(s, x, z); for (const t of s.treads) if (Math.abs(p.x - t.x) < t.w / 2 && Math.abs(p.z - t.z) < t.d / 2) return t.top + ground(s.x, s.z) - ground(x, z); }
   const id = siteAt(x, z, .1); if (id) { const s = sites[id]; if (s.core) { const p = toLocal(s, x, z); if (Math.max(Math.abs(p.x), Math.abs(p.z)) > s.core) return 0; } return s.floor + ground(s.x, s.z) - ground(x, z); }     // the farmhouses are smaller than their plots
@@ -30,12 +31,13 @@ const RAMPS = Object.values(sites).filter(s => s.ramp), STEPPED = Object.values(
 /** Somebody's veranda: open to all, but not a way through for whoever is only passing. */
 export const onVeranda = (x, z) => STEPPED.some(s => { if (s.kind !== 'home' || s.core || Math.abs(x - s.x) > 9 || Math.abs(z - s.z) > 9) return false; const p = toLocal(s, x, z), t = s.treads[0]; return Math.abs(p.x - t.x) < t.w / 2 + .25 && p.z > s.d / 2 && p.z < t.z + t.d / 2 + .3; });
 export const PIER = .62;
-export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? Math.max(PIER, ground(x, z)) : ground(x, z) + floorAt(x, z);
+export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? Math.max(PIER, ground(x, z)) : onGhat(x, z) ? ghatHeight(x) : ground(x, z) + floorAt(x, z);
 const within = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.abs(p.x) < s.w / 2 + grow && Math.abs(p.z) < s.d / 2 + grow; };
 /** The village's walls, water and fences. Buildings with an open front can be entered, but only through their door. */
 function openGround(x, z) {
   for (const id in sites) {
     const s = sites[id], p = toLocal(s, x, z), ex = Math.abs(p.x) - s.w / 2, ez = Math.abs(p.z) - s.d / 2;
+    if (ex > 1.4 || ez > 1.4) continue; if (s.kind === 'mandir') { if (!shrineOpen(p.x, p.z)) return false; continue; } for (const [x0, z0, x1, z1] of s.solid) if (p.x > x0 - .18 && p.x < x1 + .18 && p.z > z0 - .18 && p.z < z1 + .18) return false;
     if (ex > .35 || ez > .35) continue;
     if (!s.gap) return false;
     const door = p.x > s.gap[0] + .25 && p.x < s.gap[1] - .25;
@@ -45,12 +47,16 @@ function openGround(x, z) {
   for (const s of RAMPS) { const p = toLocal(s, x, z), up = p.z - s.d / 2 - .1; if (up > 0 && up < s.ramp.long && Math.abs(Math.abs(p.x - s.ramp.x) - s.ramp.wide / 2) < .16) return false; }
   for (const p of paddies) if (within(p, x, z, -.2)) return false;
   { const { off, width } = brookNear(x, z); if (off < width / 2 + .12 && !slabs.some(s => within(s, x, z, .02))) return false; }
+  for (const b of waterBoxes) if (within(b, x, z, .18)) return false;
+  for (const p of POLES) if (Math.abs(x - p.x) < .32 && Math.abs(z - p.z) < .32) return false;
   if (within(pond, x, z, .2) || within(reedbed, x, z, -.3) || within(compost, x, z)) return false;
   { const p = toLocal(pasture, x, z), ex = Math.abs(p.x) - pasture.w / 2, ez = Math.abs(p.z) - pasture.d / 2; if (Math.max(ex, ez) > -.3 && Math.max(ex, ez) < .3 && !(ex > -.3 && p.x > 0 && Math.abs(p.z + 4.4) < 1.2)) return false; }
   if (Math.hypot(x - plaza.tree.x, z - plaza.tree.z) < 1.1) return false;
   for (const h of hydrants) if (Math.hypot(x - h.x, z - h.z) < .45) return false;
   for (const h of hives) if (Math.hypot(x - h.x, z - h.z) < .7) return false;
   for (const s of stalls) if (within({ ...s, w: 2.5, d: 1.1 }, x, z)) return false;
+  for (const b of blocks) if (within(b, x, z)) return false;
+  for (const b of courtBoxes) if (within(b, x, z, .16)) return false;
   for (const c of carts) { const p = toLocal(c, x, z); if (Math.abs(p.x) < .6 && p.z > -.8 && p.z < 2.1) return false; }
   for (const b of parkBenches) if (within({ ...b, w: 1.7, d: .5 }, x, z)) return false;
   for (const t of orchard.trees) if (Math.hypot(x - t.x, z - t.z) < .5) return false;
@@ -62,6 +68,7 @@ export function canWalk(x, z) {
   if (!Number.isFinite(x + z) || x < -62.5 || x > 62.5 || z < -58 || z > 50.5) return false;
   if (onBridge(x, z)) return Math.abs(z - bridge.z) < bridge.halfWidth - .3;
   if (onPier(x, z)) return true;
+  if (onGhat(x, z)) return x > ghat.last && Math.abs(z - ghat.z) < ghat.half - .2;
   if (Math.abs(x - riverX(z)) < riverWidth(z) + .35) return false;
   if (!openGround(x, z)) return false;
   for (const s of [-1, 1]) if (Math.hypot(x - torii.x - s * torii.span * Math.sin(torii.angle), z - torii.z - s * torii.span * Math.cos(torii.angle)) < .45) return false;

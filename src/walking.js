@@ -7,14 +7,19 @@ import { keyName } from './input/bindings.js';
 const WALK = 3.2, RUN = 5.8, LEAP = 3.3, FALL = 9.8;            // metres a second; what a jump starts with, and what ends it
 const SOON = .15, STEP = .16;                                  // a jump asked for this shortly before landing still counts; metres felt for at a time
 
-/** `bump(from, to)`: is something standing there; `pass(from, to, free)`: a step round whoever does. `onStart()` gets a seated visitor up. */
-export function makeWalking({ scene, camera, controls, input, avatar, onStart, onMove, bump = () => false, pass = (from, to) => to }) {
-  let enabled = false, available = false, detour = false, path = [], arrive = null, phase = 0, gait = 0, haste = 0, air = 0, rise = 0, wish = 0, moving = false;
+/** The first way past an obstacle, turning a little more each time and always to the left first, as everybody here does. */
+export function stepAround(from, move, free) {
+  for (const turn of [.5, -.5, .95, -.95, 1.35, -1.35, 1.75, -1.75]) { const c = Math.cos(turn), s = Math.sin(turn), to = { x: from.x + move.x * c + move.z * s, z: from.z + move.z * c - move.x * s }; if (free(to)) return to; } return null;
+}
+
+/** `bump(from, to)`: is something or somebody standing there. `onStart()` gets a seated visitor up. */
+export function makeWalking({ scene, camera, controls, input, avatar, onStart, onMove, bump = () => false }) {
+  let enabled = false, available = false, held = 0, asked = 0, path = [], arrive = null, phase = 0, gait = 0, haste = 0, air = 0, rise = 0, wish = 0, moving = false;
   const status = document.getElementById('walk-status'), forward = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3(), delta = new THREE.Vector3(), ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
   const marker = new THREE.Mesh(new THREE.RingGeometry(.25, .36, 24), new THREE.MeshBasicMaterial({ color: '#ffe5a6', side: THREE.DoubleSide, depthWrite: false })); marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
   const surfaces = []; scene.traverse(o => { if (o.userData.walkSurface) surfaces.push(o); });
   /** No longer on the way to anywhere. */
-  function forget() { path = []; arrive = null; marker.visible = false; }
+  function forget() { path = []; arrive = null; held = asked = 0; marker.visible = false; }
   /** The next corner of the path. True once there is none left; whoever waited for that has then been told. */
   function onward() { path.shift(); if (path.length) return false; const callback = arrive; forget(); callback?.(); return true; }
 
@@ -41,14 +46,17 @@ export function makeWalking({ scene, camera, controls, input, avatar, onStart, o
     if (steered) { forget(); move.addScaledVector(forward, input.move.y).addScaledVector(right, input.move.x); }
     else { while (path.length) { move.set(path[0].x - p.x, 0, path[0].z - p.z); if (move.length() >= .12) break; move.set(0, 0, 0); if (onward()) return false; } if (!path.length) return false; }
     haste += (Number(input.run) - haste) * (1 - Math.exp(-dt * 9)); const reach = dt * THREE.MathUtils.lerp(WALK, RUN, haste) * far, distance = steered ? reach : Math.min(move.length(), reach); move.normalize().multiplyScalar(distance);
-    // A wall or a table in the way: slide along it if there is room to either side of straight on.
-    let next = { x: p.x + move.x, z: p.z + move.z }; const free = to => clearWalk(p, to) && !bump(p, to);
-    // Somebody standing there: step past them, or wait until there is room.
-    const past = pass(p, next, free); if (past !== next) { detour = true; if (path.length && Math.hypot(path[0].x - p.x, path[0].z - p.z) < .7 && onward()) return false; if (!past) return false; next = past; }
-    let on = free(next);
-    if (!on && detour && path.length) { detour = false; const again = walkingPath(p, path.at(-1)); if (again.length) { path = again; return false; } }
-    if (!on) for (const to of [{ x: next.x, z: p.z }, { x: p.x, z: next.z }]) if (Math.hypot(to.x - p.x, to.z - p.z) > distance * .3 && free(to)) { next = to; on = true; forget(); break; }
-    if (!on) { forget(); status.textContent = 'Something is in the way here. Use the bridge to cross the river.'; return false; }
+    let next = { x: p.x + move.x, z: p.z + move.z }, on; const free = to => clearWalk(p, to) && !bump(p, to); on = free(next);
+    if (on) held = asked = Math.max(0, held - dt * .5);
+    else if (!steered) {
+      // On the way somewhere and somebody is standing there: step around them, wait a moment, or look for another way.
+      held += dt; const to = stepAround(p, move, free); if (to) { next = to; on = true; } else if (held - asked > .9) { asked = held; const way = walkingPath(p, path.at(-1)); if (way.length) path = way; }
+      if (held > 7) { forget(); status.textContent = 'There is no getting past just now. Try again in a moment.'; return false; } if (!on) return false;
+    } else {
+      // Steered into a wall, a table or a neighbour: slide along if there is room to either side of straight on.
+      for (const to of [{ x: next.x, z: p.z }, { x: p.x, z: next.z }]) if (Math.hypot(to.x - p.x, to.z - p.z) > distance * .3 && free(to)) { next = to; on = true; break; }
+      if (!on) { status.textContent = 'Something is in the way here. The bridge crosses the river.'; return false; }
+    }
     // The camera keeps its place beside the visitor. It follows the ground, not the jump.
     delta.copy(p); p.set(next.x, walkHeight(next.x, next.z), next.z); delta.subVectors(p, delta); camera.position.add(delta); controls.target.add(delta);
     const angle = Math.atan2(delta.x, delta.z), root = avatar.root.rotation; root.y += Math.atan2(Math.sin(angle - root.y), Math.cos(angle - root.y)) * (1 - Math.exp(-dt * 13));

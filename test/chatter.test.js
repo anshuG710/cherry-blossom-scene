@@ -1,0 +1,58 @@
+// Talk: words that fit the moment, news that travels, invitations that are kept, quarrels that are mended, and a voice,
+// lips and subtitles that share one clock.
+import assert from 'node:assert/strict';
+import { createWorld } from '../src/village/world.js';
+import { beatsOf, lipsAt } from '../src/village/speech.js';
+import { read, speak, speaking, ease, tieOf, tonight, toGuest, kindred, STORY } from '../src/village/chatter.js';
+import { witness, newsFor } from '../src/village/topics.js';
+import { THREADS, PAIRS } from '../src/village/threads.js';
+import { TALES } from '../src/village/tales.js';
+import { PEOPLE, isChild } from '../src/village/people.js';
+import { bondOf } from '../src/village/barter.js';
+import { newFace, express } from '../src/village/faces.js';
+import { GESTURES } from '../src/village/gestures.js';
+import { interest } from '../src/village/manners.js';
+import { tidings, wishes, aboutOthers, welcome } from '../src/village/tidings.js';
+import { sayHello } from '../src/village/talk.js';
+
+const FEELS = new Set(['glad', 'warm', 'laugh', 'sad', 'worry', 'cross', 'awe', 'sly', 'calm', 'think', 'ask']), by = (w, id) => w.people.find(p => p.id === id);
+{ // A sentence as sound: beats in order, longer words take longer, a full stop closes the mouth.
+  const a = beatsOf('Good morning, Ume-san.'), b = beatsOf('Every year I think I remember it, and every year I am wrong.'); assert(a.long > .9 && a.long < 2.4 && b.long > a.long * 1.8, `${a.long} ${b.long}`); for (const l of [a, b]) l.beats.reduce((t, q) => { assert(q.at >= t - 1e-9 && q.len > .08 && q.open <= 1); return q.at + q.len; }, 0);
+  let most = 0, shut = 0; for (let s = 0; s < b.long; s += .01) { const l = lipsAt(b, s); most = Math.max(most, l.open); if (l.open < .05) shut++; } assert(most > .5 && shut > 20, 'lips open and close'); assert.equal(lipsAt(b, -1).open, 0); assert.equal(lipsAt(b, b.long + 1).open, 0); assert(beatsOf('What is new?').ask && beatsOf('No!').loud); }
+{ // Everything that is written down can be read out.
+  const lines = [...Object.values(THREADS).flat().flatMap(t => [...t.lines, ...(t.later ?? [])]), ...Object.values(PAIRS).flat().flatMap(t => t.lines), ...TALES.flatMap(t => [...t.lines, ...Object.values(t.ask), ...Object.values(t.reply)])]; assert(lines.length > 550, `${lines.length} lines`); for (const l of lines) { const r = read(l); assert(FEELS.has(r.feel) && GESTURES[r.hands] && r.text.length > 1 && r.text.length < 130 && !/[[\]]|undefined/.test(r.text), l); }
+  assert(PEOPLE.every(p => THREADS[p.id]?.length >= 3), 'everybody has something on their mind'); assert.equal(read('[sad,heart]Oh.').hands, 'heart'); assert.equal(read('Really?').feel, 'ask'); assert.equal(read('[tell,point]There.').hands, 'point'); assert.deepEqual([read('[count]Three!').feel, read('[count]Three!').hands], ['glad', 'count']); }
+
+// ── Nine days of talk ────────────────────────────────────────────────────────
+const w = createWorld(3), heard = {}, last = new Map(), perDay = [], pairs = new Set(), where = new Set(); let lines = 0, greetings = 0, told = 0, twice = 0, wrong = 0, met = 0, biggest = 0;
+for (let i = 0; i < 1440 * 9; i++) {
+  w.advance(1); for (const k of w.talks) { if (k.over) continue; biggest = Math.max(biggest, k.who.length); assert(new Set(k.who).size === k.who.length && k.who.length > 1); if (i % 5 === 0) for (const id of k.who) if (by(w, id).chat !== k.id) wrong++; }
+  for (const p of w.people) { const s = p.say; if (!s || last.get(p.id) === s) continue; const was = last.get(p.id); last.set(p.id, s); lines++; assert(FEELS.has(s.feel), s.feel); assert(!/undefined|NaN|\[|\]|null/.test(s.text), s.text); assert(s.until > s.from && s.until - s.from < 9); if (was?.text === s.text && s.text.length > 20 && s.from - was.until < 15) twice++; const t = heard[s.text] ??= []; t.push(w.t); if (p.at) where.add(p.at); if (s.to && s.to !== 'all') { pairs.add([p.id, s.to].sort().join()); assert(by(w, s.to), s.to); } if (/^(Good|Hello|Morning|Namaste|Ohay|Konn|Konb)/.test(s.text)) greetings++; }
+}
+assert(lines > 9000, `the valley talks (${lines} lines)`); assert(Object.keys(heard).length > 1500, `${Object.keys(heard).length} different sentences`); assert.equal(twice, 0, 'nobody says the same thing again within a quarter of an hour'); assert.equal(wrong, 0, 'everyone knows which talk they are in'); assert(biggest >= 3 && biggest < 26);
+const stale = Object.entries(heard).filter(([t, at]) => t.length > 34 && at.length > 9 * 9); assert.equal(stale.length, 0, `heard too often: ${stale.map(([t, a]) => `${a.length} ${t}`)}`); assert(pairs.size > 330, `${pairs.size} pairs have spoken`); assert(where.size > 14, 'and not only on the square'); assert(greetings > 1200);
+assert(w.chat.told >= 2, `stories were told (${w.chat.told})`); assert((w.chat.kept ?? 0) > 8, `people went where they had agreed to go (${w.chat.kept})`); assert((w.chat.stops ?? 0) > 10, 'some stop on the road'); assert(w.chat.deals > 30, 'and haggle out loud'); assert(w.sums().mood > .7);
+{ // Whatever the visitor asks, everybody has an answer that can be read out, and it differs from house to house.
+  const all = new Set(); for (const p of w.people) for (const [what, list] of [['news', tidings(w, p)], ['need', wishes(w, p)], ['others', aboutOthers(w, p)], ['hello', Array.from({ length: 5 }, (_, i) => sayHello(w, p, i))], ['welcome', [welcome(w, p) ?? '[calm]Hm.', welcome(w, p) ?? '[calm]Hm.']]]) { assert(list.length || what === 'news', `${p.id} ${what}`); for (const l of list) { const r = read(l); assert(FEELS.has(r.feel) && GESTURES[r.hands] && r.text.length > 2 && r.text.length < 190 && !/undefined|null|NaN|\[|\]/.test(r.text), `${p.id} ${what}: ${l}`); all.add(r.text); } } assert(all.size > 170, `${all.size} answers`); assert(w.people.filter(p => tidings(w, p).length).length > 34, 'nearly everybody has news'); }
+const flood = w.chat.facts; assert(Object.keys(flood).length > 5); for (const p of w.people) for (const key in p.knows ?? {}) assert(flood[key], `${p.id} remembers ${key}, which is over`);
+
+{ // News has a source, and travels by being told.
+  const w = createWorld(5); w.climate.pinned = 'clear'; w.advance(1440 + 60 * 9 - w.t); const ill = by(w, 'umemaeda'); ill.sick = .9; witness(w); const key = 'sick:umemaeda', know = () => w.people.filter(p => p.knows?.[key]).length, first = know(); assert(first > 1 && first < 9, `only the house and the clinic know (${first})`); for (let i = 0; i < 60 * 12; i++) { ill.sick = Math.max(ill.sick, .5); w.advance(1); } assert(know() > first + 3, `it got about (${first} → ${know()})`);
+  // …and somebody who has heard it comes by with soup.
+  let soup = false; for (let i = 0; i < 1440 && !soup; i++) { ill.sick = Math.max(ill.sick, .45); w.advance(1); soup = (w.chat.soups ?? 0) > 0; } assert(soup, 'soup for the ill');
+  // Colds go round a house, so the first bowl may be for whoever caught it next.
+  const fed = w.people.find(p => p.log.some(l => /came by with soup/.test(l.text))); assert(fed && (fed === ill || fed.home === ill.home || fed.sick > .1), 'it went to somebody ill'); assert(Object.values(fed.thanks ?? {}).some(x => x.what === 'soup'), 'and it is remembered'); }
+{ // An empty shelf is noticed, and a basket is left at the door.
+  const w = createWorld(9); w.climate.pinned = 'clear'; w.advance(1440 + 60 * 8 - w.t); const s = w.market.stock.kato, before = w.market.stock; for (const g in s) s[g] = 0; witness(w); assert(w.chat.facts['short:kato']); const giver = by(w, 'yukimori'); (giver.heed = {})['short:kato'] = w.t; before.mori.veg = 20; before.mori.rice = 30; let gift = 0; for (let i = 0; i < 1300 && !gift; i++) { for (const g of ['rice', 'veg', 'goods']) s[g] = Math.min(s[g] ?? 0, .3); w.advance(1); gift = w.chat.gifts ?? 0; } assert(gift > 0, 'a basket for an empty house'); }
+{ // Quarrels: two people who are not speaking stay out of each other's way, and make up in the end.
+  const w = createWorld(4); w.advance(1440); const key = 'kenjimori+takumihara', a = by(w, 'kenjimori'), b = by(w, 'takumihara'); w.chat.cross[key] = { t: w.t, why: 'a place at the bend' }; assert.equal(tieOf(w, a, b), 'not on speaking terms'); for (let i = 0; i < 400; i++) { w.advance(1); assert(!(a.chat && a.chat === b.chat && w.t - w.chat.cross[key]?.t < 500), 'not a word'); } for (let i = 0; i < 1440 * 6 && w.chat.cross[key]; i++) w.advance(1); assert(!w.chat.cross[key], 'made up, or forgotten'); }
+{ // Family first, and friendships that have to be kept up.
+  const w = createWorld(2), tie = (a, b) => bondOf(w, a, b); assert(tie('chiyoendo', 'masaendo') > tie('chiyoendo', 'hanamori')); assert(tie('renkato', 'naokato') > .6); assert.equal(Object.keys(kindred({ 'a+b': 1 })).includes('a+b'), true); const old = JSON.parse(JSON.stringify(w.save())); delete old.chat; old.bonds = { 'kenjimori+takumihara': .77 }; const again = createWorld(2, old); assert.equal(again.bonds['kenjimori+takumihara'], .77, 'an old save keeps its friendships'); assert(bondOf(again, 'renkato', 'naokato') > .6, 'and gets the family ties'); again.advance(300); assert(again.chat.n > 0, 'and starts talking'); }
+{ // What has been said survives a reload; a talk in progress does not have to.
+  const w = createWorld(6); w.advance(1440 * 1.5); const back = createWorld(6, JSON.parse(JSON.stringify(w.save()))); assert.deepEqual(back.chat.facts, JSON.parse(JSON.stringify(w.chat.facts))); assert.deepEqual(by(back, 'tomimori').knows ?? {}, by(w, 'tomimori').knows ?? {}); assert.equal(back.talks.length, 0); back.advance(200); }
+{ // Lips and eyes: open only while the voice sounds, a smile for a joke, and eyes on the other one most of the time.
+  const w = createWorld(1); w.advance(60 * 4); const p = by(w, 'tomimori'), q = by(w, 'sachihara'), actor = (x, at) => ({ p: x, luck: .3, mien: newFace(.3), x: at, y: 0, z: 0, yaw: 0, size: 1 }), a = actor(p, 0), b = actor(q, 1); a.talkWith = b; b.talkWith = a; Object.assign(p, { mood: .8, doing: true, pose: 'stand', sick: 0 }); speak(w, p, '[laugh,laugh]Nobody has ever asked for that before, not even my mother!', q.id); let most = 0, smile = 0; const t0 = w.t; for (let i = 0; i < 240; i++) { w.t = t0 + i / 60 * .5; express(a, w, i / 60, 1 / 60, b); express(b, w, i / 60, 1 / 60, a); if (speaking(w, p)) { most = Math.max(most, a.mien.open); assert(b.mien.open < .5, 'the listener listens'); } smile = Math.max(smile, b.mien.smile); } assert(most > .45, `mouth ${most}`); assert(smile > .3, 'a laugh is catching'); w.t = t0 + 60; for (let i = 0; i < 60; i++) express(a, w, 5 + i / 60, 1 / 60, null); assert(a.mien.open < .02);
+  let seen = 0; for (let i = 0; i < 6000; i++) { const s = interest(a, 1 / 30, [], null, 'stand'); if (Math.hypot(s.x - b.x, s.z - b.z) < .01) seen++; } assert(seen > 6000 * .4 && seen < 6000 * .97, `eyes on the other one, and away now and then (${seen / 6000})`); }
+{ // The visitor is spoken to in the same way as anybody else; stories happen every other evening.
+  const w = createWorld(8); w.advance(60 * 5); const s = toGuest(w, by(w, 'mayaadhikari'), '[glad,namaste]Namaste.'); assert.equal(s.to, 'guest'); assert.equal(by(w, 'mayaadhikari').talk, 'guest'); w.advance(5); assert.notEqual(by(w, 'mayaadhikari').talk, 'guest'); w.advance(1440 + STORY[0] * 60 + 12 - w.t); const t = tonight(w); assert(t && t.on && TALES.some(q => q.key === t.key)); assert(ease(w, by(w, t.by)) !== undefined); assert(newsFor && isChild(by(w, 'ifeokafor'))); }
+console.log(`Talk: ${lines} lines in nine days, ${Object.keys(heard).length} of them different, ${w.chat.told} stories, ${w.chat.kept} invitations kept, ${w.chat.deals} swaps haggled; soup, baskets, quarrels, lips and eyes verified.`);

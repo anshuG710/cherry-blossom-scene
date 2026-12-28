@@ -112,9 +112,9 @@ for (const no of [doc => { doc.dispatchEvent(new Event('pointerlockerror')); }, 
 // ── On foot ──
 globalThis.innerWidth = 1000; globalThis.innerHeight = 800; const dom = {}; globalThis.document = { getElementById: id => dom[id] ??= { textContent: '', setAttribute() {}, classList: { toggle() {} } }, body: { classList: { toggle() {} } } };
 const { makeWalking } = await import('../src/walking.js'), { walkHeight } = await import('../src/navigation.js');
-function stroll(from = { x: -20, z: 11 }) {
+function stroll(from = { x: -20, z: 11 }, bump) {
   const page = makePage(), { input } = page, camera = new THREE.PerspectiveCamera(50, 1.25, .1, 200), controls = Object.assign(makeOrbit(camera), { smoothing: .06 }), root = new THREE.Group(), log = { steps: 0, poses: [] }; root.position.set(from.x, walkHeight(from.x, from.z), from.z); root.rotation.y = Math.PI / 2; const sat = [];
-  const walking = makeWalking({ scene: new THREE.Scene(), camera, controls, input, avatar: { root, walk: (...pose) => log.poses.push(pose), onStep: () => log.steps++ }, onStart: () => { sat.push(1); walking.set(true); }, onMove() {} }); walking.setAvailable(true);
+  const walking = makeWalking({ scene: new THREE.Scene(), camera, controls, input, avatar: { root, walk: (...pose) => log.poses.push(pose), onStep: () => log.steps++ }, onStart: () => { sat.push(1); walking.set(true); }, onMove() {}, bump }); walking.setAvailable(true);
   const run = (seconds, fps = 60, each) => page.run(seconds, 1 / fps, () => { each?.(); walking.update(1 / fps); controls.turn(input.look.yaw, input.look.pitch); controls.update(1 / fps); }); return { ...page, page, walking, camera, controls, root, log, run, sat };
 }
 { // As far at 5 frames a second as at 120; running is faster; the camera keeps its distance; analog sticks stroll.
@@ -136,5 +136,11 @@ function stroll(from = { x: -20, z: 11 }) {
 }
 { // A tap on the ground walks there with the button long up; the same tap while steering by hand is not an order.
   const { walking, root, run, down, up, input } = stroll(); walking.set(true); assert.ok(input); down('KeyW'); run(.2); up('KeyW'); run(.2); assert.ok(!walking.moving); const at = root.position.clone(); run(.3); near(at.distanceTo(root.position), 0, 1e-9, 'stands still once the key is up');
+}
+{ // Somebody stands in the way. Sent past them one goes round; steered into them one stops short; shut in, one gives up after a while.
+  const others = [], inTheWay = (from, to) => others.some(o => { const d = Math.hypot(o.x - to.x, o.z - to.z); return d < .46 && d < Math.hypot(o.x - from.x, o.z - from.z); }), { walking, root, run, down, up, controls, camera } = stroll(undefined, inTheWay); walking.set(true);
+  const close = () => { least = Math.min(least, ...others.map(o => Math.hypot(o.x - root.position.x, o.z - root.position.z))); }; let least = 9, there = 0; others.push({ x: -20, z: 9 }); assert.ok(walking.goTo({ x: -20, z: 7 }, () => there++)); run(2.5, 60, close); assert.equal(there, 1, 'arrives'); assert.ok(least > .44 && least < .8, `and goes round (${least.toFixed(2)} m)`);
+  others[0] = { x: -20, z: 9.5 }; least = 9; controls.target.set(root.position.x, 2, root.position.z); camera.position.set(-20, 4, root.position.z - 5); down('KeyW'); run(2, 60, close); up('KeyW'); assert.ok(least > .44, `nobody is walked through (${least.toFixed(2)} m)`);
+  const at = root.position; others.length = 0; for (let i = 0; i < 12; i++) others.push({ x: at.x + Math.sin(i * Math.PI / 6) * .5, z: at.z + Math.cos(i * Math.PI / 6) * .5 }); assert.ok(walking.goTo({ x: at.x, z: at.z - 3 }, () => there++)); run(5); assert.ok(walking.pending, 'waits a while'); run(4); assert.ok(!walking.pending); assert.equal(there, 1);
 }
 console.log('Input: keys, pointer, capture, touch, gamepad, settings, camera and walking together verified.');

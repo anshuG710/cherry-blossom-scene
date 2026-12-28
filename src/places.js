@@ -18,10 +18,13 @@ export const hearth = { x: -9.4, z: 8.6, yaw: Math.PI / 2 };
 /** From the fire's own axes – `left` and `front` of whoever kneels there – to the valley. */
 export const byHearth = (left, front) => ({ x: hearth.x + left * Math.cos(hearth.yaw) + front * Math.sin(hearth.yaw), z: hearth.z - left * Math.sin(hearth.yaw) + front * Math.cos(hearth.yaw) });
 export const pagoda = { x: -36, z: -60 };
+const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** The old road up the east bank. It swings out towards the river to pass before the door of the Nepali temple. */
+export const eastRoad = z => { const x = 22 + Math.sin(z * .05) * 3; return x + (14.3 - x) * ease(-53, -45, z) * ease(-24.5, -30.6, z); };
 /** Lantern posts stand on both banks at these heights along the river. */
 export const postRows = Array.from({ length: 16 }, (_, k) => -40 + 4.6 * k);
-/** No posts by the bridge, so no string of lanterns either. */
-export const bareRow = z => Math.abs(z - 9) < 3.4;
+/** No posts by the bridge or by the temple's steps, so no string of lanterns either. */
+export const bareRow = z => Math.abs(z - 9) < 3.4 || Math.abs(z + 30.8) < 1;
 /** Where along the river the paper lanterns hang: three between each pair of posts. */
 export const lanternRows = postRows.flatMap((z, k) => k && !bareRow(z) && !bareRow(postRows[k - 1]) ? [.25, .5, .75].map(t => z - 4.6 * (1 - t)) : []);
 // Open-sided shelters where the deer spend the night and wait out the rain, one on each bank. The front is local +z.

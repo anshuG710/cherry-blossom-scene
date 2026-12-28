@@ -3,7 +3,8 @@ import { haloCards } from './haloes.js';
 import { ground } from './landscape.js';
 import { bridge, bridgeHeight } from './navigation.js';
 import lanternShape from './assets/blender/lantern.json' with { type: 'json' };
-import { hutPlaces } from './places.js';
+import { hutPlaces, eastRoad } from './places.js';
+import { inCourt } from './village/plan.js';
 import { turned, buildingMaterials, between } from './joinery.js';
 import { farmhouse } from './farmhouse.js';
 import { build } from './performance.js';
@@ -36,9 +37,9 @@ export function makeScenery(scene, secondBench) {
   // Path lamps share geometry; only four extra light sources keep lighting affordable.
   const stones=[];
   for(const side of [-1,1])for(let i=0;i<7;i++){
-    const z=12-i*9,x=side<0?-26+Math.sin((20-z)/1.8*.22)*3:22+Math.sin(z*.05)*3;
+    const z=side>0&&i>4?[-28.2,-45.5][i-5]:12-i*9,x=side<0?-26+Math.sin((20-z)/1.8*.22)*3:eastRoad(z);
     lantern(scene,x+side*1.5,ground(x+side*1.5,z),z,i===1||i===4);
-    if(side>0)for(let j=0;j<10;j++){const pz=z-j*.9;stones.push([22+Math.sin(pz*.05)*3+between(-.16,.16),pz]);}
+    if(side>0)for(let j=0;j<10;j++){const pz=12-i*9-j*.9,px=eastRoad(pz)+between(-.16,.16);if(!inCourt(px,pz,.5))stones.push([px,pz]);}
   }
   for(let i=0;i<70;i++)stones.push([-26+Math.sin(i*.11)*3+between(-.16,.16),20-i*.9]);
   scene.updateMatrixWorld(true);

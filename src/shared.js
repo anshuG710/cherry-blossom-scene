@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { build } from './performance.js';
 import { gradeUniforms } from './film.js';
-import { shaped, SHAPED } from './landscape.js';
+import { shaped, SHAPED, weir, HELD, DAM } from './landscape.js';
 
 /** A one-pixel picture, to stand in until the real one is there. */
 function dot4(...rgba) { const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); map.needsUpdate = true; return map; }
@@ -14,6 +14,7 @@ export const shared = {
   uHaze: { value: new THREE.Color('#b9c4d6') }, uGlow: { value: new THREE.Color('#ffd9b0') },
   uAir: { value: new THREE.Vector4(.0016, .0, .16, 1) },      // haze density, mist density, mist falloff, glow amount
   uLampMap: { value: null }, uLamps: { value: 0 },             // every lantern in the valley, painted into one map
+  uStir: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uStirred: { value: 0 },   // rings on river and pond (river.js)
   uNoise: { value: null },                                      // light build: the value noise below, baked once
   uFire: { value: new THREE.Vector4() },                       // the open fire by the river: x y z and strength
   uRing: { value: new THREE.Vector4(0, 0, 0, .52) },           // the ring of stones around it: x, ground, z, radius
@@ -317,7 +318,10 @@ float bankAt(vec2 p){return abs(p.x-riverX(p.y))-riverWidth(p.y);}
 float rolling(vec2 p){return sin(p.x*.21+sin(p.y*.13))*cos(p.y*.19)+.45*sin(p.x*.63+p.y*.37)+.18*cos(p.x*1.4-p.y*.87);}
 uniform highp sampler2D uShaped;
 float groundAt(vec2 p){vec2 q=(p-vec2(${SHAPED.x}.,${SHAPED.z}.))/${SHAPED.span}.;float made=q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?textureLod(uShaped,q,0.).r:0.;
- return .22+min(1.,max(0.,bankAt(p))*.35)*(1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033)+made;}
+ float bank=bankAt(p),rise=min(1.,max(0.,bank)*.35),wild=1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033;
+ if(p.y<${DAM[0].toFixed(2)}){float u=smoothstep(${(-DAM[0]).toFixed(2)},${(-DAM[1]).toFixed(2)},-p.y),a=wild-${HELD.toFixed(3)},b=.35-max(0.,bank-6.)*.17;return .22+mix(rise*wild,${HELD.toFixed(3)}+rise*.5*(a+b+sqrt((a-b)*(a-b)+.08)),u)+made;}
+ return .22+rise*wild+made;}
+float waterAt(float z){return z<${(weir.z + .2).toFixed(2)}?${weir.up.toFixed(3)}:${weir.down.toFixed(3)};}
 vec3 groundNormal(vec2 p){float h=groundAt(p);return normalize(vec3(h-groundAt(p+vec2(.3,0.)),.3,h-groundAt(p+vec2(0.,.3))));}
 `;
 // Painted ground plan (see land.js): r grass, g bare earth, b fallen petals. Covers x -64..64, z -76..52.
