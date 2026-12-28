@@ -39,7 +39,7 @@ void rig(out vec3 p,out vec3 n){
  p=P0.xyz*sit+P1.xyz*fly+P2.xyz*feed;w=P0.w*sit+P1.w*fly+P2.w*feed;n=normalize(grab(id,row+1).xyz*sit+N1*fly+grab(id,row+5).xyz*feed+vec3(0.,1e-5,0.));
  if(what==0)p+=n*w*bird.w*(1.-.45*part.w);else if(wing)p.xy*=1.+bird.w*.55*(1.-fly);if(wing){fly=bird.y;feed=bird.z*(1.-fly);sit=1.-fly-feed;}
  if(what==3){vec4 root=JOINT(2);vec3 up=vec3(0.,cos(root.w),-sin(root.w));float a=side*t*beat.w*.62,c=cos(a),s=sin(a);vec3 q=p-root.xyz;q=q*c+cross(up,q)*s*-1.+up*dot(up,q)*(1.-c);q=tiltBy(q,gaze.w);p=q+root.xyz;n=tiltBy(n,gaze.w);}
- if(part.w>0.&&what!=5){vec4 head=JOINT(4),jaw=JOINT(5);
+ if(part.w>0.&&!wing&&what!=5){vec4 head=JOINT(4),jaw=JOINT(5);
   if(what==4&&side<0.)p+=vec3(0.,-cos(jaw.w),sin(jaw.w))*w*tan(gaze.z*.75);
   float k=part.w*part.w*part.w;p=tiltBy(p-head.xyz,-gaze.y*k)+head.xyz;n=tiltBy(n,-gaze.y*k);p=turnBy(p-head.xyz,gaze.x*k)+head.xyz;n=turnBy(n,gaze.x*k);}
  vec3 hip=JOINT(6).xyz;
@@ -61,7 +61,7 @@ export function birdMaterials(map) {
       .replace('#include <opaque_fragment>', `{float edge=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);outgoingLight+=(diffuseColor.rgb*pow(edge,3.)*.8+shine*vec3(.10,.16,.42)*pow(edge,2.)*(.35+vKind*.03))*reflectedLight.indirectDiffuse;}\n#include <opaque_fragment>`);
     // Light comes through a spread wing and lies soft on down.
     if (!build.lite) shader.fragmentShader = shader.fragmentShader.replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('reflectedLight.directDiffuse += irradiance * BRDF_Lambert( material.diffuseColor );',
-      'float facing=dot(geometryNormal,directLight.direction);reflectedLight.directDiffuse+=(directLight.color*(max(0.,(facing+.22)/1.22)*.86)+directLight.color*vane*max(0.,-facing)*vec3(.62,.55,.45))*BRDF_Lambert(material.diffuseColor);'));
+      'float facing=dot(geometryNormal,directLight.direction);reflectedLight.directDiffuse+=(directLight.color*(max(0.,(facing+.22)/1.22)*.86)+directLight.color*vane*max(0.,-facing)*vec3(.66,.63,.58))*BRDF_Lambert(material.diffuseColor);'));
   });
   const depth = extend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide }), 'birds-depth', { uMoulds: uniforms.uMoulds }, shader => { shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${rigGLSL}`).replace('#include <begin_vertex>', 'vec3 transformed,turned;rig(transformed,turned);'); });
   return { material, depth };

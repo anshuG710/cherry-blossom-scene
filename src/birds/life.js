@@ -159,7 +159,7 @@ export function makeLife({ groups, lie, over, river, crowns = [], lite = false, 
   const ring = (i, t) => { const a = t * (.062 + i * .0011) + i * .21 + (i > 3 ? 2.6 : 0), R = 22 + i * 2.4; return { x: -6 + cos(a) * R, z: -26 + sin(a) * R * .72, y: 17 + i * .7 + sin(a * 2 + i) * 1.8, yaw: atan2(-sin(a) * R, cos(a) * R * .72), a }; };
   function aloft(b, dt) { const i = b.n, r = ring(i, clock); b.fly = toward(b.fly, 1, dt * 2); if (b.joined) { b.x = r.x; b.z = r.z; } else { const dx = r.x - b.x, dz = r.z - b.z; if (join(b, r.x, r.z, dt, 9.5) > 4) r.yaw = atan2(dx, dz); } const glide = smooth(-.2, .55, sin(clock * .31 + i * 1.9)); beat(b, dt, 1 - glide * .93); b.y = ease(b.y, r.y, dt * (b.joined ? 3 : .8)) - b.flap * .02; b.yaw += turnBy(r.yaw - b.yaw) * min(1, dt * 2); b.roll = ease(b.roll, -.22 * (1 - .4 * glide), dt * 2); b.pitch = ease(b.pitch, .02, dt); b.look = b.nod = b.tip = 0; b.fan = .2; }
   function pace(b, dt) {
-    settle(b, dt); const d = troop.dance, g = troop.field; b.wait -= dt; b.fluff = 0;
+    settle(b, dt); const d = troop.dance, g = troop.field; b.wait -= dt; b.fluff = 0; b.wag = ease(b.wag, 0, dt * 3);
     if (d && (d.a === b || d.b === b)) { step(b, dt, d); return; } if (b.preen > 0 || b.sing > 0 || (!b.goal && !(b.peck > 0))) gaze(b, dt); else { b.look = ease(b.look, 0, dt * 3); b.nod = ease(b.nod, 0, dt * 3); b.bill = 0; } wander(b, dt); if (b.pace > .02) b.nod = ease(b.nod, .06 * sin(b.step * 2), dt * 6);
     if (g && hypot(b.x - g.x, b.z - g.z) > g.r * 1.5 && !b.goal) b.goal = { x: g.x + between(-1, 1), z: g.z + between(-1, 1) };
   }
