@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { riverX, riverWidth } from './landscape.js';
 import { shared, extend, matte, bakedNoise, hazeGLSL, hazeFor, hashGLSL, valleyGLSL } from './shared.js';
+import { landEnds } from './land.js';
 import { build } from './performance.js';
 
-const LEVEL = .19, NORTH = -330, SOUTH = 180;
+const LEVEL = .19;
+/** Where the water is measured across, from the south end of the land to the north: every 2 m around the valley, every 4 m beyond it. */
+export const crossings = (() => { const [north, south] = landEnds, at = []; for (let z = south; z > north; z -= z > 182 || z < -330 ? 4 : 2) at.push(z); return [...at, north]; })();
 let seed = 7717;
 const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
 
@@ -17,9 +20,9 @@ function waveNormals(size = 256) {
   }
   const map = new THREE.DataTexture(data, size, size); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 4; map.needsUpdate = true; return map;
 }
-function ribbon(columns, step, shape) {
-  const verts = [], uv = [], index = [], rows = Math.round((SOUTH - NORTH) / step), row = columns + 1;
-  for (let j = 0; j <= rows; j++) { const z = SOUTH - j * step, c = riverX(z), w = riverWidth(z);
+function ribbon(columns, shape) {
+  const verts = [], uv = [], index = [], rows = crossings.length - 1, row = columns + 1;
+  for (let j = 0; j <= rows; j++) { const z = crossings[j], c = riverX(z), w = riverWidth(z);
     for (let i = 0; i <= columns; i++) { const s = i / columns * 2 - 1; verts.push(c + s * w * shape.reach, shape.y(s, z), z); uv.push(s, z); }
     if (j < rows) for (let i = 0; i < columns; i++) { const a = j * row + i; index.push(a, a + 1, a + row, a + 1, a + row + 1, a + row); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g;
@@ -99,7 +102,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
         float caustic=pow(clamp(web*webB,0.,1.),9.)*exp(-depth*.7)*smoothstep(.02,.25,depth);
         diffuseColor.rgb*=stones*(.9+3.*caustic)*exp(-vec3(1.55,.62,.74)*depth*slant);`);
   });
-  const bed = new THREE.Mesh(ribbon(18, 2, { reach: 1.04, y: s => .24 - 1.18 * (1 - Math.min(1, Math.abs(s)) ** 2.6) }), bedMaterial); bed.receiveShadow = true; bed.name = 'river bed'; bed.layers.set(2); scene.add(bed);
+  const bed = new THREE.Mesh(ribbon(18, { reach: 1.04, y: s => .24 - 1.18 * (1 - Math.min(1, Math.abs(s)) ** 2.6) }), bedMaterial); bed.receiveShadow = true; bed.name = 'river bed'; bed.layers.set(2); scene.add(bed);
 
   const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, uNoise: shared.uNoise, uStir: { value: Array.from({ length: STIRS }, () => new THREE.Vector4()) }, uStirred: { value: 0 }, deep: { value: new THREE.Color('#0b2a26') }, thick: { value: .52 }, ambient: { value: new THREE.Color('#8899aa') } };
   const material = new THREE.ShaderMaterial({ name: 'river', transparent: true, premultipliedAlpha: true, depthWrite: true, uniforms,
@@ -137,7 +140,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
         surface=mix(surface,white,foam);alpha=mix(alpha,1.,foam);
         ${overBedGLSL}
       }` });
-  const surface = new THREE.Mesh(ribbon(10, 2, { reach: 1.06, y: () => LEVEL }), material); surface.name = 'river'; surface.renderOrder = 1; surface.layers.set(2); scene.add(surface);
+  const surface = new THREE.Mesh(ribbon(10, { reach: 1.06, y: () => LEVEL }), material); surface.name = 'river'; surface.renderOrder = 1; surface.layers.set(2); scene.add(surface);
 
   // Wakes behind the stones standing in the current.
   const wakeMaterial = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...hazeFor(), waves: { value: waves }, flow, ambient: uniforms.ambient, uSunColor: shared.uSunColor },

@@ -6,7 +6,9 @@ import { build } from './performance.js';
 import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken, PADDY_BLOCK } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
-const SIZE = 1228.8, CX = 0, CZ = -90;
+const SIZE = 1228.8, CX = 0, CZ = -90, RIM = SIZE * .4985;
+/** The z where the land ends upstream and downstream. The river runs all the way between them. */
+export const landEnds = [CZ - RIM, CZ + RIM];
 const smooth = THREE.MathUtils.smoothstep;
 let seed = 90713;
 const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
@@ -310,7 +312,11 @@ export function makeLand(scene, assets, tier) {
   }
   const cells = build.lite ? 136 : tier === 2 ? 290 : tier ? 220 : 160, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
   far.rotateX(-Math.PI / 2);
-  for (let i = 0; i < p.count; i++) { const x = CX + warp(p.getX(i) * 2) * SIZE * .4985, z = CZ + warp(p.getZ(i) * 2) * SIZE * .4985; p.setXYZ(i, x, field(x, z), z); }
+  // The grid is coarser than the river is wide, so left alone it would lie across the water in places. Near the river its
+  // columns follow the bends instead, with one of them always at the foot of either bank.
+  const column = k => warp(k * 2 / cells) * RIM, bend = 60; let foot = 1; while (Math.abs(column(foot + 1) - 5.1) < Math.abs(column(foot) - 5.1)) foot++;
+  const follow = (x, z) => { const off = Math.abs(x), toe = column(foot), edge = riverWidth(z) * .93; return Math.sign(x) * (off < toe ? off / toe * edge : off < bend ? edge + (off - toe) / (bend - toe) * (bend - edge) : off) + riverX(z) * (1 - smooth(off, bend, 200)); };
+  for (let i = 0; i < p.count; i++) { const z = CZ + warp(p.getZ(i) * 2) * RIM, x = CX + follow(warp(p.getX(i) * 2) * RIM, z); p.setXYZ(i, x, field(x, z), z); }
   if (build.lite) {                                            // leave out what the valley floor hides
     const index = far.index.array, kept = [], under = i => Math.abs(p.getX(i) - riverX(p.getZ(i))) < near.x - 1 && p.getZ(i) > near.y + 1 && p.getZ(i) < near.z - 1;
     for (let i = 0; i < index.length; i += 3) if (![0, 1, 2].every(k => under(index[i + k]))) kept.push(index[i], index[i + 1], index[i + 2]); far.setIndex(kept);

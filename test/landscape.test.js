@@ -16,6 +16,12 @@ for (let z = -155; z <= 65; z += .25) {
 }
 console.log('River continuity and riverbank height checks passed.');
 
+// The water must run from one end of the land to the other: where it stops short, a dry ditch shows on the horizon.
+const { crossings } = await import('../src/river.js'), { landEnds } = await import('../src/land.js');
+assert.equal(crossings[0], landEnds[1]); assert.equal(crossings.at(-1), landEnds[0]);
+for (let i = 1; i < crossings.length; i++) assert.ok(crossings[i] < crossings[i - 1] && crossings[i - 1] - crossings[i] <= 4 + 1e-9, 'The river has a gap.');
+console.log('The river reaches both ends of the land.');
+
 for (const detailed of [false, true]) {
   const geometry = blossomGeometry(detailed);
   const { position, normal, uv, color } = geometry.attributes;
