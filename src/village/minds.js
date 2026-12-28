@@ -14,6 +14,7 @@ import { spare, wants, pack, unpackTo, swap, haggle, warm, debtOf, repay, handfu
 import { stalls } from './plan.js';
 import { harsh } from './climate.js';
 import { HOURS, isChild, VOLUNTEERS } from './people.js';
+import { worship, feast, service, keeper, rounds } from './puja.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const NEEDS = { food: 1 / 780, water: 1 / 520, rest: 1 / 1180, company: 1 / 1300, fun: 1 / 1000, clean: 1 / 1500 };
@@ -88,7 +89,7 @@ function begin(w, p) {
   goTo(w, p, s, found);
 }
 function goTo(w, p, s, found) {
-  const r = route(p, s.at, found.spot); p.exit = p.inside && p.at ? r.exit : 0; if (!p.exit && p.at !== s.at) { p.at = null; p.inside = false; } p.path = r.path; p.leg = null; p.stuck = 0; p.squeeze = 0; p.aside = null; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
+  const r = route(p, s.at, found.spot); p.exit = p.inside && p.at ? r.exit : 0; if (!p.exit && p.at !== s.at) { p.at = null; p.inside = false; } p.path = s.loop ? [...rounds(s.loop), ...r.path] : r.path; p.leg = null; p.stuck = 0; p.squeeze = 0; p.aside = null; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
   p.toPose = s.pose ?? found.spot.pose; p.toHidden = !!found.spot.hidden || (s.hide ?? false); p.row = found.spot.row ? { ...found.spot.row, x: found.spot.x, z: found.spot.z, s: p.row?.at === s.at ? p.row.s : (p.n * .37) % 1, dir: 1, at: s.at } : null;
 }
 function finish(p) { leaveLine(p); p.deal = null; p.plan = null; p.path = []; p.leg = null; p.doing = false; p.row = null; }
@@ -145,7 +146,7 @@ ACTS.wash = { done(w, p) { if (w.works.dryTaps) return; p.needs.clean = 1; p.nee
 // Swapping: a basket packed at home, some talk over the counter, and a different basket to carry back (barter.js).
 const COUNTER = new Set(['seller', 'keeper']);
 export const keeperAt = (w, at) => w.people.find(q => q.doing && q.at === at && COUNTER.has(places()[at].spots[q.spot]?.tag));
-const stow = (w, p) => { if (p.carry?.own && p.carry.good !== 'bag') { put(w.market, p.home, p.carry.good, p.carry.kg); p.carry = null; } };
+const stow = (w, p) => { if (p.carry?.own && p.carry.good !== 'bag') { for (const c of [p.carry, p.carry.also]) if (c) put(w.market, p.home, c.good, c.kg); p.carry = null; } };
 ACTS.pack = { done(w, p, s) { stow(w, p); pack(w, p, s.limit ?? 12, s.most); } };
 ACTS.swap = {
   each(w, p, s) {
@@ -171,13 +172,13 @@ ACTS.seeFire = { each(w) { return !w.fire; } };
 /** Days of food at home, counting the scarcest staple. */
 const larder = (w, home) => Math.min(...['rice', 'veg', 'goods'].map(g => has(w.market, home.id, g) / (DIET[g] * home.members.length)));
 export const larderDays = larder;
-const OUTDOOR = new Set(['plaza', 'playground', 'pier', 'torii', 'blossoms', 'bridge', 'racks', 'orchard', 'pasture', 'hives', 'compost', 'woodyard', 'pond', 'reedbed', 'temple', ...taps.map(t => t.id), ...parkBenches.map((_, i) => 'seat' + i)]);
+const OUTDOOR = new Set(['ghanta', 'diyo', 'hiti', 'pethi', 'ghat', 'plaza', 'playground', 'pier', 'torii', 'blossoms', 'bridge', 'racks', 'orchard', 'pasture', 'hives', 'compost', 'woodyard', 'pond', 'reedbed', 'temple', ...taps.map(t => t.id), ...parkBenches.map((_, i) => 'seat' + i)]);
 /** Who stands behind a stall today: its own keeper, or somebody else of the family when they are ill or away. */
 const tends = (w, s) => { const able = q => q && !q.away && q.sick < .4, own = w.people.find(q => q.id === s.seller); return able(own) ? own : w.people.find(q => q.home === s.home && q !== own && q.age > 16 && q.age < 80 && able(q)) ?? null; };
 const outdoors = s => OUTDOOR.has(s.at) || /^(paddy|plot|hydrant|stall|bank)/.test(s.at) || ['garden', 'step', 'laundry', 'veranda'].includes(s.tag);
 
 export function decide(w, p) {
-  const { now, climate, dice } = w, h = now.hour, n = p.needs, home = w.homeOf(p), H = home.place, child = isChild(p), out = [], bad = harsh(climate), mild = smooth(4, 14, climate.temperature) * (1 - bad), up = child ? 6.6 : p.job === 'herd' ? 4.8 : p.age > 64 ? 5.4 : 6.1, bed = child ? 20.4 : p.job === 'herd' ? 20.8 : p.age > 64 ? 21 : 22.2, night = h > bed || h < up;
+  const { now, climate, dice } = w, h = now.hour, n = p.needs, home = w.homeOf(p), H = home.place, child = isChild(p), out = [], bad = harsh(climate), mild = smooth(4, 14, climate.temperature) * (1 - bad), up = child ? 6.6 : ['herd', 'priest'].includes(p.job) ? 4.8 : p.age > 64 ? 5.4 : 6.1, bed = child ? 20.4 : p.job === 'herd' ? 20.8 : p.age > 64 ? 21 : 22.2, night = h > bed || h < up;
   // An alarm comes before everything.
   if (w.fire && VOLUNTEERS.includes(p.id) && p.health > .4) { const i = VOLUNTEERS.indexOf(p.id); if (w.fire.known) return i < 4 ? wish(99, w.fire.drill ? 'at the fire drill' : 'fighting the fire', 'alarm', p.at === 'firehouse' || p.hose ? [] : step('firehouse', 'crew', 2), step(w.fire.hydrant, 'work', 1), step(w.fire.at, 'door', 200, { act: 'hose', pose: 'hose' })) : wish(98, w.fire.drill ? 'at the fire drill' : 'keeping people clear of the fire', 'alarm', step(w.fire.at, 'door', 200, { act: 'seeFire', pose: 'stand' })); }
   if (p.sick > .55 && !night) { const open = !now.rest && h > 8.6 && h < 16.2 && p.told !== now.day; if (open) out.push(wish(9, 'going to the clinic', 'health', step('clinic', 'wait', 8), step('clinic', 'patient', 30, { act: 'treat' }))); out.push(wish(6.8, 'in bed with a cold', 'health', step(H, 'hearth', 90, { hide: true, need: { rest: .0012 } }))); }
@@ -190,9 +191,10 @@ export function decide(w, p) {
   if (night) return pick(out, p, w, bad);
 
   // Work, school, and what the season asks of everyone.
-  const [from, to] = HOURS[p.job], shift = h >= from && h < to, off = p.job === 'tea' ? now.day % 4 === 0 : now.rest && !['herd', 'shop', 'nurse', 'water'].includes(p.job) && !(p.job === 'rice' && (now.yearDay < 9 || (now.yearDay > 18 && now.yearDay < 24))), crowd = id => { const [place, tag] = id.split(':'); let c = 0; for (const q of w.people) if (q !== p && q.plan && q.plan.steps.some((s, i) => i >= q.plan.i && s.at === place && (!tag || s.tag === tag))) c++; return c; };
+  const [from, to] = HOURS[p.job], shift = h >= from && h < to, off = p.job === 'tea' ? now.day % 4 === 0 : now.rest && !['herd', 'shop', 'nurse', 'water', 'priest'].includes(p.job) && !(p.job === 'rice' && (now.yearDay < 9 || (now.yearDay > 18 && now.yearDay < 24))), crowd = id => { const [place, tag] = id.split(':'); let c = 0; for (const q of w.people) if (q !== p && q.plan && q.plan.steps.some((s, i) => i >= q.plan.i && s.at === place && (!tag || s.tag === tag))) c++; return c; };
   const faint = Math.max(0, .22 - n.food) * 20 + Math.max(0, .15 - n.water) * 20;
   if (shift && !off && p.sick < .55) for (const t of WORK[p.job](w, p, crowd)) out.push({ ...t, score: t.score - faint + (p.job === 'pupil' ? 0 : 1.4) + (p.job === 'elder' ? -1 : 0), kind: 'work' });
+  if (p.home === 'adhikari' && p.job !== 'priest' && p.age > 20 && keeper(w) === p) for (const t of service(w, p)) out.push({ ...t, kind: 'work' });          // the god does not wait for the priest to get well
   if (now.yearDay >= 5 && now.yearDay <= 7 && !child && p.age < 70 && !p.wheels && h > 7.5 && h < 16.5 && !['doctor', 'nurse', 'driver', 'rice', 'cook', 'shop'].includes(p.job) && !(p.job === 'teacher' && !now.rest)) for (const id in w.land.fields) if (w.land.fields[id].stage === 'flooded' && crowd(id) < 5) { out.push(wish(6.9 - crowd(id) * .1, 'planting rice with everyone (yui)', 'work', step(id, 'row', 80, { act: 'plant', pose: 'plant', need: { company: .002, fun: .0008 } }))); break; }
   // Every eighth day each home sends somebody with a spade: the canal carries everyone's light, so everyone keeps it clear.
   if (now.yearDay % 8 === 2 && w.works.plant.silt > .12 && !child && p.age < 70 && !p.wheels && h > 7.4 && h < 11.4 && w.climate.storm < .4 && !['doctor', 'nurse', 'driver', 'cook', 'shop', 'teacher'].includes(p.job)) { const there = crowd('intake:silt'), along = crowd('forebay:silt'), owed = w.works.plant.dues[p.home] ?? 0, one = w.people.some(q => q !== p && q.home === p.home && q.plan?.label === CANAL); if (there + along < 5) out.push(wish(6.3 + Math.min(1, owed * .4) - (one ? 1.2 : 0), CANAL, 'work', step(there < 3 ? 'intake' : 'forebay', 'silt', 75, { act: 'desilt', pose: 'fork', need: { company: .002, fun: .0006 } }))); }
@@ -209,10 +211,11 @@ export function decide(w, p) {
   const line = w.laundry[p.home]; if (!child && H !== 'store') { if (!line && h > 7.4 && h < 10.5 && climate.rain < .05 && climate.cloud < .7 && (now.day + home.n) % 2 === 0 && !w.people.some(q => q !== p && q.home === p.home && q.plan?.label === 'hanging out washing')) out.push(wish(shift && !off ? 3 : 5.2, 'hanging out washing', 'errand', step(H, 'laundry', 14, { act: 'launder' }))); if (line && (h > 15.5 || climate.rain > .15)) out.push(wish(climate.rain > .15 ? 6.6 : 4, 'taking in the washing', 'errand', step(H, 'laundry', 8, { act: 'takeIn' }))); }
   // Things the village does together.
   if (h > 6.35 && h < 6.72 && bad < .25 && !p.wheels && (child || p.age > 58 || p.n % 3 === 0)) out.push(wish(6.4, 'morning exercises on the square', 'event', step('plaza', 'gather', 16, { need: { company: .006, fun: .005, rest: .001 } })));
-  const f = w.festival; if (f && h > f.from && h < f.to && bad < .5) out.push(wish(f.pull * (child || p.likes.includes('talk') ? 1.1 : 1), f.name, 'event', f.kind === 'dance' && !p.wheels && dice.chance(.7) ? step('plaza', 'ring', 40, { need: { company: .005, fun: .006 } }) : f.kind === 'pray' ? step('temple', 'pray', 12, { need: { fun: .01, company: .01 } }) : step('plaza', dice.chance(.5) ? 'chat' : 'gather', 40, { pose: 'stand', need: { company: .005, fun: .004 } })));
+  const f = w.festival; if (f && ['tihar', 'shiva'].includes(f.kind)) { if (h > f.from && h < f.to) { const x = feast(w, p, f, { h, bad, child, H, front, wish }); if (x) out.push(x); } } else if (f && h > f.from && h < f.to && bad < .5) out.push(wish(f.pull * (child || p.likes.includes('talk') ? 1.1 : 1), f.name, 'event', f.kind === 'dance' && !p.wheels && dice.chance(.7) ? step('plaza', 'ring', 40, { need: { company: .005, fun: .006 } }) : f.kind === 'pray' ? step('temple', 'pray', 12, { need: { fun: .01, company: .01 } }) : step('plaza', dice.chance(.5) ? 'chat' : 'gather', 40, { pose: 'stand', need: { company: .005, fun: .004 } })));
   // Market: every fourth day the whole square, on other mornings a stall or two. Families bring what they have too much of.
   const mine = stalls.findIndex(q => q.home === p.home && tends(w, q) === p), haat = now.rest && h > 6.9 && h < 11.8; if (mine >= 0 && bad < .4 && (haat || (!now.rest && (now.day + mine) % 2 === 0 && h > 6.9 && h < 9.6)) && spare(w, home).reduce((a, x) => a + (stalls[mine].goods.includes(x.good) ? x.kg * m.worth[x.good] : 0), 0) > (haat ? .5 : 1.6)) out.push(wish(haat ? 9 : 7.8, 'selling at the market', 'work', step(H, front, 5, { act: 'packFair', goods: stalls[mine].goods }), step(stalls[mine].id, 'seller', 330, { act: 'sell', need: { company: .002 } }), step(H, front, 4, { act: 'putAway' })));
   const out1 = stalls.filter(q => open(q.id)); if (out1.length && bad < .4 && (now.rest || !shift)) { const s1 = dice.pick(out1); out.push(wish(3.2 + n.fun * -1.4 + (1 - n.company) * 2, 'at the market', 'event', step(s1.id, 'buyer', 6, { act: 'browse', need: { company: .006, fun: .008 } }), step('plaza', 'chat', 24, { need: { company: .008 } }))); }
+  out.push(...worship(w, p, { h, bad, shift, off, child, H, front, alone: 1 - n.company, wish }));
   // Free time, by taste.
   const like = k => p.likes.includes(k) ? 1.45 : .8, bored = 1 - n.fun, alone = 1 - n.company, free = shift && !off ? -1.6 : 0; if (!child && w.cups >= 1 && h > 6.8 && h < 18) out.push(wish(1.1 + alone * 3.4 * like('talk') + (1 - n.water) * 2 + (h < 8.6 || h > 15.6 ? .7 : 0) + (climate.temperature < 8 ? .4 : 0) + free * .8, 'tea and talk at Maya’s stall', 'social', step('tea', 'buyer', 2, { act: 'cup' }), step('tea', 'cup', 22, { act: 'chiya', need: { company: .009, fun: .004 } })));
   if (child) out.push(wish(1.6 + bored * 5.5 + free, 'playing', 'play', step(dice.chance(.72) ? 'playground' : 'plaza', dice.chance(.8) ? 'play' : 'any', 40, { pose: 'play', need: { fun: .011, company: .006 } })));
@@ -244,14 +247,15 @@ export function livePerson(w, p) {
   if (p.pause > 0) return;
   // Break off for weather or an alarm.
   if (p.plan && p.plan.kind !== 'alarm') { const s = p.plan.steps[p.plan.i]; if (w.fire?.known && VOLUNTEERS.includes(p.id) && p.health > .4 && p.plan.kind !== 'health') { keep(w, p); finish(p); } else if (s && outdoors(s) && w.climate.storm > .55 && p.plan.kind !== 'event-end') { if (!p.carry) finish(p); } else if (p.plan.kind === 'sleep' && w.fire?.known && w.fire.at === w.homeOf(p).place) finish(p); }
-  if (!p.plan) { if (p.carry) { const c = p.carry; give(p, c.good === 'bag' || c.own ? { label: 'taking things home', kind: 'errand', steps: [step(p.home === 'sato' ? 'store' : w.homeOf(p).place, p.home === 'sato' ? 'any' : 'door', 3, { act: 'putAway' })] } : { label: 'putting things away', kind: 'errand', steps: [GOODS[c.good] ? step(c.good === 'wood' ? 'workshop' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'store' : 'kura', c.good === 'wood' ? 'buyer' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'stock' : 'load', 4, { act: 'shelve' }) : step(c.good === 'dry' ? 'recycling' : 'compost', c.good === 'dry' ? 'drop' : 'work', 4, { act: c.good === 'dry' ? 'sort' : 'tip' })] }); return; }
+  if (!p.plan) { if (p.carry?.good === 'water') p.carry = null; if (p.carry) { const c = p.carry; give(p, c.good === 'bag' || c.own ? { label: 'taking things home', kind: 'errand', steps: [step(p.home === 'sato' ? 'store' : w.homeOf(p).place, p.home === 'sato' ? 'any' : 'door', 3, { act: 'putAway' })] } : { label: 'putting things away', kind: 'errand', steps: [GOODS[c.good] ? step(c.good === 'wood' ? 'workshop' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'store' : 'kura', c.good === 'wood' ? 'buyer' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'stock' : 'load', 4, { act: 'shelve' }) : step(c.good === 'dry' ? 'recycling' : 'compost', c.good === 'dry' ? 'drop' : 'work', 4, { act: c.good === 'dry' ? 'sort' : 'tip' })] }); return; }
     const plan = decide(w, p); if (plan) { p.lastLabel = plan.label; give(p, plan); } else p.pause = 6; }
 }
 function keep(w, p) { if (p.carry && p.carry.good === 'bag') return; }
 
+const SOLEMN = new Set(['sleep', 'fish', 'dance', 'exercise', 'pray', 'ring', 'offer', 'wash', 'pour', 'scoop', 'bless', 'aarti', 'clapping', 'singing', 'madal', 'jhyali']);
 /** People standing near each other with nothing pressing fall into talk, and get to know each other. */
 export function mingle(w) {
-  const idle = w.people.filter(p => p.doing && !p.hidden && p.plan && ['social', 'event', 'stroll', 'rest', 'eat'].includes(p.plan.kind) && !['sleep', 'fish', 'dance', 'exercise', 'pray'].includes(p.pose)); for (const p of idle) if (p.talk && !idle.some(q => q.id === p.talk && q.talk === p.id)) p.talk = null;
+  const idle = w.people.filter(p => p.doing && !p.hidden && p.plan && ['social', 'event', 'stroll', 'rest', 'eat', 'worship'].includes(p.plan.kind) && !SOLEMN.has(p.pose)); for (const p of idle) if (p.talk && !idle.some(q => q.id === p.talk && q.talk === p.id)) p.talk = null;
   for (const p of idle) if (!p.talk) { let best = null, near = 3.1; for (const q of idle) if (q !== p && !q.talk) { const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < near && d > .2) { near = d; best = q; } } if (best && w.dice.chance(.4)) { p.talk = best.id; best.talk = p.id; } }
   for (const p of idle) if (p.talk) { const q = w.people.find(q => q.id === p.talk), key = [p.id, q.id].sort().join('+'); w.bonds[key] = clamp((w.bonds[key] ?? .3) + .0009); p.needs.company = clamp(p.needs.company + .004); if (p.sick > .3 && w.dice.chance(.0012 * p.sick) && q.sick < .05) { q.sick = .5; w.note(q, `Caught a cold, probably from ${p.name.split(' ')[0]}.`); } if (w.dice.chance(.03)) p.talk = null; }
 }

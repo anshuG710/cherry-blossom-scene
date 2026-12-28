@@ -33,4 +33,4 @@ export function seasonSigns(turn) {
   };
 }
 /** Festivals and customs, by day of the year. */
-export const CUSTOMS = { 2: 'hanami', 5: 'yui', 13: 'bon', 21: 'harvest', 28: 'newyear' };
+export const CUSTOMS = { 2: 'hanami', 5: 'yui', 13: 'bon', 21: 'harvest', 22: 'tihar', 28: 'newyear', 30: 'shivaratri' };

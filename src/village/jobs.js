@@ -7,8 +7,9 @@ import { thank, spare, unpackTo, packFrom, pack } from './barter.js';
 import { prospect, whoBites, caught, SPECIES } from './shoals.js';
 import { LENGTHS, weigh } from '../angling.js';
 import { places } from './spots.js';
-import { sites, paddies, plots } from './plan.js';
+import { sites, paddies, plots, called } from './plan.js';
 import { start } from './plant.js';
+import { PUJA, service } from './puja.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const task = (score, label, ...steps) => ({ score, label, steps: steps.flat() });
@@ -27,6 +28,7 @@ const HOURS = { plough: 2.6, plant: 4.2, weed: 1.5, reap: 4.4, sow: 1.2, pick: 1
 const labour = (w, s, p, dt, hours) => dt / 60 / hours * tooled(w) * (p.age > 64 || p.age < 16 ? .6 : 1) * (.6 + .4 * p.needs.rest);
 
 export const ACTS = {
+  ...PUJA,
   // Fields
   plough: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'fallow' && f.stage !== 'stubble') return true; f.work += labour(w, s, p, dt, HOURS.plough); f.weeds = Math.max(.03, f.weeds - dt * .004); w.toolkit -= dt * .00006; if (f.work >= 1) { f.stage = f.kind === 'paddy' ? 'ploughed' : 'bed'; f.work = 0; f.om = clamp(f.om + .02); return true; } } },
   plant: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'flooded') return true; f.work += labour(w, s, p, dt, HOURS.plant); if (f.work >= 1) { Object.assign(f, { stage: 'growing', crop: 'rice', grow: 0, health: 1, work: 0, pests: 0 }); return true; } } },
@@ -195,10 +197,10 @@ export const WORK = {
     if (h > 17.2 && w.cups >= 0 && Object.keys(m.stock.tea).some(g => !['milk', 'goods', 'wood'].includes(g) && m.stock.tea[g] > .2)) out.push(task(6.4, 'closing the tea stall', step('tea', 'keeper', 8, { act: 'takings' }))); out.push(task(5.8, 'making tea', step('tea', 'keeper', 60, { act: 'brew', pose: 'cook' }))); return out;
   },
   weaver(w, p) { const H = w.homeOf(p).place; return [(p.strips ?? 0) > .05 ? task(4.6, 'weaving baskets', step(H, 'step', 70, { act: 'weave', pose: 'sit' })) : task(5.4, 'cutting bamboo behind the reed bed', step('reedbed', 'work', 34, { act: 'bamboo' })), task(2, 'splitting bamboo', step(H, 'door', 30, { pose: 'floor' }))]; },
-  priest(w, p) { return [task(3, 'at the shrine', step('torii', 'pray', 16)), task(2, 'sweeping the pagoda steps', step('temple', 'pray', 24, { act: 'sweep', pose: 'sweep' }))]; },
+  priest: service,
   carpenter(w, p) {
     const out = [], m = w.market, worst = Object.keys(w.build).reduce((a, b) => w.build[a] < w.build[b] ? a : b);
-    if (w.build[worst] < .82 && has(m, 'workshop', 'wood') > 10) out.push(task(5 + (1 - w.build[worst]) * 6, `repairing ${sites[worst].name.toLowerCase()}`, step('workshop', 'work', 10, { act: 'logs', arg: 'workshop', kg: 12 }), step(worst, 'door', 110, { act: 'mend', pose: 'hammer' })));
+    if (w.build[worst] < .82 && has(m, 'workshop', 'wood') > 10) out.push(task(5 + (1 - w.build[worst]) * 6, `repairing ${called(worst)}`, step('workshop', 'work', 10, { act: 'logs', arg: 'workshop', kg: 12 }), step(worst, 'door', 110, { act: 'mend', pose: 'hammer' })));
     out.push(task(3, 'joinery', step('workshop', 'work', 90, { act: 'joinery', pose: 'saw' }))); return out;
   },
   smith(w, p) {

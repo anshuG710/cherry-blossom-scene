@@ -58,6 +58,9 @@ export const sites = {
 hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse'][i], kind: 'home', ...h, w: 6.6, d: 6.6, floor: .58, load: .26, front: 4.3, spots: [] }; });
 // The Adhikaris came from the hills of Nepal and live between the river and the lane, near the temple they look after.
 sites.homeN = { name: 'House of the temple keepers', kind: 'home', gap: [-2.7, 2.1], x: 14.8, z: -20.6, angle: W, w: 8.4, d: 6.4, floor: .5, open: true, load: .3, spots: [] };
+// A Shiva temple in the old way of the Kathmandu valley: brick and carved timber under two tiled roofs, on three stone steps
+// that are everybody's bench. It looks west over the river. How it is laid out is below, under "The temple".
+sites.mandir = { name: 'Shiva temple', kind: 'mandir', x: 20.5, z: -38, angle: W, w: 9.2, d: 9.2, floor: 1.14, front: 4.9, load: .05, spots: [] };
 // What every home shares: the floor around the hearth, bedding, the garden and the step by the door.
 for (const site of Object.values(sites)) if (site.kind === 'home') {
   const f = site.d / 2;
@@ -149,10 +152,42 @@ export const waterBoxes = [
 ];
 /** Wooden poles that carry the lines, and which of them are joined. The first of the second row stands by the powerhouse. */
 export const POLES = [[-5.4, 33.2], [-14.8, 29.4], [-24.4, 29.8], [-31.6, 27.2], [16.6, 33.4], [28.4, 35.4], [37.6, 34.6], [38, 24.6], [37.4, 16.8], [46.4, 1.6], [42.4, -1.7], [48.6, -20.6], [47.8, -36.4], [46.2, 27.8], [44.6, 40],
-  [-13.8, -34.2], [-20.6, -42.6], [-23, -26.8], [-22.8, -10.6], [-23.6, 5], [-22.6, 17.6], [13.4, -28.4], [18.8, -45.8], [23.4, -13.4]].map(([x, z]) => ({ x, z }));
-export const LINES = [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [7, 13], [6, 14], [15, 16], [15, 17], [17, 18], [18, 19], [19, 20], [20, 2], [15, 21], [21, 22], [21, 23], [23, 10]];
+  [-13.8, -34.2], [-20.6, -42.6], [-23, -26.8], [-22.8, -10.6], [-23.6, 5], [-22.6, 17.6], [13.4, -28.4], [18.8, -45.8], [23.4, -13.4], [27, -30], [27.4, -44.2]].map(([x, z]) => ({ x, z }));
+export const LINES = [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [7, 13], [6, 14], [15, 16], [15, 17], [17, 18], [18, 19], [19, 20], [20, 2], [15, 21], [21, 24], [24, 25], [25, 22], [21, 23], [23, 10]];
 /** Which pole feeds which building. */
-export const DROPS = [[1, 'kura'], [3, 'barn'], [8, 'workshop'], [9, 'store'], [9, 'hall'], [10, 'homeE1'], [10, 'school'], [12, 'homeE2'], [12, 'tank'], [13, 'clinic'], [6, 'firehouse'], [14, 'tower'], [14, 'recycling'], [0, 'mill'], [15, 'hydro'], [16, 'hut3'], [16, 'hut2'], [17, 'hut1'], [18, 'house'], [22, 'hut6'], [22, 'hut5'], [23, 'hut4'], [21, 'homeN']];
+export const DROPS = [[1, 'kura'], [3, 'barn'], [8, 'workshop'], [9, 'store'], [9, 'hall'], [10, 'homeE1'], [10, 'school'], [12, 'homeE2'], [12, 'tank'], [13, 'clinic'], [6, 'firehouse'], [14, 'tower'], [14, 'recycling'], [0, 'mill'], [15, 'hydro'], [16, 'hut3'], [16, 'hut2'], [17, 'hut1'], [18, 'house'], [22, 'hut6'], [22, 'hut5'], [23, 'hut4'], [21, 'homeN'], [21, 'mandir']];
+
+// ── The temple ───────────────────────────────────────────────────────────────
+/** A paved court on one level. Everything in it is laid out from the temple: x to its side (south), z out of its door (west). */
+export const court = { x: 18.35, z: -36.85, angle: 0, w: 14.9, d: 15.3, level: 1.72, rise: .05 };
+export const inCourt = (x, z, grow = 0) => Math.abs(x - court.x) < court.w / 2 + grow && Math.abs(z - court.z) < court.d / 2 + grow;
+/** Three steps all round (half width, height), stairs in front, an open gallery behind carved posts, and the small brick room of the god. */
+export const shrine = { tiers: [[4.6, .42], [3.95, .78], [3.3, 1.14]], stair: { wide: 2.2, long: 1.7 }, posts: 2.95, middle: 1.08, room: 1.45, door: .52 };
+const inFront = (x, z, w, d, turn = 0) => ({ ...toWorld(sites.mandir, x, z), angle: W + turn, w, d, lx: x, lz: z });
+export const nandi = inFront(0, 7.55, .95, 1.75);
+export const bigBell = { ...inFront(-3.5, 6.1, 2.0, .55), high: 2.45, r: .33 };
+export const lampRack = inFront(3.5, 6.1, 2.0, .62);
+export const trident = inFront(-1.75, 5.85, .6, .6), censer = inFront(1.75, 5.85, .6, .6);
+/** What a building is called in the middle of a sentence. */
+export const called = id => /^(Shiva|Yorozuya)/.test(sites[id].name) ? sites[id].name : sites[id].name.toLowerCase();
+/** A carved stone spout for washing hands and feet, fed by the spring. */
+export const spout = inFront(-5.75, 3.4, 1.3, 1.9);
+/** The rest shelter: a platform under a roof where people sit out the rain, and sing in the evening. */
+export const pati = { x: 19.4, z: -30.7, angle: N, w: 4.8, d: 2.2, floor: .42 };
+/** Stone steps down into the river. They fall .6 for every metre from `x` towards the water. */
+export const ghat = { x: 8.0, z: -31.4, half: 1.7, to: 4.7, last: 5.6, top: court.level + court.rise, fall: .6, rise: .18, landing: 10.9 };
+export const onGhat = (x, z) => Math.abs(z - ghat.z) < ghat.half && x > ghat.to && x < ghat.landing;
+export const ghatHeight = x => ghat.top - Math.max(0, ghat.x - x) * ghat.fall;
+/** Height of the temple's floor over its court, from its own axes. */
+export function shrineFloor(x, z) { const r = Math.max(Math.abs(x), Math.abs(z)), [, , [top, F]] = shrine.tiers; if (z > top - .02 && z < top + shrine.stair.long && Math.abs(x) < shrine.stair.wide / 2) return F * (1 - Math.max(0, z - top) / shrine.stair.long); for (let i = 2; i >= 0; i--) if (r < shrine.tiers[i][0]) return shrine.tiers[i][1]; return 0; }
+/** Where feet may go on it: up the stairs, round the gallery, and one step in at the door. */
+export function shrineOpen(x, z) {
+  const ax = Math.abs(x), r = Math.max(ax, Math.abs(z)), { posts, middle, room, stair } = shrine; if (z > 2.6 && ax < stair.wide / 2 - .22) return true; if (r > posts + .12) return r > shrine.tiers[0][0] + .15;
+  if (ax < .34 && z > .55 && z < room + .3) return true; if (r < room + .22) return false;
+  for (const [a, b] of [[posts, posts], [posts, middle], [middle, posts]]) if (Math.abs(ax - a) < .3 && Math.abs(Math.abs(z) - b) < .3) return false; return true;
+}
+/** Solid things in the court. */
+export const courtBoxes = [nandi, bigBell, lampRack, trident, censer, spout, { ...pati }];
 
 // ── Ways ─────────────────────────────────────────────────────────────────────
 // Feet choose the ways here, not a ruler: each is a loose line that joins doors, water, work and company.
@@ -171,6 +206,7 @@ export const ways = [
   { width: 1.3, line: jog([[-28.2, 23], [-30.6, 30], [-33, 31]]) }, { width: 1.1, line: jog([[-30.6, 30], [-33.2, 38.6], [-33.8, 41.4]]) }, { width: 1, line: jog([[-32.4, 35], [-29.6, 40]], .1) },
   { width: .8, line: jog([[-23.6, 9.2], [-29.4, 9.2]], .2) }, { width: .7, line: [[-29.5, -14.4], [-29.5, 21]] }, { width: .55, line: [[-29.5, 9.2], [-62, 9.2]] }, { width: .55, line: [[-29.5, -2.4], [-62, -2.4]] }, { width: .55, line: [[-40.5, -14], [-40.5, 20.8]] },
   { width: 1, line: jog([[-28.6, -14], [-29.5, -13]], .1) }, { width: .9, line: jog([[-32.6, -26], [-41, -25], [-48, -26.6]], .8) }, { width: 1, line: jog([[-39.4, -38], [-46, -42], [-50.6, -45]], .8) }, { width: 1, line: jog([[-26, -50], [-32, -52.6], [-36, -54.4]]) },
+  { width: 1.2, line: jog([[10.4, -21], [10.4, -15], [14.6, -9.8], [20.9, -6.6]], .4) }, { width: 1.3, line: jog([[10.4, -21], [10.3, -26], [11.4, -29.6]], .2) },          // from the keepers' house to the temple, and to the road
   { width: 1.3, line: jog([[-25.2, -29.4], [-18, -30.8], [-12.9, -28.4]]) }, { width: .9, line: jog([[-13, -29.6], [-12.2, -38.6], [-10.6, -46.4], [-9.8, -55], [-5, -55.9]], .3) },          // to the powerhouse, and on along the canal
 ];
 /** How far outside a paddy's bund a spot is; below zero is in the paddy. The bund runs along zero, round at the corners. */
@@ -193,6 +229,7 @@ export const terraces = [
   { x: -11.7, z: -39.5, angle: 0, w: 1.7, d: 4.4, soft: 1.5, level: 2.1 },                               // an earth bank to work the forebay from
   { x: plaza.x, z: plaza.z, angle: 0, w: 15, d: 15, soft: 5, level: 1.62 }, pad(racks, .9, 2), { ...toWorld(teaStall, 0, 1), angle: teaStall.angle, w: 5.4, d: 6, soft: 2.5, level: 1.6 }, pad(playground, .4, 4), pad(sites.busstop, 1.4),
   { ...toWorld(sites.school, sites.school.ramp.x, sites.school.d / 2 + sites.school.ramp.long / 2), angle: sites.school.angle, w: 3.4, d: sites.school.ramp.long + .7, soft: 1.8, level: 1.6 },          // level ground where the school's ramp comes down
+  { x: court.x, z: court.z, angle: 0, w: court.w - .2, d: court.d + .4, soft: 2.3, level: court.level }, { x: 9.6, z: ghat.z, angle: 0, w: 2.8, d: 3.7, soft: 1.2, level: court.level },
   ...paddies.map(p => ({ ...pad(p, .25, 1.6), level: p.level - .12 })), ...plots.map(p => pad(p, .3, 2)), pad(orchard, .5, 5), { ...pad(pasture, .5, 6), gentle: .55 },
   { ...pad(pond, .2, 3.2), level: pond.rim }, { ...pad(reedbed, .3, 2.6), level: 1.0 }, pad(woodyard, .5, 4), pad(compost, .5, 2),
 ];
@@ -206,7 +243,7 @@ export const fieldAt = (x, z, grow = 0) => fields.find(f => inside(f, x, z, grow
 const wayAt = (x, z, grow) => ways.some(({ line, width }) => { for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < width / 2 + grow) return true; } return false; });
 /** Is the village using this ground? Wild trees and boulders ask before they settle. */
 export function taken(x, z, grow = 1) {
-  return !!siteAt(x, z, grow) || !!fieldAt(x, z, grow) || [orchard, pasture, pond, reedbed, compost, woodyard, playground, racks, ...stalls.map(q => ({ ...q, w: 2.6, d: 3 })), { ...teaStall, w: 4, d: 6 }, ...waterBoxes].some(s => inside(s, x, z, grow)) || Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + grow || wayAt(x, z, grow * .8) || (z > 44 && Math.abs(x - roadX(z)) < 2 + grow)
+  return !!siteAt(x, z, grow) || !!fieldAt(x, z, grow) || [orchard, pasture, pond, reedbed, compost, woodyard, playground, racks, ...stalls.map(q => ({ ...q, w: 2.6, d: 3 })), { ...teaStall, w: 4, d: 6 }, court, { x: 7.8, z: ghat.z, angle: 0, w: 6.4, d: 3.8 }, ...waterBoxes].some(s => inside(s, x, z, grow)) || Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + grow || wayAt(x, z, grow * .8) || (z > 44 && Math.abs(x - roadX(z)) < 2 + grow)
     || channels.some(c => c.line.some(([a, b], i) => { const q = c.line[i + 1]; if (!q) return false; const t = Math.max(0, Math.min(1, ((x - a) * (q[0] - a) + (z - b) * (q[1] - b)) / ((q[0] - a) ** 2 + (q[1] - b) ** 2))); return Math.hypot(x - a - (q[0] - a) * t, z - b - (q[1] - b) * t) < grow + .3; }));
 }
 export { torii };

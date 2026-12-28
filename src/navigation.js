@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
 import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
-import { sites, furniture, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, waterBoxes, POLES, siteAt } from './village/plan.js';
+import { sites, furniture, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, waterBoxes, POLES, siteAt, court, inCourt, courtBoxes, shrineFloor, shrineOpen, pati, onGhat, ghatHeight, ghat } from './village/plan.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
 
@@ -17,6 +17,7 @@ export function onBridge(x, z) {
 export const onPier = (x, z) => Math.abs(z - pier.z) < .75 && x > pier.from && x < pier.to;
 /** Floors lie above the ground around them. */
 export function floorAt(x, z) {
+  if (inCourt(x, z)) { if (within(pati, x, z, -.05)) return court.rise + pati.floor; const p = toLocal(sites.mandir, x, z); return court.rise + shrineFloor(p.x, p.z); }
   const id = siteAt(x, z, .1); if (id) return sites[id].floor;
   for (const s of RAMPS) { const p = toLocal(s, x, z), up = p.z - s.d / 2 - .1; if (up < s.ramp.long && up > -.1 && Math.abs(p.x - s.ramp.x) < s.ramp.wide / 2) return s.floor * (1 - Math.max(0, up) / s.ramp.long); }
   for (const s of slabs) if (within(s, x, z)) return slabTop(s) - ground(x, z); return 0;
@@ -24,13 +25,13 @@ export function floorAt(x, z) {
 /** Doors that everybody can roll or walk up to; the handrails on both sides are solid. */
 const RAMPS = Object.values(sites).filter(s => s.ramp);
 export const PIER = .62;
-export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? PIER : ground(x, z) + floorAt(x, z);
+export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? PIER : onGhat(x, z) ? ghatHeight(x) : ground(x, z) + floorAt(x, z);
 const within = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.abs(p.x) < s.w / 2 + grow && Math.abs(p.z) < s.d / 2 + grow; };
 /** The village's walls, water and fences. Buildings with an open front can be entered, but only through their door. */
 function openGround(x, z) {
   for (const id in sites) {
     const s = sites[id], p = toLocal(s, x, z), ex = Math.abs(p.x) - s.w / 2, ez = Math.abs(p.z) - s.d / 2;
-    if (ex > 1.4 || ez > 1.4) continue; for (const [a, b, c, d] of furniture[id] ?? []) if (Math.abs(p.x - a) < c / 2 + .18 && Math.abs(p.z - b) < d / 2 + .18) return false;
+    if (ex > 1.4 || ez > 1.4) continue; if (s.kind === 'mandir') { if (!shrineOpen(p.x, p.z)) return false; continue; } for (const [a, b, c, d] of furniture[id] ?? []) if (Math.abs(p.x - a) < c / 2 + .18 && Math.abs(p.z - b) < d / 2 + .18) return false;
     if (ex > .35 || ez > .35) continue;
     if (!s.gap) return false;
     const door = p.x > s.gap[0] + .25 && p.x < s.gap[1] - .25;
@@ -49,6 +50,7 @@ function openGround(x, z) {
   for (const h of hives) if (Math.hypot(x - h.x, z - h.z) < .7) return false;
   for (const s of stalls) if (within({ ...s, w: 2.5, d: 1.1 }, x, z)) return false;
   for (const b of blocks) if (within(b, x, z)) return false;
+  for (const b of courtBoxes) if (within(b, x, z, .16)) return false;
   for (const c of carts) { const p = toLocal(c, x, z); if (Math.abs(p.x) < .6 && p.z > -.8 && p.z < 2.1) return false; }
   for (const b of parkBenches) if (within({ ...b, w: 1.7, d: .5 }, x, z)) return false;
   for (const t of orchard.trees) if (Math.hypot(x - t.x, z - t.z) < .5) return false;
@@ -60,6 +62,7 @@ export function canWalk(x, z) {
   if (!Number.isFinite(x + z) || x < -62.5 || x > 62.5 || z < -58 || z > 50.5) return false;
   if (onBridge(x, z)) return Math.abs(z - bridge.z) < bridge.halfWidth - .3;
   if (onPier(x, z)) return true;
+  if (onGhat(x, z)) return x > ghat.last && Math.abs(z - ghat.z) < ghat.half - .2;
   if (Math.abs(x - riverX(z)) < riverWidth(z) + .35) return false;
   if (!openGround(x, z)) return false;
   for (const s of [-1, 1]) if (Math.hypot(x - torii.x - s * torii.span * Math.sin(torii.angle), z - torii.z - s * torii.span * Math.cos(torii.angle)) < .45) return false;

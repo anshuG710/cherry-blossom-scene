@@ -1,5 +1,5 @@
 // Every place someone can go to, with a gate that feet can reach and the spots inside it.
-import { sites, doorOf, toWorld, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, teaStall, teaBenches, racks, banks, taps, pier, parkBenches, hydrants, roadX, waterworks } from './plan.js';
+import { sites, doorOf, toWorld, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, teaStall, teaBenches, racks, banks, taps, pier, parkBenches, hydrants, roadX, waterworks, pati, bigBell, lampRack, spout, ghat } from './plan.js';
 import { benchPlaces, torii, secondTree } from '../places.js';
 import { canWalk } from '../navigation.js';
 import { riverX, riverWidth } from '../landscape.js';
@@ -24,7 +24,7 @@ let table = null;
 /** id → { gate, spots, name, indoor, wade }, worked out once. */
 export function places() {
   if (table) return table; const t = {}, square = { x: plaza.x, z: plaza.z + 4 }, add = (id, name, gate, spots, more = {}) => { t[id] = { id, name, gate, spots, ...more }; };
-  for (const id in sites) {
+  for (const id in sites) if (id !== 'mandir') {
     const s = sites[id], spots = s.spots.map(p => ({ ...toWorld(s, p.x, p.z), turn: s.angle + p.turn, pose: p.pose, tag: p.tag, out: Math.abs(p.x) > s.w / 2 || Math.abs(p.z) > s.d / 2 }));
     add(id, s.name, doorOf(id), spots, { site: s, indoor: true, open: !!s.open, angle: s.angle });
     // Homes with paper doors shut are not looked into: people inside them are simply at home.
@@ -52,6 +52,14 @@ export function places() {
   add('pier', 'Fishing pier', { x: pier.from + .3, z: pier.z }, [{ x: pier.to - .8, z: pier.z, turn: E, pose: 'fish', tag: 'fish' }, { x: pier.to - 2.6, z: pier.z - .3, turn: N, pose: 'fish', tag: 'fish' }], { reach: 'pier' });
   { const { intake, basin, forebay } = waterworks; add('intake', 'The weir and its intake', { x: -9.6, z: -55.2 }, [{ x: intake.x + .5, z: intake.z - 1.5, turn: .35, pose: 'rake', tag: 'rack' }, { x: basin.x - 2, z: basin.z + 1.4, turn: E, pose: 'fork', tag: 'silt' }, { x: basin.x - 2, z: basin.z - 1.2, turn: E, pose: 'fork', tag: 'silt' }, { x: basin.x - 2, z: basin.z - 3, turn: E, pose: 'hoe', tag: 'silt' }, { x: -6.2, z: -55.6, turn: 1.2, pose: 'stand', tag: 'look' }]);
     add('forebay', 'The forebay', { x: forebay.x - 2.9, z: forebay.z + .4 }, [{ x: forebay.x - 1.95, z: forebay.z + 1.1, turn: E, pose: 'rake', tag: 'rack' }, { x: forebay.x - 1.95, z: forebay.z - .9, turn: E, pose: 'reach', tag: 'gate' }, { x: -10.1, z: -43.6, turn: E, pose: 'fork', tag: 'silt' }, { x: -9.3, z: -45.9, turn: E, pose: 'fork', tag: 'silt' }]); }
+  // The Shiva temple: before the door, round the gallery, out in the court, and along the lowest step, which is a bench for everybody.
+  { const M = sites.mandir, put = (x, z, turn, pose, tag, more) => ({ ...toWorld(M, x, z), turn: M.angle + turn, pose, tag, ...more }), foot = toWorld(M, 0, 5.55), out = (x, z) => toWorld(M, x, z), ends = { dx: out(1, 0).x - out(0, 0).x, dz: out(1, 0).z - out(0, 0).z };
+    add('mandir', M.name, foot, [...[[-.78, 2.12], [.78, 2.12], [0, 2.34]].map(([x, z]) => put(x, z, N, 'pray', 'pray')), ...[-1.85, 1.85].map(x => put(x, 2.24, N, 'pray', 'round')), put(0, .78, N, 'pour', 'altar', { kept: true }), put(0, 1.42, 0, 'bless', 'bless', { kept: true }), put(-1.25, 5.3, N, 'sweep', 'sweep', { kept: true, row: { ...ends, length: 2.5 } }), ...[[-1, 5.5], [-.34, 5.62], [.34, 5.62], [1, 5.5], [-1.02, 6.3], [1.02, 6.3], [-2.4, 5.5], [2.4, 5.5], [-2.3, 6.5], [2.3, 6.5]].map(([x, z]) => put(x, z, N, 'stand', 'aarti'))], { angle: M.angle });
+    add('ghanta', 'The temple bell', out(bigBell.lx, bigBell.lz + 1.9), [put(bigBell.lx, bigBell.lz + .68, N, 'ring', 'bell')], { angle: M.angle }); add('diyo', 'The lamp stand', out(lampRack.lx, lampRack.lz + 1.9), [-.5, .5].map(x => put(lampRack.lx + x, lampRack.lz + .74, N, 'offer', 'lamp')), { angle: M.angle });
+    add('hiti', 'The stone spout', out(spout.lx, 5.6), [put(spout.lx, spout.lz + spout.d / 2 + .3, N, 'wash', 'drink')], { angle: M.angle });
+    add('pethi', 'The temple steps', out(2.5, 5.45), [...[2.15, 2.85, 3.55, 4.2].flatMap(x => [put(-x, 4.67, S, 'sit', 'sit'), put(x, 4.67, S, 'sit', 'sit')]), ...[-3.1, -2.4, -.9, -.2, 1.3, 2].map(z => put(4.67, z, E, 'sit', 'sit')), ...[-.6, .1, 1.6, 2.3].map(z => put(-4.67, z, W, 'sit', 'sit'))], { angle: M.angle });
+    const under = (x, z, pose, tag) => ({ ...toWorld(pati, x, z), turn: pati.angle, pose, tag }); add('pati', 'The rest shelter', toWorld(pati, 0, 1.75), [...[[0, -.42], [-.85, -.36], [.85, -.36], [-1.65, -.05], [1.65, -.05]].map(([x, z]) => under(x, z, 'floor', 'sing')), ...[-1.75, -1.05, 1.05, 1.75].map(x => under(x, pati.d / 2 + .07, 'sit', 'listen'))], { angle: pati.angle });
+    const steps = (x, z, pose, tag) => ({ x, z, turn: W, pose, tag }); add('ghat', 'The steps to the river', { x: 9.9, z: ghat.z }, [steps(5.86, ghat.z + .35, 'scoop', 'draw'), steps(5.86, ghat.z - .5, 'scoop', 'float'), steps(5.86, ghat.z + 1.2, 'scoop', 'float'), steps(5.9, ghat.z - 1.25, 'scoop', 'float'), steps(7.4, ghat.z - .9, 'stand', 'look'), steps(7.4, ghat.z + .9, 'stand', 'look')]); }
   add('torii', 'Shrine gate', { x: torii.x, z: torii.z + 2.2 }, [{ x: torii.x - .5, z: torii.z + 1.4, turn: N, pose: 'pray', tag: 'pray' }, { x: torii.x + .6, z: torii.z + 1.7, turn: N, pose: 'pray', tag: 'pray' }]);
   parkBenches.forEach((b, i) => { const s = Math.sin(b.angle), c = Math.cos(b.angle); add(`seat${i}`, 'A bench', { x: b.x + s * 1, z: b.z + c * 1 }, [-.42, .42].map(o => ({ x: b.x + c * o + s * .02, z: b.z - s * o + c * .02, turn: b.angle, pose: 'sit', tag: 'sit' }))); });
   add('blossoms', 'Under the river cherry', { x: secondTree.x - 2.6, z: secondTree.z + 1 }, [{ x: secondTree.x - 2.4, z: secondTree.z + 1.2, turn: E, pose: 'stand', tag: 'look' }, { x: secondTree.x - 2.7, z: secondTree.z, turn: E, pose: 'stand', tag: 'look' }]);

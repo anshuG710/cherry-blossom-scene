@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { ground, earth, riverX, riverWidth } from './landscape.js';
-import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces } from './places.js';
+import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces, eastRoad } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { build } from './performance.js';
-import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, teaStall, racks, toWorld, taps, taken, waterBoxes, PADDY_BLOCK } from './village/plan.js';
+import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, teaStall, racks, toWorld, taps, taken, waterBoxes, court, ghat, PADDY_BLOCK } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
 const SIZE = 1228.8, CX = 0, CZ = -90;
@@ -41,7 +41,7 @@ export function groundPlan() {
   const pad = (x, z, w, d, angle) => { c.save(); c.translate(X(x), Z(z)); c.rotate(-angle); c.fillRect(-w / 2 * k, -d / 2 * k, w * k, d * k); c.restore(); };
   const line = (points, w) => { c.lineWidth = w * k; c.beginPath(); points.forEach(([x, z], i) => c[i ? 'lineTo' : 'moveTo'](X(x), Z(z))); c.stroke(); };
   const garden = [-18 + Math.sin(.3) * 5.8, -18 + Math.cos(.3) * 5.8], bridgeX = riverX(9), reach = riverWidth(9) + 4;
-  const left = [], right = []; for (let z = 24; z >= -56; z -= 2) { left.push([-26 + Math.sin((20 - z) / 1.8 * .22) * 3, z]); right.push([22 + Math.sin(z * .05) * 3, z]); }
+  const left = [], right = []; for (let z = 24; z >= -56; z -= 2) { left.push([-26 + Math.sin((20 - z) / 1.8 * .22) * 3, z]); right.push([eastRoad(z), z]); }
   const roads = () => {
     line(left, 1.15); line(right, 1.25);
     line([[bridgeX - reach, 9], [-6.6, 11.4], [torii.x, torii.z], [-8.2, 16], [-14, 18], left[2]], 1.5); line([[bridgeX + reach, 9], [18, 8.6], right[8]], 1.4);
@@ -55,7 +55,7 @@ export function groundPlan() {
     for (const s of Object.values(sites)) if (!hutPlaces.some(h => h.x === s.x) && s.kind !== 'temple') pad(s.x, s.z, s.w + .5, s.d + .5, s.angle);
     for (const p of [...paddies, ...plots, pond]) pad(p.x, p.z, p.w - .4, p.d - .4, 0); for (const b of channels) line(b.line, b.width + .5);
     pad(compost.x, compost.z, compost.w, compost.d, 0); pad(woodyard.x, woodyard.z, woodyard.w * .8, woodyard.d * .7, woodyard.angle); pad(reedbed.x, reedbed.z, reedbed.w - 1, reedbed.d - 1, 0);
-    for (const b of waterBoxes) pad(b.x, b.z, b.w, b.d, b.angle); for (const s of stalls) { const c = toWorld(s, 0, .6); pad(c.x, c.z, 2.9, 2.6, s.angle); } { const c = toWorld(teaStall, 0, 1.2); pad(c.x, c.z, 3.6, 4.4, teaStall.angle); } pad(racks.x, racks.z + .6, 3.6, 2, 0); for (const t of taps) disc(t.x, t.z, 1.1);
+    for (const b of waterBoxes) pad(b.x, b.z, b.w, b.d, b.angle); pad(court.x, court.z, court.w + .5, court.d + .5, 0); pad((ghat.to + ghat.landing) / 2 - .4, ghat.z, ghat.landing - ghat.to + 1.4, ghat.half * 2 + .7, 0); for (const s of stalls) { const c = toWorld(s, 0, .6); pad(c.x, c.z, 2.9, 2.6, s.angle); } { const c = toWorld(teaStall, 0, 1.2); pad(c.x, c.z, 3.6, 4.4, teaStall.angle); } pad(racks.x, racks.z + .6, 3.6, 2, 0); for (const t of taps) disc(t.x, t.z, 1.1);
     c.globalAlpha = .62; pad(playground.x + 1.6, playground.z + 1, 6.4, 9, 0); c.globalAlpha = 1; disc(sites.barn.x + 5, sites.barn.z, 2.6, .8); disc(pasture.x + 8, pasture.z - 4.4, 2.2, .7); disc(sites.coop.x + .4, sites.coop.z + 2.6, 2.4, .8);
   };
   const built = () => {

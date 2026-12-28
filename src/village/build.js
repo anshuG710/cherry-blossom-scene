@@ -25,6 +25,11 @@ const woven = (m, key, code) => extend(m, `woven-${key}`, {}, shader => {
     .replace('#include <color_fragment>', `#include <color_fragment>\nfloat weave=1.;vec2 bump=vec2(0.);vec3 tone=vec3(1.);{${code}}float worn=vnoise(vSpot.xz*3.1+vSpot.y*4.)*.6+vnoise(vSpot.zx*13.+vSpot.y*9.)*.4;diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.70)*tone*weave*(.78+.44*worn);`)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(bump.x,0.,bump.y,0.)).xyz);');
 });
+/** Things laid piece by piece: a pattern in world metres, along the wall or over the ground, with its own small relief. */
+const laid = (m, key, code) => extend(m, `laid-${key}`, { uSeason: shared.uSeason }, shader => {
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSeason;').replace('#include <color_fragment>', `#include <color_fragment>\nvec2 bump=vec2(0.);float along=abs(vFace.x)>.5?vPlace.z:vPlace.x;{${code}}`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nvec3 lean=abs(vFace.y)>.5?vec3(bump.x,0.,bump.y):abs(vFace.x)>.5?vec3(0.,bump.y,bump.x):vec3(bump.x,bump.y,0.);normal=normalize(normal+(viewMatrix*vec4(lean,0.)).xyz);');
+});
 export function villageMaterials() {
   if (more) return more; const base = buildingMaterials(), std = options => new THREE.MeshStandardMaterial({ vertexColors: true, ...options });
   more = {
@@ -38,8 +43,15 @@ export function villageMaterials() {
     solar: std({ roughness: .16, metalness: .35 }),
     soft: woven(std({ roughness: .97, side: THREE.DoubleSide }), 'soft', 'vec2 q=vec2(vSpot.x+vSpot.y*.7,vSpot.z+vSpot.y*.7);float seen=smoothstep(.006,.0012,fwidth(q.x)+fwidth(q.y));weave=mix(.80,.66+.34*(sin(q.x*1500.)*sin(q.y*1500.)*.5+.5),seen);bump=vec2(cos(q.x*1500.),cos(q.y*1500.))*.22*seen+(vec2(vnoise(vSpot.xz*21.+vSpot.y*17.),vnoise(vSpot.zy*23.+7.))-.5)*.34;tone=vec3(1.);'),
     sign: std({ roughness: .7 }),
+    // Old brick with hair-thin joints, flags with moss between them, small roof tiles of burnt clay, copper gilt long ago.
+    brick: weathered(laid(std({ roughness: .8 }), 'brick', 'vec2 q=vec2(along,vPlace.y)/vec2(.205,.056);float row=floor(q.y);q.x+=.5*mod(row,2.);vec2 id=vec2(floor(q.x),row),e=abs(fract(q)-.5);float seen=smoothstep(.030,.010,fwidth(vPlace.y)),joint=max(smoothstep(.47,.495,e.x),smoothstep(.41,.47,e.y));float t=hash21(id);vec3 body=mix(vec3(.20,.060,.035),vec3(.33,.115,.060),t);body=mix(body,vec3(.13,.045,.035),step(.86,hash21(id+7.)));body*=.82+.36*vnoise(vec2(along,vPlace.y)*31.);diffuseColor.rgb*=mix(vec3(.235,.079,.046),mix(body,vec3(.19,.135,.10),joint),seen);bump=vec2(smoothstep(.42,.5,e.x)*sign(fract(q.x)-.5),smoothstep(.36,.48,e.y)*sign(fract(q.y)-.5))*.55*seen+(vec2(hash21(id+3.),hash21(id+5.))-.5)*.16*seen;'), 'brick', { dirt: .3, streak: .22, foot: .45, tint: '#4a4a30' }),
+    paving: weathered(laid(std({ roughness: .82 }), 'paving', 'vec2 q=vec2(vPlace.x,vPlace.z)/vec2(.92,.58);float row=floor(q.y);q.x+=.5*mod(row,2.)+.21*sin(row*2.3);vec2 id=vec2(floor(q.x),row),e=abs(fract(q)-.5);float joint=max(smoothstep(.484,.497,e.x),smoothstep(.475,.495,e.y)),t=hash21(id),worn=vnoise(vPlace.xz*1.1),grain=vnoise(vPlace.xz*38.)*.5+vnoise(vPlace.xz*11.)*.5;vec3 body=mix(vec3(.20,.185,.16),vec3(.32,.30,.265),t)*(.74+.34*grain)*(.86+.24*worn);vec3 moss=mix(vec3(.10,.085,.06),vec3(.075,.10,.035),uSeason.y);diffuseColor.rgb*=mix(body,moss,joint*.9);diffuseColor.rgb=mix(diffuseColor.rgb,moss*1.2,smoothstep(.62,.86,vnoise(vPlace.xz*.7+4.))*.35*grain);bump=(vec2(vnoise(vPlace.xz*24.),vnoise(vPlace.zx*24.+9.))-.5)*.35+vec2(smoothstep(.47,.5,e.x)*sign(fract(q.x)-.5),smoothstep(.45,.5,e.y)*sign(fract(q.y)-.5))*.5;'), 'paving', { dirt: .3, streak: .1, foot: 0, tint: '#54513e' }),
+    terracotta: weathered(std({ color: '#74432f', roughness: .84, side: THREE.DoubleSide }), 'terracotta', { dirt: .6, streak: .35, foot: 0, tint: '#46482c' }),
+    carved: weathered(laid(std({ roughness: .86 }), 'carved', 'float g=vnoise(vec2(along,vPlace.y+vPlace.x*.3)*26.)*.5+vnoise(vec2(along*1.3,vPlace.z+vPlace.y)*7.)*.5;diffuseColor.rgb*=vec3(.47,.44,.385)*(.70+.6*g);bump=(vec2(vnoise(vec2(along,vPlace.y)*44.+3.),vnoise(vec2(vPlace.y,along)*44.+8.))-.5)*.5;'), 'carved', { dirt: .45, streak: .25, foot: .4, tint: '#454a30' }),
+    gilt: std({ roughness: .34, metalness: .86, side: THREE.DoubleSide }),
   };
-  for (const [name, m] of Object.entries(more)) m.name ||= name; more.glass.userData.glass = true; more.sign.map = signSheet(); return more;
+  for (const [name, m] of Object.entries(more)) m.name ||= name; more.glass.userData.glass = true; for (const m of [more.brick, more.paving, more.carved, more.gilt]) m.userData.own = true;          // too much their own to be merged with plain paint on small machines
+  more.sign.map = signSheet(); return more;
 }
 
 // ── Signs ────────────────────────────────────────────────────────────────────
@@ -136,4 +148,4 @@ export function woodstack(k, x, y, z, long, high, ry = 0) { const c = Math.cos(r
 /** Move a local pile of pieces to where it stands. `base` remembers its ground, so damp climbs walls from there. */
 export function settle(from, to, matrix, y) { const piles = from.merge(); for (const name in piles) { const g = piles[name]; g.applyMatrix4(matrix); g.setAttribute('base', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(y), 1)); (to[name] ??= []).push(g); } }
 export function raise(parent, piles, { name = '', shadow = true, still = true } = {}) { const materials = villageMaterials(), out = []; for (const key in piles) { const mesh = new THREE.Mesh(piles[key].length > 1 ? mergeGeometries(piles[key]) : piles[key][0], materials[key]); if (piles[key].length > 1) piles[key].forEach(g => g.dispose()); mesh.name = `${name} ${key}`; mesh.castShadow = shadow && key !== 'glass'; mesh.receiveShadow = true; mesh.userData.still = still; parent.add(mesh); out.push(mesh); } return out; }
-export { THREE, timber, slab, turned, sweep, kit, between, chance, shared, extend };
+export { THREE, timber, slab, turned, sweep, kit, between, chance, shared, extend, build };

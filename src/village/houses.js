@@ -3,6 +3,7 @@
 import { box, pipe, round, strand, paint, sign, wall, windowIn, gable, solarPanels, shell, ramp, shelves, table, crate, pot, timber, slab, turned, sweep, between, chance, THREE, thing, woodstack } from './build.js';
 import { irimoya, shoji, lattice } from '../joinery.js';
 import { sites } from './plan.js';
+import { mandir } from './shrine.js';
 
 const PI = Math.PI, H2 = PI / 2;
 /** Doors that slide: [from, to] along the front, set at depth z. Panels gather at one side when open. */
@@ -19,6 +20,7 @@ const kitchen = (f, x, y, z, w, ry = 0) => {                 // counter, sink, t
 };
 
 export const BUILD = {
+  mandir,
   // ── The shop: a merchant's house with the family upstairs ──
   store(c, f) {
     const w = 9, d = 7, F = .2, low = 2.75, top = 5.1, X = w / 2, Z = d / 2; shell(c, { w, d, F, top: low, floor: 'concrete', bays: 5, deep: 3 });

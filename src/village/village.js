@@ -2,9 +2,10 @@
 // that are too far away to see, hangs the doors, and tells the shaders how brightly each home is lit.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { sites, toWorld, siteAt, teaStall, POLES } from './plan.js';
+import { sites, toWorld, siteAt, teaStall, POLES, pati, ghat, spout, shrine } from './plan.js';
 import { ground } from '../landscape.js';
 import { BUILD } from './houses.js';
+import { shelter, steps, fountain } from './shrine.js';
 import { makeYards } from './yard.js';
 import { makeFields } from './fields.js';
 import { makeSchools } from '../schools.js';
@@ -27,7 +28,7 @@ const quarter = (x, z) => x < 12 ? z < -20 ? 'northwest' : 'west' : z < -6 ? 'no
 /** Which floor each quarter metre belongs to. Walls count as belonging too, so a paper window knows its own house. */
 function homeMap() {
   const S = 512, data = new Uint8Array(S * S * 4);
-  for (const id of IDS) { const s = sites[id], reach = Math.hypot(s.w, s.d) / 2 + 1, open = s.open && s.gap; for (let j = 0; j < S; j++) { const z = -76 + (j + .5) / 4; if (Math.abs(z - s.z) > reach + 2) continue; for (let i = 0; i < S; i++) { const x = -64 + (i + .5) / 4; if (Math.abs(x - s.x) > reach + 2) continue; const c = Math.cos(s.angle), n = Math.sin(s.angle), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c, ex = Math.abs(lx) - s.w / 2, ez = Math.abs(lz) - s.d / 2, at = (j * S + i) * 4;
+  for (const id of IDS) { const s = id === 'mandir' ? { ...sites[id], w: shrine.room * 2, d: shrine.room * 2, open: true, gap: [-shrine.door, shrine.door] } : sites[id], reach = Math.hypot(s.w, s.d) / 2 + 1, open = s.open && s.gap; for (let j = 0; j < S; j++) { const z = -76 + (j + .5) / 4; if (Math.abs(z - s.z) > reach + 2) continue; for (let i = 0; i < S; i++) { const x = -64 + (i + .5) / 4; if (Math.abs(x - s.x) > reach + 2) continue; const c = Math.cos(s.angle), n = Math.sin(s.angle), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c, ex = Math.abs(lx) - s.w / 2, ez = Math.abs(lz) - s.d / 2, at = (j * S + i) * 4;
     if (ex < .5 && ez < .5 + (lz > 0 ? 1.2 : 0)) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; if (ex < -.12 && ez < -.12) data[at + 1] = 255; }
     // Light falls out through an open front and fades over the first two metres of ground.
     if (open && lz > s.d / 2 - .2 && lz < s.d / 2 + 2.4 && lx > s.gap[0] - .5 && lx < s.gap[1] + .5) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; data[at + 1] = Math.max(data[at + 1], 200 * (1 - (lz - s.d / 2) / 2.4)); } } } }
@@ -55,6 +56,7 @@ export function makeVillage(scene, tier, world, river) {
     for (const d of made.doors) doors.push({ ...d, id, site: s, y, open: 0 }); for (const [lx, ly, lz, power, reach] of made.lamps) { const p = toWorld(s, lx, lz); lamps.push({ x: p.x, y: y + ly, z: p.z, power, reach, tall: 2, color: [1, .66, .36] }); }
     if (made.smoke) { const [lx, ly, lz, of] = made.smoke, p = toWorld(s, lx, lz); smoke.push({ x: p.x, y: y + ly, z: p.z, id, of }); } if (made.pool) pools.push({ ...made.pool, ...toWorld(s, made.pool.x, made.pool.z), y: y + made.pool.y });
   }
+  at(pati, shelter); at({ x: ghat.x, z: ghat.z, rim: 0 }, steps); at(spout, fountain);
   const strewn = {}, yards = makeYards(at, { world: strewn }); lamps.push(...yards.lamps); { const p = toWorld(teaStall, -1.18, .5); smoke.push({ x: p.x, y: ground(teaStall.x, teaStall.z) + 2.75, z: p.z, id: 'tea', of: 'tea' }); }
   for (const name in strewn) for (const g of strewn[name]) { g.computeBoundingSphere(); const { x, z } = g.boundingSphere.center, q = coarse[quarter(x, z)] ??= {}; if (!g.attributes.base) g.setAttribute('base', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(ground(x, z)), 1)); (q[name] ??= []).push(g); }
   for (const q in coarse) raise(root, coarse[q], { name: `village ${q}` });

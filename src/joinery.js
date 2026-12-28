@@ -275,6 +275,6 @@ export function buildingMaterials() {
 export function commonMaterials() {
   const s = buildingMaterials(), boards = s.wood.clone(), paint = aged(new THREE.MeshStandardMaterial({ roughness: .62, vertexColors: true, side: THREE.DoubleSide }), 'paint', { dirt: .3, streak: .25, foot: 0, tint: '#4c4632' });
   Object.assign(boards, { onBeforeCompile: s.wood.onBeforeCompile, customProgramCacheKey: s.wood.customProgramCacheKey, name: 'boards' }); boards.color.set('#ffffff');
-  return m => m === s.wood || m === s.grey ? boards : m.isMeshStandardMaterial && !m.map && m.emissive.getHex() === 0 ? paint : m;
+  return m => m.userData.own ? m : m === s.wood || m === s.grey ? boards : m.isMeshStandardMaterial && !m.map && m.emissive.getHex() === 0 ? paint : m;
 }
 export { range as between, rand as chance, aged as weathered };

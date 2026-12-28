@@ -1,15 +1,15 @@
 // How feet find their way: A* over a one-metre grid of the whole valley floor, then the corners pulled straight.
 // Worn ways cost least, so people keep to them and cut across the grass only when it is worth it, as real paths come about.
 import { canWalk, onBridge } from '../navigation.js';
-import { ways, plaza, plots, toLocal, roadX } from './plan.js';
-import { hutPlaces } from '../places.js';
+import { ways, plaza, plots, toLocal, roadX, inCourt } from './plan.js';
+import { hutPlaces, eastRoad } from '../places.js';
 
 const X0 = -63, Z0 = -58, W = 127, H = 109, STEP = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
 let cost = null;
 const col = x => Math.round(x - X0), rowOf = z => Math.round(z - Z0), at = (i, j) => j * W + i;
 
 /** The old roads of land.js, as lines. */
-const west = [], east = []; for (let z = 24; z >= -56; z -= 2) { west.push([-26 + Math.sin((20 - z) / 1.8 * .22) * 3, z]); east.push([22 + Math.sin(z * .05) * 3, z]); }
+const west = [], east = []; for (let z = 24; z >= -56; z -= 2) { west.push([-26 + Math.sin((20 - z) / 1.8 * .22) * 3, z]); east.push([eastRoad(z), z]); }
 const oldRoads = [west, east, [[1.5, 9], [-6.6, 11.4], [-7, 13], [-8.2, 16], [-14, 18], [-25, 20]], [[20, 9], [23.4, 8.6]], [[-6.6, 11], [-7.6, 4], [-6.6, -2.4]], [[-16.3, -12.4], [-21, -9], [-25, -4]], ...hutPlaces.map(h => { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? west : east; return [f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)]; })];
 
 /** Distance to the nearest way, stamped along every line instead of asked for in every cell. */
@@ -29,7 +29,7 @@ export function costGrid() {
     const x = X0 + i, z = Z0 + j; if (!canWalk(x, z) || bay(x, z)) continue;
     if (onBridge(x, z)) { grid[at(i, j)] = 1; continue; }
     const d = Math.min(near[at(i, j)], Math.max(0, Math.hypot(x - plaza.x, z - plaza.z) - plaza.r + 1));
-    let c = d < .9 ? 1 : d < 1.8 ? 1.35 : 2.1;
+    let c = d < .9 || inCourt(x, z) ? 1 : d < 1.8 ? 1.35 : 2.1;
     for (const p of plots) { const q = toLocal(p, x, z); if (Math.abs(q.x) < p.w / 2 && Math.abs(q.z) < p.d / 2) c = 5; }
     grid[at(i, j)] = c;
   }
