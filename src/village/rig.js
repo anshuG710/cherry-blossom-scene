@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { setJoint } from './troupe.js';
 import { clamp } from './random.js';
+import { BEAT, BAR, DRUM, CYMBAL } from './bells.js';
 
 const { sin, cos, PI, abs, max, min, floor } = Math, lerp = (a, b, t) => a + (b - a) * t, sm = x => { x = clamp(x); return x * x * (3 - 2 * x); };
 // A pose is 42 numbers: hips xyz · pelvis turn · trunk turn · head turn · two feet (x y z pitch open) · two hands (x y z bend twist roll elbow) · tool foot xyz and direction xyz.
@@ -58,6 +59,19 @@ export const POSES = {
   hose(P, t, a) { stand(P, t, a); trunk(P, .12, sin(t * .8) * .14); foot(P, 1, .15, 0, .24, 0, .1); foot(P, -1, .15, 0, -.20, 0, .4); look(P, -.1, sin(t * .8) * .14); hold(P, -.10 + sin(t * .8) * .06, 1.10, .22, .05, .22, 1, .06, .34); },
   water(P, t, a) { stand(P, t, a); trunk(P, .26, sin(t * .7) * .22); look(P, .4, sin(t * .7) * .22); hand(P, -1, .20, 1.0, .40, -.2, .7); hand(P, 1, .22, .96, .10, 0, .5); },
   hurt(P, t, a) { stand(P, t, a); trunk(P, .22 + a.stoop); look(P, .3); },
+  // At the temple. Songs keep the beat of bells.js, so that hands, drum and cymbals come together.
+  ring(P, t, a) { stand(P, t, a); const g = a.grip, k = a.tug ?? 0; trunk(P, .03 + .07 * k, .10); look(P, -.16 - .06 * k, 0); foot(P, 1, .13, 0, .10, 0, .2); if (g) hand(P, -1, -g.x, clamp((g.y + .10) - .06 * k, .9, 2.0), max(.18, g.z - .02), -.2, .8); else hand(P, -1, .06, 1.42 - .10 * k, .48, -.2, .8); hand(P, 1, .17, 1.12, .26, -.8, .5); },
+  offer(P, t, a) { stand(P, t, a); const c = tempo(t, a, 4.2), g = sm(c * 4) * sm((.8 - c) * 6); trunk(P, .20 + a.stoop); look(P, .34); hand(P, -1, lerp(.02, .10, g), lerp(1.06, .98, g), lerp(.34, .54, g), -.3, .7); hand(P, 1, .10, 1.02, .34, -.7, .6, .6); },
+  pour(P, t, a) { stand(P, t, a); const c = tempo(t, a, 6.4), g = sm(c * 4) * sm((.82 - c) * 6); trunk(P, .16 + .12 * g); look(P, .42 - .1 * g); hand(P, -1, .05, lerp(1.10, 1.30, g), lerp(.32, .56, g), -.2, .9, 0, -1.1 * g); hand(P, 1, .05, lerp(1.04, 1.16, g), lerp(.30, .48, g), -.5, .7); },
+  bless(P, t, a) { stand(P, t, a); const c = tempo(t, a, 5.2), dip = sm(c * 7) * sm((.30 - c) * 9), g = sm((c - .30) * 6) * sm((.84 - c) * 6); trunk(P, .06 + .10 * g + a.stoop, .10 * g); look(P, .18 + .2 * dip, .1 * dip); hand(P, -1, lerp(.24, lerp(.04, -.06, dip), max(g, dip)), lerp(.98, lerp(1.56, 1.13, dip), max(g, dip)), lerp(.12, lerp(.60, .36, dip), max(g, dip)), -.3 - .5 * g, .7); hand(P, 1, .12, 1.06, .34, -.9, .6, .9); },
+  aarti(P, t, a) { stand(P, t, a); const w = t * 2.1; trunk(P, .05, sin(w) * .06); look(P, .10, sin(w) * .10); hold(P, -.02 - sin(w) * .17, 1.24 - cos(w) * .16, .50, .02, 1, .10, .02, null); P[HAND[0] + 3] = -.5; hand(P, 1, .26, 1.34 + sin(t * 21) * .012, .26, -.5, .7, 0, sin(t * 21) * .42); },
+  scoop(P, t, a) { kneel(P, .50, .14); const c = tempo(t, a, 4.6), g = sm(c * 3.4) * sm((.86 - c) * 5); trunk(P, .52 + .36 * g); look(P, .30); for (const s of [-1, 1]) hand(P, s, .085, lerp(.44, .10, g), lerp(.50, .66, g), .1, .8, 0, s * .3); },
+  wash(P, t, a) { stand(P, t, a); const c = tempo(t, a, 3.6), g = sm((c - .52) * 8) * sm((.94 - c) * 9), rub = sin(t * 9) * .03; trunk(P, lerp(.62, .34, g)); hip(P, 1.0, -.07); look(P, lerp(.22, .10, g)); for (const s of [-1, 1]) hand(P, s, .045 + (1 - g) * rub * s, lerp(.80, 1.50, g), lerp(.62, .36, g), lerp(-.2, -1.5, g), .7); },
+  clapping(P, t, a) { stand(P, t, a); const b = ((t + .02) % (BEAT * 2)) / (BEAT * 2), k = 1 - max(0, 1 - min(b, 1 - b) * 4.2) ** 1.4, w = t / BAR * PI * 2; trunk(P, .03 + a.stoop, sin(w) * .05, sin(w) * .02); hip(P, 1.04 - .008 * (1 - k), 0, sin(w) * .02); look(P, .02 + .05 * (1 - k), sin(w * .5 + a.luck * 6) * .14); for (const s of [-1, 1]) hand(P, s, .018 + .13 * k, 1.27, .31 - .03 * k, -1.5, .9); },
+  singing(P, t, a) { POSES.floor(P, t, a); const b = ((t + .02) % (BEAT * 4)) / (BEAT * 4), k = 1 - max(0, 1 - min(b, 1 - b) * 5) ** 1.4, w = t / BAR * PI * 2; trunk(P, .05 + a.stoop * .5, sin(w * .5 + a.luck * 6) * .08, sin(w) * .035); look(P, -.06 + .05 * (1 - k), sin(w * .25 + a.luck * 5) * .3); for (const s of [-1, 1]) hand(P, s, .018 + .11 * k, .66, .33, -1.5, .9); },
+  madal(P, t, a) { POSES.floor(P, t, a); const at = (t / BEAT) % 8; let l = 0, r = 0; for (const [n, side, loud] of DRUM) { const d = at - n < -4 ? at - n + 8 : at - n, up = d < 0 ? sm((d + .75) / .5) * (1 - sm((d + .22) / .22)) : 0; if (side === 'left') l = max(l, up * loud); else r = max(r, up * loud); } const w = t / BAR * PI * 2; trunk(P, .13, sin(w) * .06, sin(w) * .03); look(P, .14, sin(w * .5) * .22); hand(P, 1, .33 + .13 * l, .54 + .05 * l, .27, -.5, .9, -.9); hand(P, -1, .33 + .11 * r, .55 + .06 * r, .27, -.5, .9, .9); },
+  jhyali(P, t, a) { POSES.floor(P, t, a); const at = (t / BEAT) % 8; let k = 1; for (const [n, loud] of CYMBAL) { const d = abs(at - n) > 4 ? 8 - abs(at - n) : abs(at - n); k = min(k, 1 - max(0, 1 - d * 1.9) * (.6 + .4 * loud)); } const w = t / BAR * PI * 2; trunk(P, .06, 0, sin(w) * .04); look(P, -.02, sin(w * .5 + 1) * .25); hand(P, -1, .02 + .11 * k, .70 + .05 * k, .34, -1.1, .9); hand(P, 1, .02 + .11 * k, .70 - .04 * k, .34, -1.1, .9); },
+  read(P, t, a) { POSES.floor(P, t, a); trunk(P, .16 + a.stoop * .4); look(P, .40, sin(t * .5 + a.luck) * .10); for (const s of [-1, 1]) hand(P, s, .15, .52, .32, -.8, .5, 0, s * .4); },
   wheels(P, t, a) { hip(P, .61 * a.k + .10, .03); pelvis(P, -.1); trunk(P, .02, 0); look(P, .02, sin(t * .2 + a.luck * 7) * .3 * (1 - a.pace)); foot(P, -1, .11, .10 * a.k, .50); foot(P, 1, .11, .10 * a.k, .50); const w = a.phase * .8, on = a.pace; for (const d of [-1, 1]) hand(P, d, lerp(.13, .30 * a.k, on), lerp(P[1] + .13, (.64 + sin(w) * .05) * a.k, on), lerp(.24, .08 + cos(w) * .20, on), lerp(-1.1, -.2, on), lerp(.25, .6, on)); },
 };
 /** What the arms do while carrying something, laid over any way of walking or standing. */
@@ -70,6 +84,7 @@ export const LOADS = {
   cane(P, a) { const w = sin(a.phase) * a.pace; hold(P, -.30, .02 + max(0, cos(a.phase + PI)) * .06 * a.pace, .16 - w * .28, 0, 1, -.10 + w * .12, .88 * a.k * .92, null); P[HAND[0] + 3] = -.6; },
   umbrella(P) { hold(P, -.20, 1.10, .24, .03, 1, -.10, .06, null); P[HAND[0] + 3] = -.9; P[HAND[0] + 6] = .3; },
   lantern(P) { hand(P, -1, .25, 1.02, .28, -.3, .4); },
+  thali(P) { for (const s of [-1, 1]) hand(P, s, .135, 1.12, .34, -1.2, .5, 0, s * .5); P[TRUNK] -= .02; }, gagri(P) { hand(P, -1, .33, 1.13, .13, -.2, 1.0); P[TRUNK + 2] += .06; P[HIP] += .02; },
 };
 
 const V = () => new THREE.Vector3(), e = new THREE.Euler(), v1 = V(), v2 = V(), mid = V(), aim = V(), hipV = V(), pole = V(), start = V(), from = V(), qP = new THREE.Quaternion(), qT = new THREE.Quaternion(), qH = new THREE.Quaternion(), qN = new THREE.Quaternion(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();

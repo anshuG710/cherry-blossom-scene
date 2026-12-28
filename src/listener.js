@@ -101,6 +101,7 @@ export function makeListener(bench, look = {}) {
    * hand first; `floor(x, z)` is the height of the bank under each foot. From 0 to 1 `p.step` carries them `stride` metres
    * forward, left foot first, while the root glides along evenly. Returns how far each hand fell short of its goal.
    */
+  const posed = (o, i) => o?.isQuaternion ? qHand.copy(qTorso).multiply(o) : o ? flat[i] : qTorso, qHand = new THREE.Quaternion();
   function angle(p, wristGoals, floor, open, stride = .4) {
     headphones.visible = false; const k = smooth(p.kneel), idle = performance.now() * .001, breath = Math.sin(idle * 1.5) * .009;
     hip.set(p.sway, lerp(1.022 - p.brace * .07, .44 - p.brace * .07, k), lerp(-.03 - p.brace * .05, .02 + p.brace * .10, k)); turn(qPelvis, .10 * p.lean + .30 * k, p.twist * .35, 0);
@@ -110,10 +111,12 @@ export function makeListener(bench, look = {}) {
     const near = floor(.14, .20 + .12 * k + zL), far = floor(-.15, -.16 - .15 * k + zR), ground = Math.min(near, far) * (1 - k) * .5 + floor(-.1, .05) * k; hip.y += ground; trunk(breath, 0);
     leg(1, goal.set(lerp(.14, .15, k), .128 + near + upL, lerp(.17, .30, k) + p.brace * .05 * (1 - k) + zL), 0, .2 + .2 * k);
     leg(-1, goal.set(-.15, .128 + far - .02 * k + upR, lerp(-.17, -.31, k) - p.brace * .09 * (1 - k) + zR), .22 * p.brace * (1 - k) + 1.05 * k, .3, lerp(.15, -1.6, k));
-    for (const s of [-1, 1]) { const i = side(s), end = arm(s, wristGoals[i], lerp(.55, .8, k), (Array.isArray(open) ? open[i] : open) ? flat[i] : qTorso); gap[i].subVectors(end, wristGoals[i]); }
+    for (const s of [-1, 1]) { const i = side(s), end = arm(s, wristGoals[i], lerp(.55, .8, k), posed(Array.isArray(open) ? open[i] : open, i)); gap[i].subVectors(end, wristGoals[i]); }
     return gap;
   }
-  Object.assign(api, { angle, grip, skin, mouth });
+  /** Something small worn on the forehead. */
+  const brow = mesh => { bones[HEAD].add(mesh); mesh.position.set(0, .062, .112).add(worn); mesh.rotation.x = -.16; };
+  Object.assign(api, { angle, grip, skin, mouth, brow });
   update(0);
   return api;
 }

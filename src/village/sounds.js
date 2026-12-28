@@ -1,13 +1,14 @@
 // What the village sounds like from where you stand. Every sound has a place: it is panned in three dimensions, loses
 // its treble with distance and behind walls, and leaves an echo in the valley. Who hammers, moos, chats or rings the bell
 // is read from the simulation; the sounds themselves are made here from oscillators and noise, with no recordings.
+import { templeSounds } from './bhajan.js';
 import { sites, plaza } from './plan.js';
 import { ground } from '../landscape.js';
 import { onBridge } from '../navigation.js';
 import { clamp, smooth } from './random.js';
 
 const TAU = Math.PI * 2, rand = Math.random, between = (a, b) => a + (b - a) * rand(), hypot = Math.hypot;
-export const BUILDINGS = Object.entries(sites).filter(([id]) => !['busstop', 'tower', 'temple'].includes(id)).map(([id, s]) => ({ id, x: s.x, z: s.z, c: Math.cos(s.angle), n: Math.sin(s.angle), w: s.w / 2, d: s.d / 2, r: hypot(s.w, s.d) / 2, open: s.open }));
+export const BUILDINGS = Object.entries(sites).filter(([id]) => !['busstop', 'tower', 'temple', 'mandir'].includes(id)).map(([id, s]) => ({ id, x: s.x, z: s.z, c: Math.cos(s.angle), n: Math.sin(s.angle), w: s.w / 2, d: s.d / 2, r: hypot(s.w, s.d) / 2, open: s.open }));
 
 /** How many buildings stand between two points; the one the sound comes from counts half, since doors and paper leak. */
 export function wallsBetween(ax, az, bx, bz) {
@@ -97,6 +98,7 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
   const due = {}, after = (key, wait) => { const now = ctx.currentTime; if (due[key] === undefined) { due[key] = now + rand() * wait; return false; } if (now < due[key]) return false; due[key] = now + wait * between(.85, 1.2); return true; };
   const WORK = { saw: ['saw', 1.05, 34], hoe: ['dig', 1.9, 26], fork: ['dig', 2.2, 26], scythe: ['swish', 1.5, 22], sweep: ['swish', 1.15, 22], water: ['pour', 1.7, 16], milk: ['milk', .62, 13], cook: ['knife', 2.6, 16], sow: ['dig', 3.2, 14], plant: ['step', 2.4, 14] };
   let bell = '', flying = 0; const turns = {}, settled = {};
+  const temple = templeSounds({ ctx, tone, wash, gain, noise, hold, slide, from, after, tail, vowels: VOWELS, make, steady, rand, between });
   /** Eight times a second. `state`: camera, world, village (the view), mist, rain. */
   function tick(state) {
     const { camera, world, village, wet = 0 } = state, at = ctx.currentTime + .03, e = camera.matrixWorld.elements, p = camera.position, L = ctx.listener; ear.x = p.x; ear.y = p.y; ear.z = p.z;
@@ -108,7 +110,7 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
       if (q.moving) { if (d < 13 && walkers < 4 && !q.wheels) { walkers++; if (after(`step ${q.id}`, clamp(.62 - a.speed * .06, .28, .6))) play('step', x, a.y, z, 13, .2, { wood: onBridge(x, z) ? 1 : 0, snow, wet: wet > .4 }); } continue; }
       if (q.doing) {
         if (q.pose === 'hammer') { if (after(`work ${q.id}`, q.at === 'workshop' ? .92 : .7) && Math.sin(ctx.currentTime * .35 + x) > -.55) play(q.at === 'workshop' && q.job === 'smith' ? 'anvil' : 'knock', x, y, z, 58, .5); } else if (q.at === 'woodyard' && ['stand', 'reach', 'hoe', 'chop'].includes(q.pose)) { if (after(`work ${q.id}`, 2.1)) play('chop', x, y, z, 60, .5); }
-        else if (WORK[q.pose]) { const [name, wait, reach] = WORK[q.pose]; if (after(`work ${q.id}`, wait)) play(name, x, y, z, reach, wait, name === 'step' ? { wet: 1 } : undefined); } else if (q.pose === 'pray') { if (after(`work ${q.id}`, 7)) play('clap', x, y, z, 30, 1); }
+        else if (WORK[q.pose]) { const [name, wait, reach] = WORK[q.pose]; if (after(`work ${q.id}`, wait)) play(name, x, y, z, reach, wait, name === 'step' ? { wet: 1 } : undefined); } else if (q.pose === 'pray' && q.at !== 'mandir') { if (after(`work ${q.id}`, 7)) play('clap', x, y, z, 30, 1); }
         if (q.pose === 'teach' && after(`talk ${q.id}`, 3.4)) play('speak', x, y, z, 24, 2, { pitch, n: 9, glad: .5, loud: .22 }); if (q.pose === 'play' && after(`talk ${q.id}`, 4.5)) play(rand() < .5 ? 'laugh' : 'speak', x, y, z, 36, 1.4, rand() < .5 ? pitch * 1.2 : { pitch: pitch * 1.25, n: 3, glad: 1, loud: .22 });
       }
       // At a stall: the two of them by turns while they settle a swap, the clink of the weights when it is done, and a cry when nobody comes.
@@ -118,6 +120,7 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
       if (q.talk && q.id < q.talk && after(`talk ${q.id}`, 3.1)) { const n = 4 + Math.floor(rand() * 8); play('speak', x, y, z, 17, 2.4, { pitch, n, glad: q.mood }); if (rand() < .22 * q.mood + (child ? .2 : 0)) play('laugh', x, y, z, 20, 1.2, pitch * 1.3); }
       if (q.talk && q.id > q.talk && after(`talk ${q.id}`, 3.7)) play('speak', x, y, z, 17, 2.2, { pitch, n: 3 + Math.floor(rand() * 6), glad: q.mood });
     }
+    temple.tick({ village, world, crowd, ear }, play);
     for (const e of village.anglers.events.splice(0)) play(e.name, e.x, e.y, e.z, 24, .5);
     // Animals.
     const B = village.beasts, light = now.hour > 5 && now.hour < 18.6; B.cows.forEach((c, i) => { if (after(`cow ${i}`, c.of && c.of.full < .4 ? 16 : 55)) play('moo', c.x, c.y + 1.2, c.z, 110, 2.6, .94 + i * .05); }); (B.calves ?? []).forEach((c, i) => { if (after(`calf ${i}`, 34)) play('moo', c.x, c.y + .8, c.z, 70, 2.4, 1.5); }); B.goats.forEach((g, i) => { if (after(`goat ${i}`, light ? 26 : 90)) play('bleat', g.x, g.y + .6, g.z, 60, 1); });

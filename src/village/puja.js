@@ -37,7 +37,7 @@ const oil = (w, kg) => take(w.market, 'mandir', 'goods', kg) >= kg * .5;
 export function ring(w, by, bell = 'big') { const k = w.mandir; k.rung++; k.last = { t: w.t, by, bell }; }
 export function lightLamp(w, by, n = 1) { const k = w.mandir; if (k.rack >= RACK || !oil(w, .008 * n)) return false; k.rack = Math.min(RACK, k.rack + n); k.lit = { t: w.t, by }; return true; }
 /** Something laid before the god: flowers show there, food goes to the kitchen pot. */
-export function offer(w, good, kg) { const k = w.mandir; put(w.market, 'mandir', good, kg); if (good === 'flower' || good === 'petals') k.flowers = clamp(k.flowers + kg * 1.6); k.given += kg; }
+export function offer(w, good, kg) { const k = w.mandir; if (GOODS[good]) put(w.market, 'mandir', good, kg); if (good === 'flower' || good === 'petals') k.flowers = clamp(k.flowers + kg * 1.6); k.given += kg; }
 export const PUJA = {
   /** A plate to take along: marigolds if the house has any, a handful of rice or fruit, a wick. */
   thali: { done(w, p) { const m = w.market, f = take(m, p.home, 'flower', .1), food = has(m, p.home, 'fruit') > DIET.fruit * 6 ? 'fruit' : 'rice', plenty = has(m, p.home, food) > DIET[food] * 4, kg = plenty ? take(m, p.home, food, .14) : 0; p.carry = { good: f > .02 ? 'flower' : food, kg: f > .02 ? f : kg, kind: 'thali', own: true, also: f > .02 && kg ? { good: food, kg } : null }; } },
@@ -90,7 +90,7 @@ export function service(w, p) {
   if (k.woken !== day && h < 10.5) out.push(task(9.5, 'waking the temple', wet || k.clean > .97 ? [] : step('mandir', 'sweep', 7, { act: 'brush', pose: 'sweep' }), step('ghat', 'draw', 2, { act: 'draw' }), step('mandir', 'altar', 11, { act: 'bathe', pose: 'pour' })));
   if (k.woken === day && h < 9.6) out.push(task(h < 6.6 || h > 7.6 ? 7.6 : 5.2, 'giving tika to whoever comes', step('mandir', 'bless', 42, { act: 'bless' })));
   if (h > 16.9 && h < 18 && k.trimmed !== day) out.push(task(9.2, 'filling the evening lamps', step('mandir', 'sweep', 5, { act: 'brush', pose: 'sweep' }), step('diyo', 'lamp', 12, { act: 'trim', pose: 'offer' }), step('mandir', 'bless', 40, { act: 'await' })));
-  if (h > 17.7 && h < 19.1 && k.held !== day) out.push(task(14, 'holding the evening aarti', step('mandir', 'altar', 45, { act: 'aarti', pose: 'aarti' }), step('pati', 'sing', 50, { act: 'sing', pose: 'jhyali' })));
+  if (h >= AARTI[0] - .1 && h < 19.1 && k.held !== day) out.push(task(14, 'holding the evening aarti', step('mandir', 'altar', 45, { act: 'aarti', pose: 'aarti' }), step('pati', 'sing', 50, { act: 'sing', pose: 'jhyali' })));
   if (has(m, 'mandir', 'goods') < .5 && h > 9 && h < 17 && has(m, 'store', 'goods') > 3) out.push(task(6.4, 'fetching oil and incense', step('store', 'buyer', 8, { act: 'supplies' }), step('mandir', 'altar', 4, { act: 'shelveOil' })));
   if (h > 9 && h < 17) { out.push(task(2.8, 'reading in the rest shelter', step('pati', 'sing', 45, { act: 'read', pose: 'read' }))); if (k.clean < .7 && !wet) out.push(task(4.2, 'sweeping the temple court', step('mandir', 'sweep', 22, { act: 'brush', pose: 'sweep' })));
     if (p.job === 'priest') out.push(task(2, 'at the shrine', step('torii', 'pray', 16)), task(1.8, 'sweeping the pagoda steps', step('temple', 'pray', 24, { act: 'sweep', pose: 'sweep' })), task(2.4, 'in the garden', step(home, 'garden', 40, { act: 'grow' }))); }
@@ -131,7 +131,7 @@ export function feast(w, p, f, { bad, child, H, front, wish }) {
 /** Every minute: oil burns, water dries on the stone, flowers fade. */
 export function tickTemple(w) {
   const k = w.mandir, { climate: c } = w; k.lamp = clamp(k.lamp - 1 / 560); k.water = clamp(k.water - 1 / 420); k.flowers = clamp(k.flowers - 1 / 1500); k.incense = clamp(k.incense - 1 / 55); k.clean = clamp(k.clean - .00035 - c.wind * .0006);
-  if (k.rack > 0 && w.dice.chance(k.rack / 95 * (1 + c.wind * .6 + c.storm * 4))) k.rack--; while (k.afloat.length && w.t - k.afloat[0].t > 160) k.afloat.shift(); if (k.aarti && !serving(w)) k.aarti = false;
+  if (k.rack > 0 && w.t - (k.lit?.t ?? -99) > 25 && w.dice.chance(k.rack / 95 * (1 + c.wind * .6 + c.storm * 4))) k.rack--; while (k.afloat.length && w.t - k.afloat[0].t > 160) k.afloat.shift(); if (k.aarti && !serving(w)) k.aarti = false;
 }
 /** Overnight: what was left before the god and not shared goes to the house that has least, and nobody says from where. */
 export function alms(w) {

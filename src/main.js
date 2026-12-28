@@ -43,6 +43,7 @@ import { makePail } from './pail.js';
 import { weigh, VARIETIES } from './angling.js';
 import { makeHearth } from './hearth.js';
 import { makeCookout } from './cookout.js';
+import { makeDevotee } from './village/devotee.js';
 import { makeReady } from './ready.js';
 import { makeJapan } from './japan.js';
 import { makeControls } from './controls.js';
@@ -116,6 +117,7 @@ const pad=makePad(),stream=makeStreamFish(scene),pail=makePail(scene,listener,st
 const outing={scene,avatar:listener,pad,pail,stream,walking,camera,controls,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
  begin(){villagers.leave();window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}$('walk-toggle').textContent='Walk around';panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}};
 const fishing=makeFishing({...outing,ecosystem,river,stones:meadow.stones,shoals:village.schools,open:(x,z)=>!village.crowd.actors.some(q=>q.seen&&Math.hypot(q.x-x,q.z-z)<1.1),grill:()=>cookout.start()}),cookout=makeCookout({...outing,fire,fish:()=>fishing.start()});
+const devotee=makeDevotee({world,village,avatar:listener,walking,say:pad.say,begin:()=>outing.begin(),tools:$('avatar-tools'),ready:()=>avatarUnlocked&&!listenShot&&!fishing.active&&!cookout.active});
 /** The visitor is up and about: the camera keeps close to them. */
 const atWork=()=>fishing.active||cookout.active,rested=()=>{fishing.cancel();cookout.cancel();},onFoot=()=>walking.enabled||atWork();
 // Yozakura: after dark warm lamps light the old cherry from below, at its foot, on the bank and from the water's edge.
@@ -398,7 +400,7 @@ function advance(rawDt){
   }
  }
  if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;controls.enableDamping=true;}}
- walking.update(dt);if(!frozen)zoom.update(dt);
+ walking.update(dt);devotee.update(dt);if(!frozen)zoom.update(dt);
  if(settings.cinematic)sweep(dt);
  if(!listenShot&&!frozen){if(!resetting)villagers.update(dt);controls.update(dt);}
  if(!listenShot&&!frozen)bounds();
@@ -448,7 +450,7 @@ function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))r
 let frozen=false;
 if(capture){
  // Deterministic stepping for the picture and regression scripts.
- window.__scene={villagers,world,hours,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,pail,stream,fire,pad,light,
+ window.__scene={devotee,villagers,world,hours,storm,ignite:(at,drill)=>startFire(world,at,drill),village,lite,shared,motes,air,fogbank,occluders,zoom,closeup,pick,solids,mirrored,pacer,advance,draw,sun,panel,ambience,listener,benches,ecosystem,sit,THREE,scene,camera,controls,renderer,settings,weather,skies:sky,post,cherries,meadow,river,land,petals,walking,fishing,cookout,pail,stream,fire,pad,light,
   view(p,t,fov){frozen=true;camera.position.set(...p);controls.target.set(...t);camera.lookAt(controls.target);if(fov){camera.fov=fov;camera.updateProjectionMatrix();}},
   set(values){for(const [key,value] of Object.entries(values))if($(key)){$(key).value=value;$(key).dispatchEvent(new Event('input'));}},
   weatherNow(name){weather.name=name;for(const key of ['rain','mist','storm','snow'])weather[key]=name===key?1:0;weather.grey=0;if(name==='thunder'){weather.rain=1;weather.storm=.8;weather.grey=.9;}weather.wet=weather.rain;weather.lying=name==='snow'?.85:0;light();},

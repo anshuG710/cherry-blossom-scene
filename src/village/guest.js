@@ -19,7 +19,7 @@ export function counters(w, at = null) {
   const out = []; for (const id of [...stalls.map(s => s.id), 'tea', 'store']) { const place = places()[id], keeper = keeperAt(w, id) ?? (id === 'store' ? w.people.find(p => p.job === 'shop' && p.doing && p.at === 'store') : null); if (keeper) out.push({ id, place, keeper, home: place.stall ? place.stall.home : id === 'tea' ? 'adhikari' : null, far: at ? Math.hypot(place.gate.x - at.x, place.gate.z - at.z) : 0 }); } return out.sort((a, b) => a.far - b.far);
 }
 /** What lies on this counter, as helpings. */
-export function onShow(w, id) { const s = w.market.stock[id] ?? {}, own = id === 'tea' ? ['milk', 'goods', 'wood'] : id === 'store' ? ['medicine', 'iron', 'wood'] : []; return Object.keys(LOTS).filter(g => !own.includes(g) && (s[g] ?? 0) > LOTS[g] * .5).map(g => ({ good: g, lots: Math.max(1, Math.floor(s[g] / LOTS[g])), words: amount(g, LOTS[g]) })); }
+export function onShow(w, id) { const s = w.market.stock[id] ?? {}, own = id === 'tea' ? ['milk', 'goods', 'wood'] : id === 'store' ? ['medicine', 'iron', 'wood'] : []; return Object.keys(LOTS).filter(g => !own.includes(g) && (s[g] ?? 0) >= LOTS[g]).map(g => ({ good: g, lots: Math.floor(s[g] / LOTS[g] + 1e-9), words: amount(g, LOTS[g]) })); }
 
 /** What the keeper makes of an offer. `want` and `give` are kilos by good; `cups` of tea. */
 export function judge(w, c, want, give, cups = 0) {
