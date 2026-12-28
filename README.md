@@ -65,8 +65,8 @@ Walking and looking around never wait for each other. Every device can be used a
 
 | | Walk | Run | Look around | Jump | What is close by | Zoom |
 | --- | --- | --- | --- | --- | --- | --- |
-| Keyboard | WASD, arrows | `Shift` | `Q` `E` `I` `K`, `J` `L` | `Space` | `F` | `+` `-` |
-| Mouse, touchpad | Click the ground | | Drag. While a walking key is down, moving the pointer is enough. **Free look** (`C`) needs no button at all; `Esc` gives the pointer back | | Click it | Scroll |
+| Keyboard | WASD, arrows. Two quick taps on `W` walk on without a key held; `W` or `S` once more stops | `Shift` | `Q` `E` `I` `K`, `J` `L` | `Space` | `F` | `+` `-` |
+| Mouse, touchpad | Click the ground | | Drag. While you walk, moving the pointer is enough, wherever it is on the page, or two fingers sideways on a touchpad. **Free look** (`C`) needs no button at all; `Esc` gives the pointer back | | Click it | Scroll |
 | Touch | Joystick, or tap the ground | Push the joystick past its edge | Drag with another finger | **Jump** | The button that appears | Pinch |
 | Gamepad | Left stick, d-pad | LB, RB or L3 | Right stick | A | X | LT, RT |
 
@@ -74,11 +74,11 @@ On a gamepad A also casts, strikes and reels, Y does the second thing by the riv
 
 **Controls** at the top of the page, or in **Tune**, changes the sensitivity of each device, the camera smoothing, the dead zone of the sticks, up and down the other way round, how the pointer turns the view, and every key. The choices are kept in the visitor's browser.
 
-**Does the view stop while you hold a key?** Many laptops switch the touchpad off while a key is down, so that a palm does not move the pointer. The system does this before the browser hears of it, and no website can undo it. The page says so when it notices, and **Controls › The view stops while I hold a key** tests it.
+**Does the view stop while you hold a key?** Many laptops switch the touchpad off while a key is down, so that a palm does not move the pointer. The system does this before the browser hears of it, and no website can undo it. So nobody has to hold one: **tap `W` twice and let go**, and you walk on while the touchpad turns the view. The page says so when it notices, and **Controls › The view stops while I hold a key** tests it.
 
 - **Windows:** Settings › Bluetooth & devices › Touchpad › Taps, set *Touchpad sensitivity* to *Most sensitive* ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-tuning-guidelines)).
 - **Linux:** turn off *Disable while typing* ([libinput](https://wayland.freedesktop.org/libinput/doc/latest/palm-detection.html)). On GNOME: `gsettings set org.gnome.desktop.peripherals.touchpad disable-while-typing false`
-- **Anywhere:** turn the view with `Q` and `E`, or use a mouse.
+- **Or** turn the view with `Q` and `E`, or use a mouse.
 
 **Photo mode** hides the page, and adds zoom, soft focus (tap what should be sharp) and a thirds grid. It saves a PNG up to 3200 pixels wide, or opens the share sheet on a phone.
 

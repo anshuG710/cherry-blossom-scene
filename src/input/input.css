@@ -25,6 +25,7 @@
 .controls-card{position:fixed;z-index:7;right:var(--edge);top:92px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 200px);overflow:auto;overscroll-behavior:contain;padding:20px 22px 22px;scrollbar-width:thin;scrollbar-color:#fff4e040 transparent;line-height:1.5}
 .controls-card :is(h3,summary){margin:22px 0 10px;font-size:13px;font-weight:600;color:var(--cream)}.controls-card summary{cursor:pointer;min-height:24px}.controls-card details:not([open]) summary{margin-bottom:0}
 .controls-card .c-note{margin:8px 0 0;font-size:13px;color:var(--soft)}.controls-card .c-note:empty{display:none}
+.controls-card .c-tip{margin:10px 0 0;font-size:14px}.controls-card .c-tip:empty{display:none}
 .c-ways{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:23px;background:#0f1a1a73}
 .c-ways button{min-height:40px;padding:0 6px;border:0;border-radius:20px;background:transparent;color:var(--soft);font-size:13px}.c-ways button[aria-pressed=true]{background:#fff4e0eb;color:var(--ink)}
 .c-slides{display:grid;gap:12px}.c-slides label{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px}.c-slides output{color:var(--soft);font-variant-numeric:tabular-nums}.c-slides input{grid-column:1/-1}
