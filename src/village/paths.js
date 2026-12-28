@@ -1,0 +1,83 @@
+// How feet find their way: A* over a one-metre grid of the whole valley floor, then the corners pulled straight.
+// Worn ways cost least, so people keep to them and cut across the grass only when it is worth it, as real paths come about.
+import { canWalk, onBridge } from '../navigation.js';
+import { ways, plaza, plots, toLocal, roadX } from './plan.js';
+import { hutPlaces } from '../places.js';
+
+const X0 = -63, Z0 = -58, W = 127, H = 109, STEP = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
+let cost = null;
+const col = x => Math.round(x - X0), rowOf = z => Math.round(z - Z0), at = (i, j) => j * W + i;
+
+/** The old roads of land.js, as lines. */
+const west = [], east = []; for (let z = 24; z >= -56; z -= 2) { west.push([-26 + Math.sin((20 - z) / 1.8 * .22) * 3, z]); east.push([22 + Math.sin(z * .05) * 3, z]); }
+const oldRoads = [west, east, [[1.5, 9], [-6.6, 11.4], [-7, 13], [-8.2, 16], [-14, 18], [-25, 20]], [[20, 9], [23.4, 8.6]], [[-6.6, 11], [-7.6, 4], [-6.6, -2.4]], [[-16.3, -12.4], [-21, -9], [-25, -4]], ...hutPlaces.map(h => { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? west : east; return [f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)]; })];
+
+/** Distance to the nearest way, stamped along every line instead of asked for in every cell. */
+function wayMap() {
+  const near = new Float32Array(W * H).fill(9);
+  const stampAt = (x, z, less) => { const i = col(x), j = rowOf(z); for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) { const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= W || J >= H) continue; const d = Math.hypot(X0 + I - x, Z0 + J - z) - less, n = at(I, J); if (d < near[n]) near[n] = d; } };
+  const line = (points, less) => { for (let i = 1; i < points.length; i++) { const [ax, az] = points[i - 1], [bx, bz] = points[i], n = Math.ceil(Math.hypot(bx - ax, bz - az) / .5) || 1; for (let k = 0; k <= n; k++) stampAt(ax + (bx - ax) * k / n, az + (bz - az) * k / n, less); } };
+  oldRoads.forEach(l => line(l, 0)); ways.forEach(w => line(w.line, w.width / 2 - .5)); line(Array.from({ length: 8 }, (_, i) => [roadX(44 + i), 44 + i]), .8);
+  return near;
+}
+/** What a step costs in every cell; 0 means nobody can stand there. */
+export function costGrid() {
+  if (cost) return cost; const grid = new Float32Array(W * H), near = wayMap();
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const x = X0 + i, z = Z0 + j; if (!canWalk(x, z)) continue;
+    if (onBridge(x, z)) { grid[at(i, j)] = 1; continue; }
+    const d = Math.min(near[at(i, j)], Math.max(0, Math.hypot(x - plaza.x, z - plaza.z) - plaza.r + 1));
+    let c = d < .9 ? 1 : d < 1.8 ? 1.35 : 2.1;
+    for (const p of plots) { const q = toLocal(p, x, z); if (Math.abs(q.x) < p.w / 2 && Math.abs(q.z) < p.d / 2) c = 5; }
+    grid[at(i, j)] = c;
+  }
+  return cost = grid;
+}
+// Walls are asked about every half metre, and each answer is kept.
+const known = new Uint8Array(W * H * 4);
+function free(x, z) { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2), n = j * W * 2 + i; if (i < 0 || j < 0 || i >= W * 2 || j >= H * 2) return false; if (!known[n]) known[n] = canWalk(X0 + i / 2, Z0 + j / 2) ? 1 : 2; return known[n] === 1; }
+
+// Search state is kept between calls: a stamp says which entries belong to this search.
+const best = new Float32Array(W * H), from = new Int32Array(W * H), seen = new Uint32Array(W * H), done = new Uint32Array(W * H); let stamp = 0;
+const heap = [], keys = [];
+function push(n, k) { let i = heap.length; heap.push(n); keys.push(k); while (i) { const p = (i - 1) >> 1; if (keys[p] <= k) break; heap[i] = heap[p]; keys[i] = keys[p]; i = p; } heap[i] = n; keys[i] = k; }
+function pop() { const top = heap[0], n = heap.pop(), k = keys.pop(), size = heap.length; if (size) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= size) break; if (c + 1 < size && keys[c + 1] < keys[c]) c++; if (keys[c] >= k) break; heap[i] = heap[c]; keys[i] = keys[c]; i = c; } heap[i] = n; keys[i] = k; } return top; }
+
+/** The nearest cell one can stand in, in case someone starts beside a wall. */
+function standing(x, z, grid) {
+  const i = col(x), j = rowOf(z); for (let r = 0; r < 5; r++) { let found = -1, near = 1e9; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= W || J >= H || !grid[at(I, J)]) continue; const d = Math.hypot(X0 + I - x, Z0 + J - z); if (d < near) { near = d; found = at(I, J); } } if (found >= 0) return found; } return -1;
+}
+const point = n => ({ x: X0 + n % W, z: Z0 + Math.floor(n / W) });
+/** What a straight line costs, or Infinity where something is in the way. */
+function direct(a, b, grid) {
+  const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / .5)); let sum = 0;
+  for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, c = grid[at(Math.min(W - 1, Math.max(0, col(x))), Math.min(H - 1, Math.max(0, rowOf(z))))]; if (!c || !free(x, z)) return Infinity; sum += c; }
+  return sum / (n + 1) * d;
+}
+/** Points from `start` (left out) to `end`, or null when there is no way. `rough` above 1 keeps wheels on the made ways. */
+/* `clear` is the visitor's own test for a straight step. */
+export function findPath(start, end, { clear = null, rough = 1 } = {}) {
+  const grid = costGrid(), s = standing(start.x, start.z, grid), e = standing(end.x, end.z, grid); if (s < 0 || e < 0) return null;
+  stamp++; heap.length = keys.length = 0; const goal = point(e), guess = n => { const dx = Math.abs(n % W - e % W), dz = Math.abs(Math.floor(n / W) - Math.floor(e / W)); return Math.max(dx, dz) + .4142 * Math.min(dx, dz); };
+  best[s] = 0; from[s] = -1; seen[s] = stamp; push(s, guess(s)); let found = false;
+  while (heap.length) {
+    const n = pop(); if (n === e) { found = true; break; } if (done[n] === stamp) continue; done[n] = stamp; const i = n % W, j = (n - i) / W;
+    for (const [dx, dz, l] of STEP) {
+      const I = i + dx, J = j + dz; if (I < 0 || J < 0 || I >= W || J >= H) continue; const m = at(I, J), c = grid[m]; if (!c || done[m] === stamp) continue;
+      if (dx && dz && (!grid[at(I, j)] || !grid[at(i, J)])) continue;                 // no squeezing past corners
+      const k = best[n] + l * ((c > 1 ? c * rough : c) + grid[n]) / 2; if (seen[m] === stamp && best[m] <= k) continue; best[m] = k; seen[m] = stamp; from[m] = n; push(m, k + guess(m));
+    }
+  }
+  if (!found) return null;
+  const raw = []; for (let n = e; n >= 0; n = from[n]) raw.push(point(n)); raw.reverse(); raw[raw.length - 1] = canWalk(end.x, end.z) ? { x: end.x, z: end.z } : goal;
+  const path = []; let here = { x: start.x, z: start.z }, i = raw.length > 1 ? 1 : 0;
+  if (clear && !clear(here, raw[i])) { path.push(raw[0]); here = raw[0]; }
+  // Pull the string tight, but only while the short cut is no dearer than the way it replaces.
+  while (i < raw.length) {
+    let far = i, along = 0, last = here; const limit = Math.min(raw.length, i + 26);
+    for (let k = i; k < limit; k++) { const p = raw[k], step = Math.hypot(p.x - last.x, p.z - last.z); along += step * (grid[at(Math.min(W - 1, Math.max(0, col(p.x))), Math.min(H - 1, Math.max(0, rowOf(p.z))))] || 1); last = p; if (direct(here, p, grid) <= along * 1.02 + .2 && (!clear || clear(here, p))) far = k; }
+    path.push(raw[far]); here = raw[far]; i = far + 1;
+  }
+  return path;
+}
+export const pathLength = (start, path) => { let sum = 0, p = start; for (const q of path) { sum += Math.hypot(q.x - p.x, q.z - p.z); p = q; } return sum; };

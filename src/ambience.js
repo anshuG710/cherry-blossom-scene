@@ -1,3 +1,5 @@
+import { villageSounds } from './village/sounds.js';
+import { build } from './performance.js';
 import { riverX, riverWidth } from './landscape.js';
 
 // Everything you hear outdoors is computed here: no recordings, no downloads, no services.
@@ -163,22 +165,22 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
   const set = (param, value, at, ease = .5) => param.setTargetAtTime(value, at, ease);
   /** `state` holds day, night, rain, mist, wind, gust, river, distance and bearing to the water, bearing of the view. */
   function tick(at, state) {
-    const { night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0 } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
+    const { warm = 1, night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0 } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
     set(riverGain.gain, (.05 + .60 * close) * (.30 + .55 * Math.min(1.7, river)) * (1 + rain * .2), at); set(riverPan.pan, bearing * .65 * step(1, 7, distance), at, .3); set(riverTone.frequency, 900 + 7500 * close, at); set(hiss.gain, .05 + .16 * river, at); if (loops.brook) set(loops.brook.playbackRate, .88 + .16 * river, at, 1);
     set(windGain.gain, .06 + .30 * blow ** 1.4 * (1 - mist * .4), at, .7); set(windTone.frequency, 210 + 260 * blow, at, .8); set(howlGain.gain, .10 * step(1.0, 2.3, blow), at, .9); set(howlTone.frequency, 480 + 330 * blow, at, 1.2);
-    set(leafGain.gain, .02 + .30 * step(.15, 1.9, blow), at, .45); set(rainGain.gain, rain * .52, at, .9); set(nightGain.gain, .85 * step(.12, .95, night) * (1 - rain * .75) * (1 - mist * .25), at, 2); set(wet.gain, 1 + mist * .5, at, 2);
-    const s = { light: 1 - step(.2, .65, night), night: step(.45, .95, night), rain, wind: blow, near: close, dusk: step(.60, .68, day) * (1 - step(.86, .93, day)), home };
+    set(leafGain.gain, .02 + .30 * step(.15, 1.9, blow), at, .45); set(rainGain.gain, rain * .52, at, .9); set(nightGain.gain, .85 * step(.12, .95, night) * warm * (1 - rain * .75) * (1 - mist * .25), at, 2); set(wet.gain, 1 + mist * .5, at, 2);
+    const s = { light: (1 - step(.2, .65, night)) * (.25 + .75 * warm), night: step(.45, .95, night), rain, wind: blow, near: close, dusk: step(.60, .68, day) * (1 - step(.86, .93, day)), home };
     for (const name in casts) {
       const [chance, least, most] = casts[name](s); if (due[name] === undefined) due[name] = at + between(1.5, least + 5); if (at < due[name]) continue; due[name] = at + between(least, most); if (rand() > chance) continue;
       const pan = Math.sin(rand() * TAU - yaw) * .85; songs[name](at + .05, { pan: name === 'plop' ? bearing * .7 : pan, far: between(.25, .95) });
     }
   }
-  return { tick, songs, footstep, tackle, crack, hearthSound, master };
+  return { tick, songs, footstep, tackle, crack, hearthSound, master, hall };
 }
 
 /** The live soundscape: silent until the first touch, quiet under music, asleep in a hidden tab. */
 export function makeAmbience() {
-  let ctx = null, nature = null, output = null, music = false, since = 1, listeners = [];
+  let ctx = null, nature = null, people = null, shell = null, output = null, music = false, since = 1, listeners = [];
   const saved = (() => { try { return JSON.parse(localStorage.getItem('safe-place-nature') || 'null'); } catch { return null; } })(), quiet = new URLSearchParams(location.search).has('capture');
   let volume = clamp(Number.isFinite(saved?.volume) ? saved.volume : .55), on = saved?.on !== false && !quiet;
   const loud = () => on ? volume * volume * 1.5 * (music ? .30 : 1) : 0, settle = (ease = .5) => { if (ctx) output.gain.setTargetAtTime(loud(), ctx.currentTime, ease); };
@@ -190,7 +192,8 @@ export function makeAmbience() {
     output = ctx.createGain(); output.gain.value = 0; output.connect(guard);
     // The loops are computed a few milliseconds at a time, between frames, so nothing stutters.
     const queue = [], next = () => { const until = performance.now() + 5; while (queue.length && performance.now() < until) if (queue[0].next().done) queue.shift(); if (queue.length) setTimeout(next, 24); };
-    nature = natureSounds(ctx, output, { later: work => queue.push(work) }); setTimeout(next, 60); settle(2.2);
+    // Walls: outdoors, wide open; under a roof the river, wind and rain come through dulled.
+    shell = ctx.createBiquadFilter(); shell.type = 'lowpass'; shell.frequency.value = 20000; shell.Q.value = .3; shell.connect(output); nature = natureSounds(ctx, shell, { later: work => queue.push(work) }); people = villageSounds(ctx, output, nature.hall, { fine: !build.lite, voices: build.lite ? 10 : 18 }); setTimeout(next, 60); settle(2.2);
   }
   for (const type of ['pointerup', 'touchend', 'keydown', 'click']) window.addEventListener(type, start, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on) ctx.resume(); });
@@ -200,6 +203,8 @@ export function makeAmbience() {
     get on() { return on; }, set on(v) { on = !!v; if (on && volume < .02) volume = .55; start(); if (ctx && on) ctx.resume(); settle(.25); store(); },
     get running() { return !!ctx && ctx.state === 'running'; }, onChange(f) { listeners.push(f); f(); },
     footstep(soaked) { if (nature && on && ctx.state === 'running') nature.footstep(ctx.currentTime + .01, soaked); },
+    /** Lightning's other half, once it has travelled here. */
+    thunder(bolt) { if (people && on && ctx.state === 'running') people.thunder(bolt); },
     tackle(kind, much = 1) { if (nature && on && ctx.state === 'running') nature.tackle[kind](ctx.currentTime + .005, much); },
     crack(strength) { if (nature && on && ctx.state === 'running') nature.crack(ctx.currentTime + .005, strength); },
     update(dt, state) {
@@ -208,7 +213,7 @@ export function makeAmbience() {
       const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
       for (let k = -4; k <= 4; k++) { const z = clamp(p.z + k * 4, -70, 45), x = riverX(z), w = riverWidth(z), dx = Math.sign(x - p.x) * Math.max(0, Math.abs(x - p.x) - w), d = Math.hypot(dx, z - p.z); if (d < best) { best = d; bx = dx; bz = z - p.z; } }
       const length = Math.hypot(bx, bz) || 1, home = 1 / (1 + (Math.hypot(p.x + 18, p.z + 17) / 11) ** 2);
-      nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
+      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) people.tick(state); nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
     },
   };
 }

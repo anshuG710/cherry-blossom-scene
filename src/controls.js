@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp;
 const hourNow = day => day < .33 ? 'golden' : day < .57 ? 'noon' : day < .77 ? 'sunset' : day < .9 ? 'dusk' : 'night';
 
 /** The dock (hours, weather, finer controls), nature volume, and photo mode. */
-export function makeControls({ settings, weather, camera, controls, canvas, post, ambience, mobile, walking, snapshot, full }) {
+export function makeControls({ hours: clock, settings, weather, camera, controls, canvas, post, ambience, mobile, walking, snapshot, full }) {
   const dock = document.querySelector('.dock'), dayInput = $('day'), touch = matchMedia('(pointer: coarse)').matches;
   const glyph = (button, name) => button.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -17,11 +17,12 @@ export function makeControls({ settings, weather, camera, controls, canvas, post
   canvas.addEventListener('pointerdown', () => closePicks());
 
   // ── Hours: the sun travels to the hour you choose instead of jumping there ──
-  const hours = [...document.querySelectorAll('[data-day]')]; let journey = null, own = false;
-  const show = () => { const now = hourNow(settings.day); for (const button of hours) { const on = hourNow(+button.dataset.day) === (journey ? hourNow(journey.to) : now); button.setAttribute('aria-pressed', String(on)); if (on) glyph(document.querySelector('#pick-hour .pick-open'), hourNow(+button.dataset.day)); } };
-  function setDay(value) { own = true; dayInput.value = value; dayInput.dispatchEvent(new Event('input', { bubbles: true })); own = false; }
-  for (const button of hours) button.addEventListener('click', () => { const to = +button.dataset.day; journey = { from: settings.day, to, at: 0, length: 1.6 + Math.abs(to - settings.day) * 4.5 }; closePicks(); show(); });
-  dayInput.addEventListener('input', () => { if (!own) journey = null; show(); }); show();
+  const hours = [...document.querySelectorAll('[data-day]')]; 
+  const show = () => { const now = hourNow(settings.day); for (const button of hours) { const on = hourNow(+button.dataset.day) === now && !clock.state.flowing; button.setAttribute('aria-pressed', String(on)); } glyph(document.querySelector('#pick-hour .pick-open'), now); };
+  // The village lives through the time in between: doors open, lamps come on, people walk home.
+  for (const button of hours) button.addEventListener('click', () => { closePicks(); clock.travel(+button.dataset.day); show(); });
+  const flow = document.querySelector('[data-flow]'); flow?.addEventListener('click', () => { closePicks(); clock.flow(); show(); }); clock.onChange(() => { flow?.setAttribute('aria-pressed', String(clock.state.flowing && !clock.state.travelling)); show(); }); flow?.setAttribute('aria-pressed', String(clock.state.flowing)); setInterval(() => { if (clock.state.flowing) show(); }, 1500);
+  dayInput.addEventListener('input', show); show();
 
   // ── Weather ──
   const skies = [...document.querySelectorAll('[data-weather]')];
@@ -81,7 +82,6 @@ export function makeControls({ settings, weather, camera, controls, canvas, post
   return {
     get photo() { return !!photo; }, collapse, closePhoto, openPhoto,
     update(dt) {
-      if (journey) { journey.at += dt; const t = clamp(journey.at / journey.length, 0, 1); setDay(THREE.MathUtils.lerp(journey.from, journey.to, t * t * (3 - 2 * t))); if (t === 1) journey = null; }
       if (!photo) return;
       const fov = wide * (tele / wide) ** lens.zoom, k = 1 - Math.exp(-dt * 9); if (Math.abs(camera.fov - fov) > .01) { camera.fov += (fov - camera.fov) * k; camera.updateProjectionMatrix(); }
       lens.focus = Math.exp(THREE.MathUtils.lerp(Math.log(lens.focus), Math.log(lens.aim), k)); post.settings.focus = lens.focus; post.settings.blur = full() ? lens.blur ** 1.4 * 1.6 * Math.min(2.2, 48 / camera.fov) : 0;

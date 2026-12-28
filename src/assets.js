@@ -26,6 +26,12 @@ import broadleaf from './assets/real/broadleaf-color.webp';
 import broadleafN from './assets/real/broadleaf-normal.webp';
 import rocksBin from './assets/real/rocks.bin';
 import creaturesBin from './assets/real/creatures.bin';
+import villageBin from './assets/real/village.bin';
+import propsBin from './assets/real/props.bin';
+import objectsC from './assets/real/objects-color.webp';
+import objectsS from './assets/real/objects-surface.webp';
+import smallObjectsC from './assets/real/lite/objects-color.webp';
+import smallObjectsS from './assets/real/lite/objects-surface.webp';
 import rocks from './assets/real/rocks-color.webp';
 import rocksN from './assets/real/rocks-normal.webp';
 import bark from './assets/real/bark-color.webp';
@@ -130,7 +136,7 @@ export async function loadAssets(skyNames, anisotropy, onProgress) {
   for (const key of skyNames) job(out.sky, key, out.loadSky(key));
   job(out.data, 'landNormal', texture(build.lite ? smallLandNormal : landNormal, { anisotropy })); job(out.data, 'landMask', texture(build.lite ? smallLandMask : landMask));
   job(out.data, 'open', texture(open, { mips: false }));
-  job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin));
+  job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin)); job(out.data, 'bodies', binary(villageBin)); job(out.data, 'props', binary(propsBin)); job(out.data, 'objects', texture(build.lite ? smallObjectsC : objectsC, { srgb: true, anisotropy: Math.min(4, anisotropy) })); job(out.data, 'objectSurface', texture(build.lite ? smallObjectsS : objectsS, { anisotropy: Math.min(4, anisotropy) }));
   await Promise.all(jobs);
   return out;
 }

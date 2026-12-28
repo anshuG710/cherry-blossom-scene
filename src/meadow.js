@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { hutPlaces } from './places.js';
+import { taken } from './village/plan.js';
 import table from './assets/real/rocks.json';
-import { shared, extend, translucent, matte, bakedNoise, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL } from './shared.js';
+import { shared, extend, translucent, matte, bakedNoise, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { packedNormals } from './materials.js';
 import { build } from './performance.js';
 
@@ -16,7 +17,7 @@ const range = (a, b) => a + (b - a) * rand();
 const bladeGLSL = `
         vec2 root=(fract(spot.xy-focus/tile+.5)-.5)*tile+focus;
         float bank=bankAt(root);vec4 plan=layoutAt(root);
-        float outside=smoothstep(60.,64.,abs(root.x))+smoothstep(-72.,-76.,root.y)+smoothstep(48.,52.,root.y);plan=mix(plan,vec4(1.,0.,0.,1.),clamp(outside,0.,1.));
+        float outside=smoothstep(60.,64.,abs(root.x))+smoothstep(-72.,-76.,root.y)+smoothstep(48.,52.,root.y);plan=mix(plan,beyondPlan(root),clamp(outside,0.,1.));
         vec2 cellId=floor(root*1.35);vec2 lean=hash22(cellId)-.5;                          // tussocks share a lean and a height
         float broad=vnoise(root*.11),mid=vnoise(root*.47+7.);
         float away=distance(root,cameraPosition.xz);
@@ -29,7 +30,7 @@ const bladeGLSL = `
         // A quadratic curve from the root, bent by habit, by wind and by anyone walking through.
         vec2 bend=facing.xz*(.22+.42*r.x)+lean*.55+breeze.xz*(.62+.35*spot.z)+vec2(quiver,quiver*.6);
         for(int k=0;k<4;k++){vec2 d=root-uPress[k].xy;float q=exp(-dot(d,d)*2.2)*uPress[k].z;bend+=normalize(d+1e-3)*q*1.7;tall*=1.-q*.45;}
-        bend*=1.+uWet*.55;float droop=dot(bend,bend);
+        bend*=1.+uWet*.55+uSeason.w*.9;tall*=1.-.62*smoothstep(.15,.9,uSeason.w);float droop=dot(bend,bend);
         vec3 stem=vec3(bend.x*t*t,t*(1.-.24*droop*t),bend.y*t*t)*tall;
         vec3 slope=normalize(vec3(2.*bend.x*t,1.-.48*droop*t,2.*bend.y*t));
         float w=blade.x*(.7+.6*r.y)*(1.+reed*.5)*(1.-pow(t,2.2))*mix(.5,1.,smoothstep(1.2,9.,away))*mix(.55,1.,smoothstep(0.,.35,t))*(1.+away*.026)*step(.001,tall);
@@ -50,22 +51,22 @@ function bladeField({ count, tile, segments, width, height, blades = 1, fade }) 
   const spot = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) { spot[i * 4] = rand(); spot[i * 4 + 1] = rand(); spot[i * 4 + 2] = rand(); spot[i * 4 + 3] = rand(); }
   g.setAttribute('spot', new THREE.InstancedBufferAttribute(spot, 4)); g.instanceCount = count;
-  const own = { focus: { value: new THREE.Vector2() }, tile: { value: tile }, blade: { value: new THREE.Vector4(width, height, fade[0], fade[1]) }, hole: { value: fade[2] || 0 }, uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet, uPress: shared.uPress, ...layout };
+  const own = { focus: { value: new THREE.Vector2() }, tile: { value: tile }, blade: { value: new THREE.Vector4(width, height, fade[0], fade[1]) }, hole: { value: fade[2] || 0 }, uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet, uPress: shared.uPress, uYear: shared.uYear, uSeason: shared.uSeason, ...layout };
   const material = build.lite ? liteBlades(own) : new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: .55, side: THREE.DoubleSide });
   if (!build.lite) extend(material, `blades${blades}`, own, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
       attribute vec4 spot;uniform vec2 focus;uniform float tile;uniform vec4 blade;uniform float hole;uniform float uWet;uniform vec3 uPress[4];
-      varying float vUp;varying vec4 vLeaf;varying vec3 vGround;
+      varying float vUp;varying vec4 vLeaf;varying vec3 vGround;uniform vec4 uSeason;
       ${hashGLSL}${windGLSL}${valleyGLSL}${layoutGLSL}`)
       .replace('#include <beginnormal_vertex>', bladeGLSL)
       .replace('#include <begin_vertex>', 'vec3 transformed=bladePoint;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;varying vec4 vLeaf;varying vec3 vGround;uniform float uWet;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vUp;varying vec4 vLeaf;varying vec3 vGround;uniform float uWet;' + seasonGLSL)
       .replace('#include <map_fragment>', `
         float dry=smoothstep(.3,.75,vLeaf.y);
         vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
         fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7);fresh*=.78+.5*vLeaf.w;
         fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
-        diffuseColor.rgb=mix(deep,fresh,pow(clamp(vUp,0.,1.),1.05));diffuseColor.rgb*=1.-.25*uWet;`)
+        diffuseColor.rgb=grassNow(mix(deep,fresh,pow(clamp(vUp,0.,1.),1.05)),vLeaf.w);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.72,.76,.82),smoothstep(.35,.9,uSeason.w)*smoothstep(.25,.8,vUp)*.8);diffuseColor.rgb*=1.-.25*uWet;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(.52,.28,uWet);')
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
       .replace('#include <aomap_fragment>', 'float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));reflectedLight.indirectDiffuse*=rootAO;reflectedLight.directDiffuse*=mix(.5,1.,rootAO);reflectedLight.indirectSpecular*=rootAO*.5;reflectedLight.directSpecular*=rootAO*.6;');
@@ -81,12 +82,12 @@ const UNSEEN = 'vec4 seen=projectionMatrix*viewMatrix*vec4(root.x,groundAt(root)
 function liteBlades(own) {
   return new THREE.ShaderMaterial({ name: 'blades', side: THREE.DoubleSide, uniforms: { ...leafUniforms(), ...own }, vertexShader: `
       attribute vec4 spot;uniform vec2 focus;uniform float tile;uniform vec4 blade;uniform float hole;uniform float uWet;uniform vec3 uPress[4];float vUp;vec4 vLeaf;vec3 vGround;
-      ${bakedNoise(hashGLSL)}${windGLSL}${valleyGLSL}${layoutGLSL}${leafGLSL()}
+      ${bakedNoise(hashGLSL)}${windGLSL}${valleyGLSL}${layoutGLSL}${leafGLSL()}${seasonGLSL}
       void main(){${bladeGLSL.replace('float b=position.z;vec2 r=', UNSEEN + 'float b=position.z;vec2 r=')}
         float dry=smoothstep(.3,.75,vLeaf.y);vec3 deep=mix(vec3(.050,.082,.018),vec3(.082,.098,.026),dry),fresh=mix(vec3(.120,.215,.030),vec3(.215,.265,.046),dry);
         fresh=mix(fresh,vec3(.36,.32,.14),step(.93,vLeaf.w)*.7)*(.78+.5*vLeaf.w);fresh=mix(fresh,vec3(.20,.24,.10),vLeaf.z*.6);
         float rootAO=mix(.40,1.,smoothstep(0.,.75,vUp));vec4 s=uShadeAt*vec4(rootPoint+vec3(0.,.25,0.),1.);vec3 q=s.xyz/s.w;float lit=q.x>.01&&q.y>.01&&q.x<.99&&q.y<.99&&q.z<1.?shadeTap(q.xy,q.z-.0015):1.;
-        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO*openAt(rootPoint,vec3(0.,1.,0.))),lit*mix(.5,1.,rootAO));vLight*=mix(deep,fresh,vUp)*(1.28-.32*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
+        leafLight(bladePoint,objectNormal,vec3(1.03,1.31,.29),vec3(rootAO*openAt(rootPoint,vec3(0.,1.,0.))),lit*mix(.5,1.,rootAO));vLight*=mix(grassNow(mix(deep,fresh,vUp),vLeaf.w),vec3(.72,.76,.82),smoothstep(.35,.9,uSeason.w)*vUp*.8)*(1.28-.32*uWet);gl_Position=projectionMatrix*viewMatrix*vec4(bladePoint,1.);}`,
     fragmentShader: `varying vec3 vLight;varying vec3 vAdd;void main(){gl_FragColor=vec4(vLight+vAdd,1.);${leafEnd}}` });
 }
 
@@ -146,8 +147,9 @@ export function makeMeadow(scene, assets, tier, land) {
     return mergeGeometries(parts);
   }
   const flowerMaterial = matte({ plain: true, vertexColors: true, roughness: .7, side: THREE.DoubleSide });
-  extend(flowerMaterial, 'flowers', { uTime: shared.uTime, uWind: shared.uWind }, shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${windGLSL}`).replace('#include <begin_vertex>', `#include <begin_vertex>
+  flowerMaterial.userData.bare = true; extend(flowerMaterial, 'flowers', { uTime: shared.uTime, uWind: shared.uWind, uFlora: shared.uFlora }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nuniform float uFlora;${windGLSL}`).replace('#include <begin_vertex>', `#include <begin_vertex>
+      {vec2 s=instanceMatrix[3].xz;transformed*=smoothstep(0.,.12,uFlora*1.12-fract(sin(dot(s,vec2(12.99,78.23)))*4375.5));}
       vec3 base=(instanceMatrix*vec4(0.,0.,0.,1.)).xyz;vec3 push=windAt(base.xz)*.34+vec3(sin(uTime*2.2+base.x*3.),0.,cos(uTime*1.9+base.z*3.))*.035*uWind;
       transformed+=transpose(mat3(instanceMatrix))*push*position.y*position.y*1.6;`);
   });
@@ -205,10 +207,10 @@ export function makeMeadow(scene, assets, tier, land) {
   const many = [210, 320, 640][tier];
   for (let i = 0; i < many; i++) {                             // boulders gather in groups at the bends
     const z = range(-140, 60), side = rand() > .5 ? 1 : -1, cluster = Math.sin(z * .37 + side * 2) * .5 + .5, off = range(-.75, .9) + (rand() < .25 ? range(0, 3) : 0), s = (.10 + .38 * rand() ** 2.6) * (.6 + cluster * .9);
-    if (Math.abs(z - 9) < 2.6 && off < 1) continue; place(riverX(z) + side * (riverWidth(z) + off), z, s, .32);
+    if (Math.abs(z - 9) < 2.6 && off < 1 || side < 0 && Math.abs(z - 29.5) < 4 || side < 0 && Math.abs(z - 39.4) < 2) continue; place(riverX(z) + side * (riverWidth(z) + off), z, s, .32);
   }
   for (let i = 0; i < 34; i++) { const z = range(-62, 40), side = i % 2 ? 1 : -1, r = range(.24, .62); if (Math.abs(z - 9) < 3) continue; const x = riverX(z) + side * riverWidth(z) * range(.6, .92); place(x, z, r, .30, .12); stones.push({ x, z, r }); }
-  for (let i = 0; i < 46; i++) { const x = range(-44, 46), z = range(-60, 40); if (Math.abs(x - riverX(z)) < riverWidth(z) + 3 || land.plan.grass(x, z) < .9) continue; place(x, z, range(.18, .62), .36); }
+  for (let i = 0; i < 46; i++) { const x = range(-44, 46), z = range(-60, 40); if (Math.abs(x - riverX(z)) < riverWidth(z) + 3 || land.plan.grass(x, z) < .9 || taken(x, z, 1)) continue; place(x, z, range(.18, .62), .36); }
   const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.userData.still = list.length > 0; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
 
   const forward = new THREE.Vector3(), gaze = new THREE.Vector3();

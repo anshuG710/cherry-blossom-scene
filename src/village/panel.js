@@ -1,0 +1,101 @@
+// The village in words and figures, and a card for whoever you tap. Everything shown is read from the simulation.
+import * as THREE from 'three';
+import { JOBS, kin } from './people.js';
+import { places } from './spots.js';
+import { LIMITS } from './works.js';
+import { SEASON_DAYS, sunTimes } from './calendar.js';
+import { sites } from './plan.js';
+import { startFire } from './world.js';
+import { sayHello, busyWith, placeName } from './talk.js';
+import { clamp } from './random.js';
+import { ground } from '../landscape.js';
+
+const h = (tag, props = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(props)) if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else if (v !== null && v !== undefined && v !== false) e.setAttribute(k, v === true ? '' : v); e.append(...kids.filter(k => k !== null && k !== undefined)); return e; };
+const clock = hour => { const m = Math.floor(hour * 60 + .001), f = n => String(n).padStart(2, '0'); return `${f(Math.floor(m / 60) % 24)}:${f(m % 60)}`; }, percent = v => `${Math.round(v * 100)}%`, round = (v, d = 0) => v.toLocaleString('en', { maximumFractionDigits: d });
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1), ago = (w, t) => { const days = Math.floor(w.t / 1440) - Math.floor(t / 1440); return days < 1 ? clock(t % 1440 / 60) : days < 2 ? 'Yesterday' : `${days} days ago`; };
+const WEATHER = c => c.storm > .5 ? 'thunderstorm' : c.snowfall > .1 ? 'snow' : c.rain > 1.5 ? 'rain' : c.rain > .1 ? 'showers' : c.mist > .5 ? 'mist' : c.cloud > .7 ? 'overcast' : c.cloud > .35 ? 'some cloud' : 'clear';
+
+/** One figure with its bar. The words carry the meaning; the bar only shows how much room is left. */
+function meter(name, value, text, low = false) { return h('div', { class: 'v-meter' }, h('span', {}, name), h('b', {}, low ? h('i', { class: 'v-low' }, '▾ low') : null, text), h('div', { class: 'v-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${clamp(value) * 100}%` }))); }
+/** A small line over the days so far, with the value of the day under the pointer. */
+function line(name, days, read, show) {
+  const W = 260, H = 44, values = days.map(read), top = Math.max(...values), low = Math.min(...values), span = top - low || top * .1 || 1, x = i => values.length > 1 ? i / (values.length - 1) * (W - 8) + 4 : W / 2, y = v => H - 6 - (v - low) / span * (H - 14), ns = 'http://www.w3.org/2000/svg', s = (t, a) => { const e = document.createElementNS(ns, t); for (const k in a) e.setAttribute(k, a[k]); return e; };
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `${name}: ${show(values[0])} on the first day shown, ${show(values.at(-1))} yesterday` }), path = s('polyline', { points: values.map((v, i) => `${x(i)},${y(v)}`).join(' ') }), dot = s('circle', { r: 4, cx: x(values.length - 1), cy: y(values.at(-1)) }), out = h('b', {}, show(values.at(-1)));
+  svg.append(s('line', { x1: 0, x2: W, y1: H - 1, y2: H - 1 }), path, dot); const at = i => { dot.setAttribute('cx', x(i)); dot.setAttribute('cy', y(values[i])); out.textContent = i === values.length - 1 ? show(values[i]) : `day ${days[i].day + 1}: ${show(values[i])}`; };
+  svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); at(Math.round(clamp((e.clientX - r.left) / r.width) * (values.length - 1))); }); svg.addEventListener('pointerleave', () => at(values.length - 1)); return h('div', { class: 'v-line' }, h('span', {}, name), out, svg);
+}
+
+export function makeVillagePanel({ world, village, hours, camera, controls, canvas, solids = null, busy = () => false, onFollow = () => {} }) {
+  const open = document.getElementById('village-open'), card = h('section', { id: 'village-card', class: 'feature-card village-card', 'aria-label': 'The village', hidden: true }), note = h('button', { class: 'village-note', hidden: true, type: 'button' }), place = document.querySelector('.place span:last-child'); document.body.append(card, note);
+  let tab = 'today', who = null, greeted = {}, said = '', due = 0, shown = '', followed = null, fly = null, told = world.news[0]?.t ?? 0, noteFor = 0; const at = new THREE.Vector3(), was = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), goal = new THREE.Vector3(), look = new THREE.Vector3(), sight = new THREE.Raycaster(); let peek = 0, clear = 0, ending = false;
+  const person = id => world.people.find(p => p.id === id), head = (eyebrow, title, back) => h('div', { class: 'v-head' }, back ? h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Back to the village', onclick: () => { who = null; tab = 'people'; said = ''; draw(); } }, '‹') : null, h('div', {}, h('p', { class: 'v-eyebrow' }, eyebrow), h('h2', {}, title)), h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Close', onclick: () => shut() }, '×'));
+
+  function today() {
+    const { now, climate: c, festival } = world, sun = sunTimes(now.turn), nextSeason = SEASON_DAYS - now.seasonDay, flowing = hours.state.flowing;
+    return [head(`${clock(now.hour)} · year ${now.year + 1}, day ${now.seasonDay + 1} of ${now.seasonName}`, now.date),
+      h('p', { class: 'v-lead' }, `${Math.round(c.temperature)}° and ${WEATHER(c)}. Sun from ${clock(sun.rise)} to ${clock(sun.set)}. ${now.rest ? 'A day of rest: market in the morning, no school.' : 'A working day.'}`),
+      festival ? h('p', { class: 'v-feast' }, `Today, ${festival.name}, from ${clock(festival.from)}.`) : null, flowing ? null : h('p', { class: 'v-quiet' }, 'The light is being held where you set it. Choose “Time flows” to let it move on.'),
+      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => { hours.travel(.24); } }, 'Next morning'), h('button', { type: 'button', onclick: () => { hours.skip(1); } }, 'Skip a day'), h('button', { type: 'button', onclick: () => { hours.skip(nextSeason); } }, `On to ${['summer', 'autumn', 'winter', 'spring'][now.season]}`)),
+      h('h3', {}, 'What people are saying'), h('ul', { class: 'v-news' }, ...world.news.slice(0, 7).map(n => h('li', { class: n.tone }, h('time', {}, ago(world, n.t)), n.text)))];
+  }
+  function people() {
+    const homes = world.homes.map(home => h('section', {}, h('h3', {}, `${home.name} · ${sites[home.place].name}`), h('ul', { class: 'v-people' }, ...home.members.map(id => { const p = person(id); return h('li', {}, h('button', { type: 'button', onclick: () => meet(id) }, h('i', { class: 'v-face', style: `--skin:${p.skin};--hair:${p.hair};--top:${p.top}`, 'aria-hidden': 'true' }), h('span', {}, h('b', {}, p.name), h('small', {}, cap(busyWith(world, p)))))); }))));
+    return [head(`${world.people.length} people, ${world.homes.length} homes`, 'Who lives here'), h('p', { class: 'v-quiet' }, 'Tap a name, or anyone you see out in the valley.'), ...homes];
+  }
+  function figures() {
+    const s = world.sums(), w = world.works, m = world.market, wild = world.wild, y = world.history, cows = world.herd.cows.length, made = w.hydro + w.solar;
+    return [head('How the village is doing', 'Living here'),
+      h('h3', {}, 'Food and money'), meter('Food in store', s.foodDays / 90, `${Math.round(s.foodDays)} days`, s.foodDays < 10), meter('Grown here', s.homegrown, percent(s.homegrown)), h('p', { class: 'v-row' }, h('span', {}, 'Rice in the storehouse'), h('b', {}, `${round(s.rice)} kg`)), h('p', { class: 'v-row' }, h('span', {}, 'Village fund'), h('b', {}, `¥${round(m.money.village)}`)), h('p', { class: 'v-row' }, h('span', {}, 'Sold to town, bought from town'), h('b', {}, `${round(m.exported)} kg, ${round(m.imported)} kg`)),
+      h('h3', {}, 'Water, power, repair'), meter('Drinking water', w.tank / LIMITS.tank, `${round(w.tank)} of ${LIMITS.tank} m³`, w.tank < LIMITS.reserve * 1.3), meter('Battery', w.battery / LIMITS.battery, `${round(w.battery)} of ${LIMITS.battery} kWh`, w.battery < 12), h('p', { class: 'v-row' }, h('span', {}, 'Water wheel and sun, against use'), h('b', {}, `${round(made, 1)} kW, ${round(w.load, 1)} kW`)), meter('Buildings in repair', Object.values(world.build).reduce((a, b) => a + b, 0) / Object.keys(world.build).length, percent(Object.values(world.build).reduce((a, b) => a + b, 0) / Object.keys(world.build).length)),
+      h('h3', {}, 'People'), meter('Contentment', s.mood, percent(s.mood), s.mood < .45), meter('Health', s.health, s.sick ? `${percent(s.health)}, ${s.sick} ill` : percent(s.health), s.health < .6),
+      h('h3', {}, 'Living things'), meter('Variety of wild life', wild.variety, percent(wild.variety), wild.variety < .4), meter('Clean river', wild.river, percent(wild.river), wild.river < .5), h('p', { class: 'v-row' }, h('span', {}, 'Fish between bridge and mill'), h('b', {}, round(wild.fish))), h('p', { class: 'v-row' }, h('span', {}, 'Cows, goats, hens'), h('b', {}, `${cows}, ${world.herd.goats}, ${world.herd.hens}`)),
+      ...(y.length > 2 ? [h('h3', {}, `The last ${y.length} days`), line('Food in store', y, d => d.food, v => `${Math.round(v)} days`), line('Contentment', y, d => d.mood, percent), line('Fish', y, d => d.fish, v => round(v))] : []),
+      h('h3', {}, 'Safety'), h('p', { class: 'v-quiet' }, 'Eight volunteers, seven hydrants, and a third of the tank kept back for fire.'), h('div', { class: 'v-actions' }, h('button', { type: 'button', disabled: !!world.fire, onclick: () => { startFire(world, ['homeE1', 'workshop', 'hall', 'store'][world.fires % 4], true); draw(); } }, world.fire ? world.fire.drill ? 'Drill under way' : 'Fire!' : 'Hold a fire drill'))];
+  }
+  function someone(p) {
+    const n = p.needs, home = world.homes.find(q => q.id === p.home), where = placeName(world, p), near = world.people.filter(q => q !== p).map(q => ({ q, tie: kin(p, q), bond: world.bonds[[p.id, q.id].sort().join('+')] ?? (q.home === p.home ? .5 : 0) })).filter(o => o.tie !== 'friend' || o.bond > .31).sort((a, b) => (b.q.home === p.home) - (a.q.home === p.home) || b.bond - a.bond).slice(0, 6);
+    return [head(`${cap(JOBS[p.job])}, ${p.age} · ${home.name} home`, p.name, true), h('p', { class: 'v-lead' }, `${cap(busyWith(world, p))}${where && !p.away ? `, ${where}` : ''}.`), h('p', { class: 'v-quiet' }, p.about),
+      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => { greeted[p.id] = (greeted[p.id] ?? -1) + 1; said = sayHello(world, p, greeted[p.id]); const a = village.crowd.of(p.id); if (a) { a.met = -99; a.greet = 0; } draw(); } }, 'Say hello'), h('button', { type: 'button', 'aria-pressed': String(followed === p.id && !ending), disabled: !!p.away, onclick: () => followed === p.id && !ending ? release() : follow(p.id) }, followed === p.id && !ending ? 'Stop following' : 'Walk along')),
+      said ? h('blockquote', { 'aria-live': 'polite' }, said) : null, h('h3', {}, 'How they are'), meter('Fed', n.food, percent(n.food), n.food < .25), meter('Rested', n.rest, percent(n.rest), n.rest < .22), meter('Company', n.company, percent(n.company), n.company < .22), meter('Joy', n.fun, percent(n.fun), n.fun < .15), meter('Health', p.health, p.sick > .1 ? 'a cold' : percent(p.health)),
+      h('h3', {}, 'Close to'), h('ul', { class: 'v-ties' }, ...near.map(({ q, tie }) => h('li', {}, h('button', { type: 'button', onclick: () => meet(q.id) }, q.name, h('small', {}, tie))))), ...(p.log.length ? [h('h3', {}, 'Lately'), h('ul', { class: 'v-news' }, ...p.log.slice(0, 5).map(l => h('li', {}, h('time', {}, ago(world, l.t)), l.text)))] : [])];
+  }
+  const TABS = { today: ['Today', today], people: ['People', people], figures: ['Figures', figures] };
+  function draw() {
+    if (card.hidden) return; const p = who && person(who), key = p ? p.id : tab, keep = key === shown ? card.scrollTop : 0, focus = card.contains(document.activeElement) ? [...card.querySelectorAll('button')].indexOf(document.activeElement) : -1; shown = key;
+    card.replaceChildren(...(p ? someone(p) : TABS[tab][1]()).filter(Boolean), ...(p ? [] : [h('nav', { class: 'v-tabs', 'aria-label': 'Village pages' }, ...Object.entries(TABS).map(([id, [name]]) => h('button', { type: 'button', 'aria-pressed': String(id === tab), onclick: () => { tab = id; draw(); } }, name)))])); card.scrollTop = keep; if (focus >= 0) card.querySelectorAll('button')[focus]?.focus({ preventScroll: true });
+  }
+  function show() { card.hidden = false; open?.setAttribute('aria-expanded', 'true'); document.body.classList.add('with-village'); draw(); } function shut() { card.hidden = true; who = null; said = ''; release(); open?.setAttribute('aria-expanded', 'false'); document.body.classList.remove('with-village'); }
+  function meet(id) { who = id; said = ''; show(); if (followed && followed !== id) follow(id); }
+
+  // ── Walking along with somebody ──
+  // On a phone they stand above the card.
+  function spotOf(id) { const a = village.crowd.of(id); return a && !a.p.away ? at.set(a.x, a.y + a.size * 1.45 - (innerWidth <= 700 ? .95 : 0), a.z) : null; }
+  /** Stand a few steps in front of them; for somebody indoors, out in front of the open side of the house. */
+  function follow(id) {
+    const p = spotOf(id); if (!p) return; const q = person(id), s = q.inside && q.at ? sites[q.at] : null, angle = s ? s.angle + .25 : (village.crowd.of(id).yaw ?? 0) + .65, far = s ? s.d / 2 + 5.2 : 4.6; followed = id; ending = false; from.copy(camera.position); aim.copy(controls.target); goal.set(Math.sin(angle) * far, s ? .75 : .55, Math.cos(angle) * far); was.copy(p); fly = { at: 0, long: clamp(from.distanceTo(p) / 26, 1.2, 3.4) }; onFollow(true); draw();
+  }
+  /** Let go. Halfway there the camera still finishes its flight, rather than stopping in somebody's roof. */
+  function release(now = false) { if (!followed) return; if (fly && !now) { if (!ending) { ending = true; draw(); } return; } ending = false; followed = null; fly = null; onFollow(false); draw(); }
+  function trail(dt) {
+    if (!followed) return; const p = spotOf(followed); if (!p) { release(true); return; }
+    if (fly) { fly.at += dt / fly.long; const u = clamp(fly.at), e = u * u * (3 - 2 * u); look.copy(p).add(goal); look.y = Math.max(look.y, ground(look.x, look.z) + 1.1); camera.position.lerpVectors(from, look, e); camera.position.y += Math.sin(u * Math.PI) * Math.min(9, from.distanceTo(look) * .16); controls.target.lerpVectors(aim, p, e); if (u >= 1) { fly = null; if (ending) { release(true); return; } } }
+    else { const k = 1 - Math.exp(-dt * 5); look.copy(p).sub(controls.target).multiplyScalar(k); if (look.lengthSq() < 900) { controls.target.add(look); camera.position.add(look); } }
+    // Something in between, such as a wall or a post: come round to this side of it.
+    if (!fly && solids && (peek += dt) > .12) { peek = 0; look.copy(camera.position).sub(controls.target); const far = look.length(); sight.set(controls.target, look.normalize()); sight.near = .5; sight.far = far; const hit = solids.cast(sight.ray); clear = hit && hit.point.distanceTo(controls.target) < far ? Math.max(1.3, hit.point.distanceTo(controls.target) - .35) : 0; } if (clear) { look.copy(camera.position).sub(controls.target); const far = look.length(); if (far > clear) camera.position.copy(controls.target).add(look.multiplyScalar((far + (clear - far) * Math.min(1, dt * 6)) / far)); }
+    was.copy(p);
+  }
+
+  // A tap on somebody opens their card. The event is marked, so walking there isn't also begun.
+  let press = null; const mouse = new THREE.Vector2(), caster = new THREE.Raycaster(); canvas.addEventListener('pointerdown', e => { press = e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; }, true);
+  canvas.addEventListener('pointerup', e => { if (!press || busy() || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8 || e.timeStamp - press.t > 500) return; const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); caster.setFromCamera(mouse, camera); const a = village.crowd.pick(caster); if (a) { e.villager = true; meet(a.p.id); } }, true);
+  let hover = 0; canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons || e.timeStamp - hover < 90) return; hover = e.timeStamp; const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); caster.setFromCamera(mouse, camera); const a = busy() ? null : village.crowd.pick(caster, 45); canvas.style.cursor = a ? 'pointer' : ''; canvas.title = a ? a.p.name : ''; });
+  open?.addEventListener('click', () => card.hidden ? show() : shut()); note.addEventListener('click', () => { note.hidden = true; tab = 'today'; who = null; show(); }); window.addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) shut(); });
+  return {
+    meet, follow, release, show, shut, get following() { return followed; }, leave() { release(true); },
+    update(dt) {
+      trail(dt); due += dt; noteFor -= dt; if (noteFor < 0 && !note.hidden) note.hidden = true; if (due < 1) return; due = 0; if (!card.hidden && !card.matches(':active')) draw(); if (place) place.textContent = `${world.now.date}, ${world.now.seasonName}`.toUpperCase();
+      // Only what a passer-by would notice is said out loud: the bell, and feasts.
+      const news = world.news[0]; if (news && news.t > told) { told = news.t; if (/fire|drill|lantern|festival|blossom/i.test(news.text) && card.hidden) { note.textContent = news.text; note.className = `village-note ${news.tone}`; note.hidden = false; noteFor = 9; } }
+    },
+  };
+}

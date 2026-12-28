@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import table from './assets/real/cherry.json';
-import { shared, windGLSL, hashGLSL, extend, translucent, leafGLSL, leafUniforms, leafEnd } from './shared.js';
+import { shared, windGLSL, hashGLSL, extend, translucent, leafGLSL, leafUniforms, leafEnd, seasonGLSL } from './shared.js';
 import { build as made } from './performance.js';
 import { scan } from './materials.js';
 
@@ -16,7 +16,7 @@ vec3 sway(vec3 world,float flex,float phase){
  d+=vec3(quick,.55*sin(uTime*2.6+phase*31.),cos(uTime*2.8+phase*17.))*.035*strength;
  d.y-=dot(d.xz,d.xz)*.35;return d*flex*mix(.12,1.,smoothstep(.2,uClose.w*2.+1.,distance(world,uClose.xyz)));}
 `;
-const uniforms = () => ({ uTime: shared.uTime, uWind: shared.uWind, uSight: shared.uSight, uClose: shared.uClose });
+const uniforms = () => ({ uTime: shared.uTime, uWind: shared.uWind, uSight: shared.uSight, uClose: shared.uClose, uYear: shared.uYear, uSeason: shared.uSeason });
 const never = { value: new THREE.Vector4(0, -1e4, 0, 0) };      // shadows keep every spray, however near the camera is
 
 function readTree(buffer, tree) {
@@ -118,10 +118,10 @@ function sprayGeometry(flowers, cupped) {
   return { corner: new THREE.Float32BufferAttribute(corner, 3), card: new THREE.Float32BufferAttribute(card, 4), cell: new THREE.Float32BufferAttribute(cell, 2), index };
 }
 const sprayGLSL = `
-attribute vec3 corner;attribute vec4 card;attribute vec2 cell;
+attribute vec3 corner;attribute vec4 card;attribute vec2 cell;uniform vec4 uYear;
 attribute vec4 cluster;attribute vec4 aim;attribute vec2 flex;
 uniform vec3 boxLow;uniform vec3 boxSize;uniform vec3 crownCentre;uniform vec3 crownSize;uniform float spread;uniform float flowerSize;uniform vec4 uSight;
-varying vec2 vCell;varying vec4 vBloom;varying vec3 vCrown;
+varying vec2 vCell;varying vec4 vBloom;varying vec3 vCrown;varying float vLeafy;
 vec3 sprayPosition;vec3 sprayNormal;
 void placeSpray(mat4 toWorld){
  vec3 origin=boxLow+cluster.xyz*boxSize;float size=cluster.w*1.3*smoothstep(uClose.w*.72,uClose.w+1e-3,distance((toWorld*vec4(origin,1.)).xyz,uClose.xyz));
@@ -131,13 +131,14 @@ void placeSpray(mat4 toWorld){
  float roll=h.x*6.283;mat3 basis=mat3(side*cos(roll)+up*sin(roll),dir,up*cos(roll)-side*sin(roll));
  vec3 out3=normalize(basis*card.xyz);
  vec2 k=hash22(vec2(cell.y*57.+h.y*91.,h.x*37.));
+ float leafy=step(uYear.x,.02+.96*fract(k.x*7.+k.y*3.)),which=mix(cell.x,6.,leafy);vLeafy=leafy;
  // Each flower looks outward but tips a little on its own stalk.
  vec3 face=normalize(out3+(vec3(k.x,k.y,hash21(k*71.))-.5)*1.1);
  vec3 fx=normalize(cross(face,abs(face.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))),fy=cross(face,fx);
  float turn=k.y*6.283;vec2 c=corner.xy;
- if(cell.x>3.5&&cell.x<6.5){fy=normalize(vec3(0.,-1.,0.)+face*.5);fx=normalize(cross(fy,face));fy=cross(face,fx);}
+ if(which>3.5&&which<6.5){fy=normalize(vec3(0.,-1.,0.)+face*.5);fx=normalize(cross(fy,face));fy=cross(face,fx);}
  else c=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*c;
- float s=size*flowerSize*card.w*(.85+.3*k.x);
+ float s=size*flowerSize*mix(card.w,1.02,leafy)*(.85+.3*k.x);
  vec3 p=origin+out3*size*spread*(.72+.5*k.y)+(fx*c.x+fy*c.y+face*corner.z)*s;
  vec3 world=(toWorld*vec4(p,1.)).xyz;
  if(uSight.w>0.){vec3 line=uSight.xyz-cameraPosition,off=world-cameraPosition;float along=clamp(dot(off,line)/dot(line,line),0.,1.),gap=length(off-line*along);p=mix(p,origin,uSight.w*(1.-smoothstep(1.1,2.1,gap+along*along*.7))*step(along,.98));if(gap<1.2&&along<.98)p=mix(p,origin+(p-origin)*.001,uSight.w);}
@@ -146,7 +147,7 @@ void placeSpray(mat4 toWorld){
  sprayPosition=p+transpose(mat3(toWorld))*move/dot(toWorld[0].xyz,toWorld[0].xyz);
  vCrown=(origin-crownCentre)/crownSize;vec3 round3=normalize(vCrown+vec3(0.,.12,0.));
  sprayNormal=normalize(face*.55+round3*.3+dir*.7+out3*.35);
- vCell=(vec2(mod(cell.x,4.),1.-floor(cell.x/4.))+(corner.xy*.488+.5))*vec2(.25,.5);
+ vCell=(vec2(mod(which,4.),1.-floor(which/4.))+(corner.xy*.488+.5))*vec2(.25,.5);
  vBloom=vec4(depth,h.x,k.x,cell.x);
 }
 `;
@@ -159,7 +160,7 @@ function blossomMaterials(tree, atlas) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${windGLSL}${hashGLSL}${swayGLSL}${sprayGLSL}`)
       .replace('#include <beginnormal_vertex>', 'placeSpray(modelMatrix);vec3 objectNormal=sprayNormal;')
       .replace('#include <begin_vertex>', 'vec3 transformed=sprayPosition;');
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D atlas;varying vec2 vCell;varying vec4 vBloom;varying vec3 vCrown;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nuniform sampler2D atlas;varying vec2 vCell;varying vec4 vBloom;varying vec3 vCrown;varying float vLeafy;${seasonGLSL}`)
       .replace('#include <map_fragment>', `vec4 bloom=texture2D(atlas,vCell);
         // Keep coverage as the cards shrink with distance.
         vec2 texels=fwidth(vCell)*vec2(1024.,512.);float shrink=clamp(log2(max(texels.x,texels.y))*.5,0.,2.6);
@@ -167,7 +168,7 @@ function blossomMaterials(tree, atlas) {
         if(cover<.02)discard;
         float inner=clamp(1.1-vBloom.x,0.,1.);
         vec3 tint=mix(vec3(1.,.955,.965),vec3(1.,.80,.87),clamp(vBloom.y*.62+inner*.5-.12,0.,1.));
-        diffuseColor.rgb=bloom.rgb*tint;diffuseColor.a=cover;`)
+        diffuseColor.rgb=bloom.rgb*tint;if(vLeafy>.5){float l=dot(bloom.rgb,vec3(.33));diffuseColor.rgb=leafNow(mix(vec3(.10,.20,.035),vec3(.17,.27,.045),vBloom.z)*(.35+1.5*l),fract(vBloom.y*5.+vBloom.z*.3)*.5);}diffuseColor.a=cover;`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
       .replace('#include <aomap_fragment>', `float crownAO=mix(.40,1.,smoothstep(.15,1.02,vBloom.x))*mix(.72,1.,smoothstep(-.75,.35,vCrown.y));
         reflectedLight.indirectDiffuse*=crownAO*vec3(1.07,1.,.90);reflectedLight.indirectSpecular*=crownAO*.6;reflectedLight.directDiffuse*=mix(.62,1.,crownAO);`);
@@ -203,10 +204,10 @@ void placeSpray(mat4 toWorld){
 function clusterMaterials(tree, atlas) {
   const own = { ...leafUniforms(), uSight: shared.uSight, uClose: shared.uClose, boxLow: { value: new THREE.Vector3(...tree.low) }, boxSize: { value: new THREE.Vector3(...tree.size) }, crownCentre: { value: new THREE.Vector3(...tree.centre) }, crownSize: { value: new THREE.Vector3(...tree.dims) }, flowerSize: { value: .52 }, atlas: { value: atlas } };
   const material = new THREE.ShaderMaterial({ name: 'blossom clusters', uniforms: own, side: THREE.DoubleSide, alphaToCoverage: true,
-    vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${leafGLSL()}${clusterGLSL}
+    vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${leafGLSL()}${seasonGLSL}${clusterGLSL}
       void main(){placeSpray(modelMatrix);float depth=aim.w*1.2,crownAO=mix(.40,1.,smoothstep(.15,1.02,depth))*mix(.72,1.,smoothstep(-.75,.35,crownAt.y));
         leafLight(sprayWorld,sprayNormal,vec3(1.52,.92,1.16),crownAO*vec3(1.10,1.,.86),shadeAt(sprayWorld)*mix(.62,1.,crownAO));
-        vLight*=mix(vec3(1.18,1.13,1.10),vec3(1.16,.96,.99),clamp(h.x*.62+clamp(1.1-depth,0.,1.)*.5-.12,0.,1.));gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
+        float leafy=step(uYear.x,.02+.96*h.y);vLight*=mix(mix(vec3(1.18,1.13,1.10),vec3(1.16,.96,.99),clamp(h.x*.62+clamp(1.1-depth,0.,1.)*.5-.12,0.,1.)),leafNow(mix(vec3(.11,.21,.04),vec3(.18,.28,.05),h.x)*1.25,h.x*.5),leafy);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
     fragmentShader: `uniform sampler2D atlas;varying vec2 vCell;varying vec3 vLight;varying vec3 vAdd;
       void main(){vec4 t=texture2D(atlas,vCell);float cover=clamp((t.a-.36)/max(fwidth(t.a),.14)+.5,0.,1.);if(cover<.06)discard;gl_FragColor=vec4(t.rgb*vLight+vAdd,cover);${leafEnd}}` });
   const depth = new THREE.ShaderMaterial({ uniforms: { ...own, uClose: never }, side: THREE.DoubleSide, vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${clusterGLSL}void main(){placeSpray(modelMatrix);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
@@ -261,7 +262,17 @@ function barkMaterials() {
 export function makeCherries(scene, assets, places, tier) {
   const bark = barkMaterials(), atlas = made.lite ? assets.color.spray : assets.color.blossom; atlas.anisotropy = made.lite ? 1 : 2;
   const near = sprayGeometry(17, true), far = sprayGeometry([8, 9, 11][tier], false);
-  const trees = places.map((place, k) => {
+  const trees = []; for (const [k, place] of places.entries()) trees.push(place.like === undefined ? grow(place, k) : again(trees[place.like], place)); return trees;
+  /** The same tree planted once more, smaller and turned: another place in the world, no further memory. */
+  function again(first, place) {
+    const root = new THREE.Group(), trunk = first.trunk.clone(), blossoms = first.blossoms.clone(), state = { ...first.state }, local = new THREE.Vector3(); root.position.set(place.x, place.y, place.z); root.scale.setScalar(place.scale); root.rotation.y = place.turn; root.add(trunk, blossoms); scene.add(root);
+    trunk.customDepthMaterial = first.trunk.customDepthMaterial; blossoms.customDepthMaterial = first.blossoms.customDepthMaterial; for (const hook of ['onBeforeRender', 'onBeforeShadow', 'onAfterShadow']) if (Object.hasOwn(first.blossoms, hook)) blossoms[hook] = first.blossoms[hook];
+    if (!made.lite) blossoms.onBeforeRender = () => first.dress(blossoms);
+    return { ...first, root, trunk, blossoms, state, apply() {}, setDensity(value) { state.density = value; }, mirror(on) { root.visible = !on; if (!on) blossoms.geometry = state.lod || first.lods[0]; },
+      detail(camera, allow) { const d = camera.position.distanceTo(local.set(...first.tree.centre).applyMatrix4(root.matrixWorld)) / place.scale; state.lod = allow && first.lods[1] && d < 19 ? first.lods[1] : first.lods[0]; blossoms.geometry = state.lod; },
+      source: (out, random) => root.localToWorld(first.root.worldToLocal(first.source(out, random))) };
+  }
+  function grow(place, k) {
     const tree = table.trees[k], data = readTree(assets.data.cherry, tree), root = new THREE.Group();
     root.position.set(place.x, place.y, place.z); root.scale.setScalar(place.scale); root.rotation.y = place.turn; scene.add(root);
     const trunk = new THREE.Mesh(barkGeometry(data, tree, made.lite ? k ? .056 : .031 : [.012, .0085, .0035][tier] * (k ? 2.4 : 1)), bark.material);
@@ -280,19 +291,18 @@ export function makeCherries(scene, assets, places, tier) {
     };
     const lods = made.lite ? [build(crossed(), 1)] : [build(far, 1), build(near, .68)], blossoms = new THREE.Mesh(lods[0], material);
     blossoms.customDepthMaterial = depth; blossoms.castShadow = blossoms.receiveShadow = true; blossoms.name = 'cherry blossom'; root.add(blossoms);
-    if (!made.lite) blossoms.onBeforeRender = () => { own.flowerSize.value = .088 * blossoms.geometry.userData.flower; };
+    const dress = mesh => { own.flowerSize.value = .088 * mesh.geometry.userData.flower; }; if (!made.lite) blossoms.onBeforeRender = () => dress(blossoms);
     const state = { density: 1, bloom: 1 };
     // Shadows and reflections need only the mass of the crown, not every spray.
     blossoms.onBeforeShadow = () => { for (const g of lods) g.instanceCount = Math.floor(count * (made.lite ? .7 : .42) * state.density * state.bloom); };
     blossoms.onAfterShadow = () => { apply(); };
     function apply() { for (const g of lods) g.instanceCount = Math.max(1, Math.floor(count * state.density * state.bloom)); }
     const local = new THREE.Vector3();
-    return { root, trunk, blossoms, tree, data, drawn: trunk.geometry.userData.drawn, count, state, apply, material,
+    return { root, trunk, blossoms, tree, data, lods, dress, drawn: trunk.geometry.userData.drawn, count, state, apply, material,
       setDensity(value) { state.density = value; material.userData.size ??= 1; apply(); },
       mirror(on) { if (sketch) trunk.geometry = on ? sketch : limbs; if (on) { blossoms.geometry = lods[0]; lods[0].instanceCount = Math.floor(count * (made.lite ? .55 : .4) * state.density); } else { blossoms.geometry = state.lod || lods[0]; apply(); } },
       detail(camera, allow) { const d = camera.position.distanceTo(local.set(...tree.centre).applyMatrix4(root.matrixWorld)); state.lod = allow && lods[1] && d < 19 ? lods[1] : lods[0]; blossoms.geometry = state.lod; },
       /** A random spray in world space: where falling petals come from. */
       source(out, random) { const i = Math.floor(random * count) * 4; return root.localToWorld(out.set(tree.low[0] + data.cluster[i] / 65535 * tree.size[0], tree.low[1] + data.cluster[i + 1] / 65535 * tree.size[1], tree.low[2] + data.cluster[i + 2] / 65535 * tree.size[2])); } };
-  });
-  return trees;
+  }
 }

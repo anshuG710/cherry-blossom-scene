@@ -46,7 +46,7 @@ export function makeScenery(scene, secondBench) {
     const mesh=new THREE.InstancedMesh(geometry,material,lanterns.length);lanterns.forEach(({root},i)=>mesh.setMatrixAt(i,root.matrixWorld));
     mesh.castShadow=material===iron;mesh.receiveShadow=true;mesh.name='lanterns';mesh.userData.still=true;mesh.computeBoundingSphere();scene.add(mesh);
   }
-  const shelf=buildingMaterials(),paper=shelf.paper.clone();paper.emissive.set('#ffab55');
+  const shelf=buildingMaterials(),paper=shelf.paper.clone();paper.emissive.set('#000000');paper.userData.homeGlow=true;
   const home=farmhouse(),pieces=home.merge(),place3=new THREE.Object3D();
   for(const [name,geometry] of Object.entries(pieces)){
     const mesh=new THREE.InstancedMesh(geometry,name==='paper'?paper:shelf[name],hutPlaces.length);
@@ -58,7 +58,7 @@ export function makeScenery(scene, secondBench) {
   const worn=turned([[0,.07],[.52,.062],[.86,.045],[.98,.0],[1.0,-.22]],13,1),wp=worn.attributes.position;
   for(let i=0;i<wp.count;i++){const a=Math.atan2(wp.getZ(i),wp.getX(i)),q=1+.10*Math.sin(a*2+1)+.07*Math.sin(a*3+2.2)+.03*Math.sin(a*7);wp.setXYZ(i,wp.getX(i)*q,wp.getY(i)*(1+.25*Math.sin(a*2.0+wp.getX(i)*3)),wp.getZ(i)*q);worn.attributes.uv.setXY(i,wp.getX(i)*.5,wp.getZ(i)*.5+wp.getY(i)*.6);}worn.computeVertexNormals();
   const slabs=new THREE.InstancedMesh(worn,shelf.stone,stones.length),tint=new THREE.Color();
-  stones.forEach(([x,z],i)=>{const s=between(.34,.48);place3.position.set(x,ground(x,z)+.045,z);place3.rotation.set(Math.atan((ground(x,z+.3)-ground(x,z-.3))/.6),0,-Math.atan((ground(x+.3,z)-ground(x-.3,z))/.6));place3.rotateY(between(0,6.28));place3.scale.set(s*between(1,1.25),between(.75,1),s*between(.85,1.05));place3.updateMatrix();slabs.setMatrixAt(i,place3.matrix);const v=between(.78,1.2);slabs.setColorAt(i,tint.setRGB(v*1.02,v,v*.96));});
+  stones.forEach(([x,z],i)=>{const s=between(.34,.48);place3.position.set(x,ground(x,z)+.012,z);place3.rotation.set(Math.atan((ground(x,z+.3)-ground(x,z-.3))/.6),0,-Math.atan((ground(x+.3,z)-ground(x-.3,z))/.6));place3.rotateY(between(0,6.28));place3.scale.set(s*between(1,1.25),between(.75,1),s*between(.85,1.05));place3.updateMatrix();slabs.setMatrixAt(i,place3.matrix);const v=between(.78,1.2);slabs.setColorAt(i,tint.setRGB(v*1.02,v,v*.96));});
   slabs.castShadow=slabs.receiveShadow=true;slabs.name='stepping stones';slabs.userData.still=true;slabs.computeBoundingSphere();scene.add(slabs);
   // Where light falls: around each lantern, and in front of every paper window.
   const spot=new THREE.Vector3(),lamps=lanterns.map(({root})=>{root.localToWorld(spot.set(-.48,2.4,0));return {x:spot.x,y:spot.y,z:spot.z,power:1.5,reach:7.5};});
@@ -68,7 +68,6 @@ export function makeScenery(scene, secondBench) {
     const dusk=THREE.MathUtils.smoothstep(day,.56,.9);
     warm.emissiveIntensity=.12+dusk*5;
     haloMaterial.opacity=dusk*.65;if(haloes){haloes.visible=dusk>.01;haloes.material.uniforms.shine.value=dusk*.65;}
-    paper.emissiveIntensity=dusk*.72;
     for(let i=0;i<lanterns.length;i++){
       const {light}=lanterns[i];
       if(light){light.visible=dusk>.01;

@@ -1,0 +1,485 @@
+{
+ "tea-table": {
+  "from": "chinese_tea_table",
+  "near": 900,
+  "far": 160,
+  "tile": 384
+ },
+ "table": {
+  "from": "wooden_table_02",
+  "near": 196,
+  "far": 60,
+  "tile": 384
+ },
+ "chair": {
+  "from": "SchoolChair_01",
+  "near": 1300,
+  "far": 220,
+  "tile": 384
+ },
+ "stool": {
+  "from": "wooden_stool_01",
+  "near": 900,
+  "far": 140,
+  "tile": 256
+ },
+ "bookshelf": {
+  "from": "wooden_bookshelf_worn",
+  "near": 1500,
+  "far": 220,
+  "tile": 512
+ },
+ "display": {
+  "from": "wooden_display_shelves_01",
+  "near": 900,
+  "far": 160,
+  "tile": 384,
+  "turn": [
+   0,
+   90,
+   0
+  ]
+ },
+ "cabinet": {
+  "from": "painted_wooden_cabinet",
+  "near": 900,
+  "far": 140,
+  "tile": 384
+ },
+ "chest": {
+  "from": "chinese_cabinet",
+  "near": 1700,
+  "far": 220,
+  "tile": 512
+ },
+ "long-bench": {
+  "from": "painted_wooden_bench",
+  "near": 630,
+  "far": 120,
+  "tile": 384
+ },
+ "pot": {
+  "from": "brass_pot_01",
+  "near": 800,
+  "far": 120,
+  "tile": 256
+ },
+ "pan": {
+  "from": "brass_pan_01",
+  "near": 700,
+  "far": 100,
+  "tile": 256
+ },
+ "churn": {
+  "from": "metal_jug",
+  "near": 800,
+  "far": 120,
+  "tile": 256
+ },
+ "vase": {
+  "from": "ceramic_vase_01",
+  "near": 600,
+  "far": 100,
+  "tile": 256
+ },
+ "bowl": {
+  "from": "wooden_bowl_01",
+  "near": 500,
+  "far": 90,
+  "tile": 256
+ },
+ "board": {
+  "from": "wooden_cutting_board",
+  "near": 300,
+  "far": 60,
+  "tile": 256
+ },
+ "books": {
+  "from": "book_encyclopedia_set_01",
+  "near": 900,
+  "far": 120,
+  "tile": 256
+ },
+ "barrel": {
+  "from": "wine_barrel_01",
+  "near": 1500,
+  "far": 240,
+  "tile": 384
+ },
+ "bucket": {
+  "from": "wooden_bucket_01",
+  "near": 1100,
+  "far": 180,
+  "tile": 256
+ },
+ "tub": {
+  "from": "wooden_bucket_02",
+  "near": 1200,
+  "far": 180,
+  "tile": 256
+ },
+ "tray": {
+  "from": "wicker_basket_01",
+  "near": 1500,
+  "far": 180,
+  "tile": 256
+ },
+ "basket": {
+  "from": "wicker_basket_02",
+  "near": 1700,
+  "far": 220,
+  "tile": 384,
+  "skip": "lid"
+ },
+ "crate": {
+  "from": "wooden_crate_01",
+  "near": 1200,
+  "far": 180,
+  "tile": 384
+ },
+ "carton": {
+  "from": "cardboard_box_01",
+  "near": 700,
+  "far": 100,
+  "tile": 256
+ },
+ "flowerpot": {
+  "from": "planter_pot_clay",
+  "near": 500,
+  "far": 90,
+  "tile": 256
+ },
+ "trough": {
+  "from": "planter_box_01",
+  "near": 900,
+  "far": 140,
+  "tile": 256
+ },
+ "stump": {
+  "from": "tree_stump_02",
+  "near": 2600,
+  "far": 420,
+  "tile": 512
+ },
+ "stump-b": {
+  "from": "tree_stump_01",
+  "near": 2400,
+  "far": 400,
+  "tile": 512
+ },
+ "trunk": {
+  "from": "dead_tree_trunk",
+  "near": 1700,
+  "far": 240,
+  "tile": 512
+ },
+ "boulder-a": {
+  "from": "namaqualand_boulder_02",
+  "near": 1700,
+  "far": 280,
+  "tile": 512
+ },
+ "boulder-b": {
+  "from": "namaqualand_boulder_05",
+  "near": 1700,
+  "far": 280,
+  "tile": 512
+ },
+ "axe": {
+  "from": "wooden_axe_02",
+  "near": 700,
+  "far": 120,
+  "tile": 256,
+  "turn": [
+   180,
+   0,
+   0
+  ],
+  "origin": "grip"
+ },
+ "hammer": {
+  "from": "cross_pein_hammer",
+  "near": 500,
+  "far": 90,
+  "tile": 256,
+  "turn": [
+   180,
+   0,
+   0
+  ],
+  "origin": "grip"
+ },
+ "sledge": {
+  "from": "sledgehammer_01",
+  "near": 450,
+  "far": 80,
+  "tile": 256,
+  "turn": [
+   180,
+   0,
+   0
+  ],
+  "origin": "grip"
+ },
+ "saw": {
+  "from": "handsaw_wood",
+  "near": 600,
+  "far": 100,
+  "tile": 256,
+  "origin": "grip",
+  "turn": [
+   90,
+   0,
+   0
+  ]
+ },
+ "plane": {
+  "from": "hand_plane_no4",
+  "near": 900,
+  "far": 120,
+  "tile": 256
+ },
+ "spade": {
+  "from": "rusted_spade_01",
+  "near": 800,
+  "far": 120,
+  "tile": 256
+ },
+ "pick": {
+  "from": "picke_dirty_01",
+  "near": 700,
+  "far": 120,
+  "tile": 256,
+  "turn": [
+   180,
+   0,
+   0
+  ],
+  "origin": "grip"
+ },
+ "broom": {
+  "from": "wooden_broom",
+  "near": 1300,
+  "far": 160,
+  "tile": 256
+ },
+ "ladder": {
+  "from": "wooden_ladder_02",
+  "near": 1100,
+  "far": 180,
+  "tile": 256
+ },
+ "can": {
+  "from": "watering_can_metal_01",
+  "near": 1300,
+  "far": 180,
+  "tile": 256
+ },
+ "vice": {
+  "from": "bench_vice_01",
+  "near": 900,
+  "far": 140,
+  "tile": 256,
+  "skip": "Icosphere"
+ },
+ "toolbox": {
+  "from": "metal_toolbox",
+  "near": 1100,
+  "far": 160,
+  "tile": 256
+ },
+ "drill": {
+  "from": "old_drill_press",
+  "near": 2200,
+  "far": 300,
+  "tile": 384,
+  "skip": "cable"
+ },
+ "stove": {
+  "from": "barrel_stove",
+  "near": 1500,
+  "far": 220,
+  "tile": 384
+ },
+ "lantern": {
+  "from": "wooden_lantern_01",
+  "near": 1300,
+  "far": 180,
+  "tile": 256
+ },
+ "bin": {
+  "from": "metal_trash_can",
+  "near": 1500,
+  "far": 200,
+  "tile": 256,
+  "keep": "rust"
+ },
+ "wheelchair": {
+  "from": "wheelchair_01",
+  "near": 3600,
+  "far": 700,
+  "tile": 384
+ },
+ "hydrant": {
+  "from": "fire_hydrant",
+  "near": 1700,
+  "far": 260,
+  "tile": 256,
+  "skip": "aged"
+ },
+ "hose": {
+  "from": "garden_hose_wall_mounted_01",
+  "near": 1300,
+  "far": 180,
+  "tile": 256
+ },
+ "first-aid": {
+  "from": "medical_box",
+  "near": 500,
+  "far": 80,
+  "tile": 256
+ },
+ "gas": {
+  "from": "propane_tank",
+  "near": 900,
+  "far": 140,
+  "tile": 256
+ },
+ "onion": {
+  "from": "yellow_onion",
+  "near": 160,
+  "far": 40,
+  "tile": 128
+ },
+ "sweet-potato": {
+  "from": "sweet_potato",
+  "near": 120,
+  "far": 36,
+  "tile": 128
+ },
+ "apple": {
+  "from": "food_apple_01",
+  "near": 160,
+  "far": 40,
+  "tile": 128
+ },
+ "fire-pit": {
+  "from": "stone_fire_pit",
+  "near": 1500,
+  "far": 240,
+  "tile": 384
+ },
+ "mossy-1": {
+  "from": "rock_moss_set_01",
+  "near": 1300,
+  "far": 220,
+  "tile": 768,
+  "share": "mossy",
+  "keep": "rock01",
+  "scale": 0.34
+ },
+ "mossy-2": {
+  "from": "rock_moss_set_01",
+  "near": 1300,
+  "far": 220,
+  "tile": 768,
+  "share": "mossy",
+  "keep": "rock02",
+  "scale": 0.34
+ },
+ "mossy-3": {
+  "from": "rock_moss_set_01",
+  "near": 1300,
+  "far": 220,
+  "tile": 768,
+  "share": "mossy",
+  "keep": "rock03",
+  "scale": 0.34
+ },
+ "mossy-4": {
+  "from": "rock_moss_set_01",
+  "near": 1300,
+  "far": 220,
+  "tile": 768,
+  "share": "mossy",
+  "keep": "rock04",
+  "scale": 0.34
+ },
+ "mossy-5": {
+  "from": "rock_moss_set_01",
+  "near": 1300,
+  "far": 220,
+  "tile": 768,
+  "share": "mossy",
+  "keep": "rock05",
+  "scale": 0.34
+ },
+ "mossy-6": {
+  "from": "rock_moss_set_01",
+  "near": 1300,
+  "far": 220,
+  "tile": 768,
+  "share": "mossy",
+  "keep": "rock06",
+  "scale": 0.34
+ },
+ "branch-a": {
+  "from": "dry_branches_medium_01",
+  "near": 620,
+  "far": 110,
+  "tile": 256,
+  "share": "branch",
+  "keep": "_a$"
+ },
+ "branch-b": {
+  "from": "dry_branches_medium_01",
+  "near": 620,
+  "far": 110,
+  "tile": 256,
+  "share": "branch",
+  "keep": "_b$"
+ },
+ "branch-c": {
+  "from": "dry_branches_medium_01",
+  "near": 620,
+  "far": 110,
+  "tile": 256,
+  "share": "branch",
+  "keep": "_c$"
+ },
+ "teapot": {
+  "from": "tea_set_01",
+  "near": 900,
+  "far": 120,
+  "tile": 256,
+  "share": "tea",
+  "keep": "pot"
+ },
+ "cup": {
+  "from": "tea_set_01",
+  "near": 260,
+  "far": 50,
+  "tile": 256,
+  "share": "tea",
+  "keep": "cup_small_01"
+ },
+ "plate": {
+  "from": "tea_set_01",
+  "near": 160,
+  "far": 40,
+  "tile": 256,
+  "share": "tea",
+  "keep": "plate_large_square_01"
+ },
+ "hoe": {
+  "from": "rusted_spade_01",
+  "near": 800,
+  "far": 120,
+  "tile": 256,
+  "share": "spade",
+  "bend": [
+   0.24,
+   -74
+  ]
+ }
+}

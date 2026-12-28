@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { build } from './performance.js';
 import { gradeUniforms } from './film.js';
+import { shaped, SHAPED } from './landscape.js';
 
 /** A one-pixel picture, to stand in until the real one is there. */
 function dot4(...rgba) { const map = new THREE.DataTexture(new Uint8Array(rgba), 1, 1); map.needsUpdate = true; return map; }
@@ -27,11 +28,21 @@ export const shared = {
   uLampArea: { value: new THREE.Vector3() },
   uDrift: { value: new THREE.Vector3() }, uFallen: { value: new THREE.Vector3() },   // how far the wind has carried the air, and the rain, so far
   uEnv: { value: null }, uEnvLow: { value: new THREE.Color(0, 0, 0) },   // light build: the whole sky as one small round picture with softer and softer copies, and the ground's colour
+  uYear: { value: new THREE.Vector4(1, 0, 0, 0) },                               // what plants show of it: cherry flowers left, high summer, withered, leaf colour
+  uFlora: { value: 1 },                                                          // meadow flowers open now
+  uSeason: { value: new THREE.Vector4(1, .3, 0, 0) },                             // the year: blossom, green, autumn colour, snow lying (village/calendar.js)
+  uHomeMap: { value: dot4(0, 0, 0, 255) }, uHomeLit: { value: new Float32Array(32) },   // which building a spot belongs to, and how brightly each is lit inside
   uOpen: { value: dot4(255, 255, 255, 255) },                                     // how much of the sky each spot sees, at three heights
   ...gradeUniforms,
 };
 
 // The same moving wind field as weather.js, for vertex shaders.
+// The year on leaves and grass. At the first of April, when a visit begins, all of this changes nothing.
+export const seasonGLSL = `
+uniform vec4 uYear;uniform vec4 uSeason;
+vec3 grassNow(vec3 c,float luck){float l=dot(c,vec3(.3,.6,.1));c=mix(c,c*vec3(.70,.90,.72),uYear.y);float dry=smoothstep(luck*.55,luck*.55+.45,uYear.z);return mix(c,vec3(2.05,1.50,.80)*l,dry*.88);}
+vec3 leafNow(vec3 c,float luck){float l=dot(c,vec3(.3,.6,.1));c=mix(c,c*vec3(.74,.90,.74),uYear.y);vec3 turned=luck<.45?mix(vec3(3.0,1.25,.20),vec3(3.1,.62,.16),luck/.45):mix(vec3(2.6,1.75,.30),vec3(1.7,1.0,.42),(luck-.45)/.55);c=mix(c,turned*l,smoothstep(luck*.4,luck*.4+.6,uYear.w));return mix(c,vec3(1.12,.98,.86)*l*.85,uYear.z);}
+`;
 export const windGLSL = `
 uniform float uTime;uniform float uWind;
 vec3 windAt(vec2 p){float angle=uTime*.23+sin(uTime*.17)*.65;float gust=uWind*(.75+.25*sin(uTime*1.1+p.x*.13+p.y*.09));
@@ -87,7 +98,7 @@ vec3 applyHaze(vec3 c,vec3 look){vec4 h=hazeAt(look);return c*h.a+h.rgb;}
 // Lantern light without a light source per lantern: a plan of the valley holds the warmth each one spills around
 // it (colour in rgb, lamp height in a). Its slope tells which way the light comes from.
 const LAMPS = { size: 256, span: 128, x: -64, z: -84 }; shared.uLampArea.value.set(LAMPS.x, LAMPS.z, LAMPS.span);
-/** Lamps marked `afterDark` keep their own hours: the function that comes back sets how far they are lit, 0 to 1. */
+/** Lamps marked `afterDark` keep their own hours, and those marked `feast` theirs: the function that comes back sets how far each kind is lit, 0 to 1. */
 export function paintLamps(lamps) {
   const { size: S, span, x: x0, z: z0 } = LAMPS, k = S / span, out = new Uint16Array(S * S * 4), half = THREE.DataUtils.toHalfFloat;
   const gather = list => { const sum = new Float32Array(S * S * 4), heights = new Float32Array(S * S); for (const lamp of list) {
@@ -97,11 +108,11 @@ export function paintLamps(lamps) {
       const e = power * edge * edge / (1 + d2 / (tall * tall)) ** 1.5, n = (j * S + i) * 4; for (let c = 0; c < 3; c++) sum[n + c] += e * color[c]; sum[n + 3] += e; heights[n >> 2] += e * y;
     }
   } return { sum, heights }; };
-  const always = gather(lamps.filter(lamp => !lamp.afterDark)), late = gather(lamps.filter(lamp => lamp.afterDark)), touched = [];
-  const mix = (n, lit) => { const at = n * 4, all = always.sum[at + 3] + late.sum[at + 3] * lit; for (let c = 0; c < 3; c++) out[at + c] = half(always.sum[at + c] + late.sum[at + c] * lit); out[at + 3] = half(all ? (always.heights[n] + late.heights[n] * lit) / all : 0); };
-  let now = 0; for (let n = 0; n < S * S; n++) { mix(n, now); if (late.sum[n * 4 + 3]) touched.push(n); }
+  const always = gather(lamps.filter(lamp => !lamp.afterDark && !lamp.feast)), late = gather(lamps.filter(lamp => lamp.afterDark)), rare = gather(lamps.filter(lamp => lamp.feast)), touched = [];
+  const mix = (n, lit, feast) => { const at = n * 4, all = always.sum[at + 3] + late.sum[at + 3] * lit + rare.sum[at + 3] * feast; for (let c = 0; c < 3; c++) out[at + c] = half(always.sum[at + c] + late.sum[at + c] * lit + rare.sum[at + c] * feast); out[at + 3] = half(all ? (always.heights[n] + late.heights[n] * lit + rare.heights[n] * feast) / all : 0); };
+  let now = 0, then = 0; for (let n = 0; n < S * S; n++) { mix(n, 0, 0); if (late.sum[n * 4 + 3] || rare.sum[n * 4 + 3]) touched.push(n); }
   const map = new THREE.DataTexture(out, S, S, THREE.RGBAFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; shared.uLampMap.value = map;
-  return lit => { lit = Math.round(lit * 32) / 32; if (lit === now) return; now = lit; for (const n of touched) mix(n, lit); map.needsUpdate = true; };
+  return (lit, feast = 0) => { lit = Math.round(lit * 32) / 32; feast = Math.round(feast * 16) / 16; if (lit === now && feast === then) return; now = lit; then = feast; for (const n of touched) mix(n, lit, feast); map.needsUpdate = true; };
 }
 // Firelight: strength over distance squared from a glow the size of a flame, soft shadows of the people, the logs and the
 // ring of stones around it, and what the lit ground throws back up. Matte light here, `fireShine` is its gleam on smooth or wet things.
@@ -169,6 +180,12 @@ uniform sampler2D uOpen;
 float openAt(vec3 p,vec3 n){vec2 q=(p.xz+n.xz*.55+vec2(64.,76.))/128.;if(q.x<.0||q.y<.0||q.x>1.||q.y>1.)return 1.;vec3 c=textureLod(uOpen,q,0.).rgb;float y=p.y+max(n.y,-.2)*.4,top=c.b*16.;
  float seen=mix(mix(c.r,c.g,smoothstep(1.4,4.,y)),1.,max(smoothstep(4.,13.,y),top>.5?smoothstep(top-.8,top-.15,y):0.));vec2 rim=min(q,1.-q);return mix(1.,.3+.7*seen,smoothstep(0.,.05,min(rim.x,rim.y)));}
 `;
+// Lamplight inside the houses: the map says whose floor this is (r) and how far it is indoors (g), the list how bright it is there.
+const homeGLSL = `
+uniform highp sampler2D uHomeMap;uniform float uHomeLit[32];
+vec4 homeAt(vec3 p){vec2 q=(p.xz+vec2(64.,76.))/128.;if(q.x<0.||q.y<0.||q.x>=1.||q.y>=1.)return vec4(0.);return texelFetch(uHomeMap,ivec2(q*512.),0);}
+float homeLit(vec4 h){return h.r>0.?uHomeLit[int(h.r*255.+.5)]:0.;}
+`;
 // The light build has no filtered cube of the sky; one small fisheye picture of it with soft copies does the same work.
 const envGLSL = `
 uniform sampler2D uEnv;uniform vec3 uEnvLow;
@@ -177,7 +194,7 @@ vec3 envAt(vec3 d,float rough){return mix(textureLod(uEnv,.5+d.xz/(1.+max(d.y,0.
 /** Light build: baked noise, and the sky's reflection in every physically shaded surface. */
 export function lighten(shader) {
   let f = shader.fragmentShader;
-  if (NOISE.test(f)) { shader.uniforms.uNoise = shared.uNoise; f = bakedNoise(f); }
+  if (NOISE.test(f)) { shader.uniforms.uNoise = shared.uNoise; f = f.replace('uniform sampler2D uNoise;', ''); f = bakedNoise(f); }
   f = f.replace('#include <lights_lambert_fragment>', 'diffuseColor.rgb+=.03;\n#include <lights_lambert_fragment>');   // the pale sheen every rough surface has
   if (f.includes('#include <lights_physical_fragment>')) f = f.replace('#include <common>', `#include <common>\n${envGLSL}`).replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
     {vec3 round=irradiance*RECIPROCAL_PI;                        // the roughest surfaces mirror nothing but the light from all around
@@ -210,7 +227,7 @@ void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
  vec3 sky=skyAt(n)*open,c=uSun*.31831*(soft+through*glow)*lit+sky;if(uLamps+uFire.w>.001)c+=lampLight(p,n);
  vec4 air=hazeAt(look);vLight=c*air.a;vAdd=air.rgb+(uSun*.31831*soft*lit+sky)*air.a*SHEEN;}
 `;
-export const leafUniforms = () => pick([...hazeUniforms, 'uLampMap', 'uLamps', 'uUplight', 'uFire', 'uRing', 'uBodies', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
+export const leafUniforms = () => pick([...hazeUniforms, 'uYear', 'uSeason', 'uFlora', 'uLampMap', 'uLamps', 'uUplight', 'uFire', 'uRing', 'uBodies', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
 export const leafEnd = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
 const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir', 'uFog', 'uFogGrid', 'uFogReach', 'uFogView', 'uGradeLow', 'uGradeHigh', 'uFrame'];
 const patched = new WeakSet();
@@ -238,11 +255,18 @@ export function addAtmosphere(root) {
       if (material.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile && !material.userData.shaderKey)
         material.userData.shaderKey = material.customProgramCacheKey !== THREE.Material.prototype.customProgramCacheKey ? material.customProgramCacheKey() : material.onBeforeCompile.toString();
       const lit = material.isMeshStandardMaterial || material.isMeshLambertMaterial || material.isMeshPhongMaterial;
-      if (lit) extend(material, 'lamps', pick(build.lite ? ['uLampMap', 'uLamps', 'uUplight', 'uFire', 'uRing', 'uBodies', 'uBlock', 'uOpen', 'uEnv', 'uEnvLow'] : ['uLampMap', 'uLamps', 'uUplight', 'uFire', 'uRing', 'uBodies', 'uBlock', 'uOpen']), shader => {
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${build.lite ? lampLiteGLSL() : lampGLSL()}${openGLSL}`)
+      if (lit) extend(material, 'lamps', pick(build.lite ? ['uNoise', 'uSeason', 'uLampMap', 'uLamps', 'uUplight', 'uFire', 'uRing', 'uBodies', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit', 'uEnv', 'uEnvLow'] : ['uNoise', 'uSeason', 'uLampMap', 'uLamps', 'uUplight', 'uFire', 'uRing', 'uBodies', 'uBlock', 'uOpen', 'uHomeMap', 'uHomeLit']), shader => {
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\n${/uniform vec4 uYear;uniform vec4 uSeason;|uniform vec4 uSeason;/.test(shader.fragmentShader) ? '' : 'uniform vec4 uSeason;'}${/uniform sampler2D uNoise;/.test(shader.fragmentShader) ? '' : 'uniform sampler2D uNoise;'}${build.lite ? lampLiteGLSL() : lampGLSL()}${openGLSL}${homeGLSL}`)
+          .replace(/#include <lights_(physical|lambert|phong)_fragment>/, chunk => material.userData.bare ? chunk : `if(uSeason.w>.004){vec3 at=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,up=inverseTransformDirection(normal,viewMatrix);float seen=smoothstep(.55,.85,openAt(at+vec3(0.,.05,0.),up));vec4 n=texture2D(uNoise,at.xz*.021+at.y*.013);
+            float lying=smoothstep(.34,.80,up.y+(n.g-.5)*.55)*smoothstep(n.r*.42,n.r*.42+.22,uSeason.w*1.15)*seen*(1.-homeAt(at).g*step(at.y-homeAt(at).b*16.,3.1));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.80,.84,.90)*(.92+.12*n.b),lying);${material.isMeshStandardMaterial ? 'roughnessFactor=mix(roughnessFactor,.72,lying);metalnessFactor*=1.-lying;' : ''}}
+            ${chunk}`)
           .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-            {float seen=openAt(cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz,inverseTransformDirection(normal,viewMatrix));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
-          .replace('#include <opaque_fragment>', `if(uLamps+uFire.w>.001){vec3 spot3=(vec4(vHaze,0.)*viewMatrix).xyz,face3=inverseTransformDirection(normal,viewMatrix);outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+spot3,face3);${material.isMeshStandardMaterial ? 'outgoingLight+=fireShine(cameraPosition+spot3,face3,-normalize(spot3),roughnessFactor);' : ''}}\n#include <opaque_fragment>`);
+            {vec3 lie=inverseTransformDirection(normal,viewMatrix),at=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz;float seen=openAt(at,lie);vec4 room=homeAt(at+lie*.38);seen=max(seen,.86*room.g*step(-.7,at.y-room.b*16.)*smoothstep(3.6,2.7,at.y-room.b*16.));reflectedLight.indirectDiffuse*=seen;reflectedLight.indirectSpecular*=mix(.3,1.,seen);}`)
+          .replace('#include <opaque_fragment>', `if(uLamps+uFire.w>.001){vec3 spot3=(vec4(vHaze,0.)*viewMatrix).xyz,face3=inverseTransformDirection(normal,viewMatrix);outgoingLight+=diffuseColor.rgb*lampLight(cameraPosition+spot3,face3);${material.isMeshStandardMaterial ? 'outgoingLight+=fireShine(cameraPosition+spot3,face3,-normalize(spot3),roughnessFactor);' : ''}}
+            {vec3 spot=cameraPosition+(vec4(vHaze,0.)*viewMatrix).xyz;vec4 home=homeAt(spot${material.userData.homeGlow ? '' : '+inverseTransformDirection(normal,viewMatrix)*.38'});float lamp=homeLit(home);float under=home.g*smoothstep(3.6,2.7,spot.y-home.b*16.)*step(-.7,spot.y-home.b*16.);vec3 bounce=reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular;outgoingLight+=(mix(bounce*vec3(.86,.68,.50),dot(bounce,vec3(.3,.6,.1))*vec3(.92,.73,.55),.65)-bounce)*under;   // indoors the light has come off wood and plaster, not straight from the sky
+            
+            ${material.userData.homeGlow ? 'outgoingLight+=diffuseColor.rgb*vec3(1.,.66,.34)*(lamp*1.15);' : `if(home.g*lamp>.001){float low=spot.y-home.b*16.;outgoingLight+=diffuseColor.rgb*vec3(1.,.70,.43)*lamp*home.g*(.34+.3*max(0.,inverseTransformDirection(normal,viewMatrix).y))*smoothstep(3.4,2.4,low)*smoothstep(-.6,.1,low);}`}}
+            #include <opaque_fragment>`);
       });
       extend(material, 'haze', pick(hazeUniforms), shader => {
         // Air changes slowly across a wall or a meadow: phones work it out at the corners of each triangle.
@@ -277,19 +301,30 @@ export function translucent(material, amount, tint = '#ffffff') {
   });
 }
 
-// The valley floor of landscape.js in GLSL, so blades and pebbles can place themselves on the GPU.
+// The valley floor of landscape.js in GLSL, so blades and pebbles can place themselves on the GPU. Every material that
+// uses it needs `terrain` among its uniforms: the terraces people cut into the slope.
+export const terrain = { uShaped: { get value() { return shapedMap ??= makeShapedMap(); } } };
+let shapedMap = null;
+function makeShapedMap() {
+  const half = new Uint16Array(shaped.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(shaped[i]);
+  const map = new THREE.DataTexture(half, SHAPED.size, SHAPED.size, THREE.RedFormat, THREE.HalfFloatType); map.magFilter = map.minFilter = THREE.LinearFilter; map.needsUpdate = true; return map;
+}
 export const valleyGLSL = `
 float riverX(float z){return 5.+6.*sin(z*.031+.4)+2.2*sin(z*.081);}
 float riverSlope(float z){return .186*cos(z*.031+.4)+.1782*cos(z*.081);}
 float riverWidth(float z){return 3.6+1.5*(sin(z*.024+1.)+1.);}
 float bankAt(vec2 p){return abs(p.x-riverX(p.y))-riverWidth(p.y);}
 float rolling(vec2 p){return sin(p.x*.21+sin(p.y*.13))*cos(p.y*.19)+.45*sin(p.x*.63+p.y*.37)+.18*cos(p.x*1.4-p.y*.87);}
-float groundAt(vec2 p){return .22+min(1.,max(0.,bankAt(p))*.35)*(1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033);}
+uniform highp sampler2D uShaped;
+float groundAt(vec2 p){vec2 q=(p-vec2(${SHAPED.x}.,${SHAPED.z}.))/${SHAPED.span}.;float made=q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?textureLod(uShaped,q,0.).r:0.;
+ return .22+min(1.,max(0.,bankAt(p))*.35)*(1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033)+made;}
 vec3 groundNormal(vec2 p){float h=groundAt(p);return normalize(vec3(h-groundAt(p+vec2(.3,0.)),.3,h-groundAt(p+vec2(0.,.3))));}
 `;
 // Painted ground plan (see land.js): r grass, g bare earth, b fallen petals. Covers x -64..64, z -76..52.
 export const layoutGLSL = `
 uniform sampler2D uLayout;
 vec4 layoutAt(vec2 p){vec2 q=(p+vec2(64.,76.))/128.;return texture2D(uLayout,clamp(q,.002,.998));}
+// Past the plan there is only grass, and the bus road going on down the valley (roadX in village/plan.js).
+vec4 beyondPlan(vec2 p){float road=smoothstep(2.1,1.1,abs(p.x-41.6+5.5*sin((p.y-50.)*.035)))*smoothstep(38.,42.,p.y);return vec4(1.-road,road,0.,1.);}
 `;
-export const layout = { uLayout: { value: null } };
+export const layout = { uLayout: { value: null }, ...terrain };

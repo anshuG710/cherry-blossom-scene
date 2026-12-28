@@ -25,7 +25,7 @@ export const bareRow = z => Math.abs(z - 9) < 3.4;
 /** Where along the river the paper lanterns hang: three between each pair of posts. */
 export const lanternRows = postRows.flatMap((z, k) => k && !bareRow(z) && !bareRow(postRows[k - 1]) ? [.25, .5, .75].map(t => z - 4.6 * (1 - t)) : []);
 // Open-sided shelters where the deer spend the night and wait out the rain, one on each bank. The front is local +z.
-export const shelterPlaces = [{ x: -18, z: -2, angle: .7 }, { x: 30, z: -6, angle: -.7 }];
+export const shelterPlaces = [{ x: -18, z: -2, angle: .7 }, { x: 29, z: -7.8, angle: -.7 }];
 /** Half the distance between the posts, and half the ground the roof keeps dry. */
 export const shelterPosts = { x: 2.3, z: 1.35 }, shelterRoof = { x: 2.7, z: 1.75 };
 /** From the shelter's own axes to the valley, and back. */

@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { ground, riverX, riverWidth } from './landscape.js';
+import { ground, earth, riverX, riverWidth } from './landscape.js';
 import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces } from './places.js';
-import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL } from './shared.js';
+import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { build } from './performance.js';
+import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken, PADDY_BLOCK } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
 const SIZE = 1228.8, CX = 0, CZ = -90;
@@ -46,14 +47,24 @@ export function groundPlan() {
     line([[bridgeX - reach, 9], [-6.6, 11.4], [torii.x, torii.z], [-8.2, 16], [-14, 18], left[2]], 1.5); line([[bridgeX + reach, 9], [18, 8.6], right[8]], 1.4);
     line([[-6.6, 11], [-7.6, 4], [-6.6, -2.4]], .75); line([garden, [-21, -9], left[14]], .8);
     for (const h of hutPlaces) { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? left : right; line([f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)], .8); }
+    for (const way of ways) line(way.line, way.width * .8);
+    disc(plaza.x, plaza.z, plaza.r - 1.1);
+  };
+  // The village's own ground: floors, tilled beds and trampled yards. The green stays wherever nobody has a reason to tread.
+  const village = () => {
+    for (const s of Object.values(sites)) if (!hutPlaces.some(h => h.x === s.x) && s.kind !== 'temple') pad(s.x, s.z, s.w + .5, s.d + .5, s.angle);
+    for (const p of [...paddies, ...plots, pond]) pad(p.x, p.z, p.w - .4, p.d - .4, 0); for (const b of channels) line(b.line, b.width + .5);
+    pad(compost.x, compost.z, compost.w, compost.d, 0); pad(woodyard.x, woodyard.z, woodyard.w * .8, woodyard.d * .7, woodyard.angle); pad(reedbed.x, reedbed.z, reedbed.w - 1, reedbed.d - 1, 0);
+    for (const s of stalls) pad(s.x, s.z + .6, 2.9, 2.6, s.angle); for (const t of taps) disc(t.x, t.z, 1.1);
+    c.globalAlpha = .62; pad(playground.x + 1.6, playground.z + 1, 6.4, 9, 0); c.globalAlpha = 1; disc(sites.barn.x + 5, sites.barn.z, 2.6, .8); disc(pasture.x + 8, pasture.z - 4.4, 2.2, .7); disc(sites.coop.x + .4, sites.coop.z + 2.6, 2.4, .8);
   };
   const built = () => {
     pad(-18, -18, 9.4, 7.4, .3); for (const h of hutPlaces) pad(h.x, h.z, 6.6, 6.6, h.angle); pad(pagoda.x, pagoda.z, 7.6, 7.6, 0); for (const s of shelterPlaces) pad(s.x, s.z, 5.2, 3.4, s.angle);
     for (const b of benchPlaces) pad(b.x + Math.sin(b.angle) * .35, b.z + Math.cos(b.angle) * .35, 3.1, 1.7, b.angle);
     disc(-2, -3, 1.5); disc(secondTree.x, secondTree.z, 1.15); for (const s of [-1, 1]) disc(torii.x + s * torii.span, torii.z, .5); for (const t of torches) disc(t.x, t.z, .5); disc(hearth.x, hearth.z, 1.7);
   };
-  const worn = layer(() => { roads(); built(); }, 2.2);
-  const kept = layer(() => { roads(); built(); pad(garden[0], garden[1] + .5, 8.2, 4.2, 0); disc(-2, -3, 3, .6); disc(-2, -3, 6.5, .35); disc(secondTree.x, secondTree.z, 4.5, .35); }, 1.4);
+  const worn = layer(() => { roads(); built(); village(); }, 2.2);
+  const kept = layer(() => { roads(); built(); village(); pad(garden[0], garden[1] + .5, 8.2, 4.2, 0); disc(-2, -3, 3, .6); disc(-2, -3, 6.5, .35); disc(secondTree.x, secondTree.z, 4.5, .35); }, 1.4);
   const petals = layer(() => { for (const [x, z, r] of [[-1.3, -3.3, 9], [secondTree.x - .5, secondTree.z + .3, 6.5]]) { disc(x, z, r * 1.5, .16); disc(x, z, r * 1.15, .3); disc(x, z, r * .8, .45); disc(x + 2.4, z + 1, r * .5, .3); } }, 9);
   const out = new Uint8Array(S * S * 4);
   for (let i = 0; i < S * S; i++) { out[i * 4] = 255 - kept[i * 4]; out[i * 4 + 1] = worn[i * 4]; out[i * 4 + 2] = petals[i * 4]; out[i * 4 + 3] = 255; }
@@ -88,7 +99,7 @@ vec4 petalScatter(vec2 p,float amount){
 // Light build: the same ground from a third of the texture reads. One look at the baked noise gives four scales of it,
 // and a material is only read where it shows.
 const liteValley = `
-  vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);plan=mix(vec4(1.,0.,0.,1.),plan,inside);
+  vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(63.8,61.8,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);plan=mix(beyondPlan(p),plan,inside);
   vec4 wide=texture2D(uNoise,p*.00172),close=texture2D(uNoise,p*.0164+.13),tiny=texture2D(uNoise,TURN*p*.057);
   float eye=length(vWorld-cameraPosition),broad=wide.r,mid=close.b,fine=close.g,pick=smoothstep(.35,.65,close.a),bank=bankAt(p);vec2 uv=p/2.4;
   vec3 grass=mix(texture2D(meadowC,uv).rgb,texture2D(meadowC,TURN*uv*.77+.37).rgb,pick);
@@ -96,14 +107,14 @@ const liteValley = `
   float grainy=max(length(dFdx(p)),length(dFdy(p))),f3=smoothstep(.55,.14,grainy),f7=smoothstep(.24,.06,grainy);
   float clumps=.5+(close.r-.5)*.55+(tiny.r-.5)*.45*f3+(tiny.g-.5)*.40*f7;grass*=mix(vec3(1.),vec3(.80,.91,.69)*(.56+.88*clumps),smoothstep(10.,40.,eye)*.9);
   float worn=smoothstep(.30,.62,plan.g+(fine-.5)*.34+(mid-.5)*.2),leafy=smoothstep(.55,.75,mid*.6+broad*.35+(1.-plan.r)*.55)*.75*(1.-worn),gravel=smoothstep(.55,-.35,bank-1.15-(mid-.5)*1.7-(fine-.5)*.5);
-  vec3 ground=grass;
+  grass=grassNow(grass,mid);vec3 ground=grass;
   if(leafy>.01)ground=mix(ground,texture2D(turfC,p/2.9).rgb*vec3(1.05,1.02,.86),leafy);
   if(worn>.01)ground=mix(ground,texture2D(soilC,p/2.2).rgb*vec3(1.10,1.0,.86),worn);
   if(gravel>.01)ground=mix(ground,texture2D(shingleC,p/1.9).rgb,gravel);
   float lap=smoothstep(.75,.02,bank+(fine-.5)*.25),hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.05+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
   damp=max(lap,uWet*.85);ground*=mix(1.,.50,damp);
   float fallen=clamp(plan.b*(.18+1.05*smoothstep(.22,.78,mid*.5+fine*.32+tiny.g*.18)),0.,1.)*uPetals;
-  if(fallen>.01){vec4 petals=petalScatter(p,fallen);ground=mix(ground,petals.rgb*mix(1.,.86,damp),petals.a*(1.-puddle*.4));}
+  if(fallen>.01){vec4 petals=petalScatter(p,fallen);ground=mix(ground,mix(petals.rgb,vec3(.55,.20,.05)*petals.g*1.6,step(uYear.x,.4))*mix(1.,.86,damp),petals.a*(1.-puddle*.4));}
   ground*=1.-.55*puddle;bumps=(vec2(tiny.r,tiny.g)-.5)*.26*f7+(vec2(close.r,close.g)-.5)*.10*f3;splatRough=1.;
   // Close by, the photographed relief of whichever ground shows most: grass, trodden soil or river stones.
   if(eye<24.){float lod=max(0.,log2(grainy*230.));vec3 relief=gravel>.5?textureLod(shingleN,p/1.9,lod).rgb:max(worn,leafy*.7)>.5?textureLod(soilN,p/2.2,lod).rgb:textureLod(meadowN,uv,lod).rgb;
@@ -115,29 +126,29 @@ const liteHills = `
   vec3 m=texture2D(landM,uv).rgb;float snow=m.r,forest=m.g,wear=m.b-.5;vec4 far=texture2D(uNoise,p*.0002),some=texture2D(uNoise,p*.0033),tuft=texture2D(uNoise,p*.0088);
   float broad=far.r,mid=some.a,crown=some.r*.6+some.g*.4,leaf=tuft.r*.5+tuft.g*.5;
   vec3 hill;if(forest<.97||snow>.2){vec2 side=abs(hillN.x)>abs(hillN.z)?p.yx:p;vec3 rock=mix(texture2D(cliffC,vec2(side.x,vWorld.y*1.2)/21.).rgb,texture2D(cliffC,p/74.).rgb,.45);rock=mix(vec3(dot(rock,vec3(.35,.5,.15))),rock,.62)*vec3(.86,.88,.95)*(1.+wear*.7);
-   vec3 grass=texture2D(meadowC,p/9.).rgb;grass=mix(vec3(dot(grass,vec3(.3,.6,.1))),grass,.45)*mix(vec3(.80,1.30,.32),vec3(1.12,1.30,.40),broad);
+   vec3 grass=texture2D(meadowC,p/9.).rgb;grass=mix(vec3(dot(grass,vec3(.3,.6,.1))),grass,.45)*mix(vec3(.80,1.30,.32),vec3(1.12,1.30,.40),broad);grass=grassNow(grass,broad);
    hill=mix(mix(grass,rock,smoothstep(.28,.5,1.-hillN.y+wear*.2)),rock,smoothstep(40.,72.,vWorld.y)*.75);snow=smoothstep(.38,.62,snow+(leaf-.5)*.25+(rock.g-.3)*-.25);}else{hill=vec3(0.);snow=0.;}
   vec3 cedar=mix(vec3(.020,.040,.018),vec3(.036,.062,.022),crown),fresh=mix(vec3(.085,.115,.028),vec3(.150,.165,.050),leaf),wild=mix(vec3(.52,.34,.37),vec3(.66,.49,.50),leaf);
   float young=smoothstep(.42,.72,mid*.62+crown*.42),cherry=smoothstep(.665,.72,crown*.5+far.g*.62)*smoothstep(64.,30.,vWorld.y);
-  hill=mix(hill,mix(mix(cedar,fresh,young*.8),wild,cherry*.85),forest);hill=mix(hill,vec3(.86,.89,.94),snow);diffuseColor.rgb*=hill*mix(1.,.72,uWet*(1.-snow));`;
+  fresh=leafNow(fresh,fract(leaf*3.+mid*2.));wild=mix(leafNow(vec3(.12,.17,.045),leaf),wild,uYear.x);hill=mix(hill,mix(mix(cedar,fresh,young*.8),wild,cherry*.85),forest);hill=mix(hill,vec3(.86,.89,.94),snow);diffuseColor.rgb*=hill*mix(1.,.72,uWet*(1.-snow));`;
 
 /** The walkable valley: photographed grass, leaf litter, soil and river shingle, blended by the ground plan. */
 function valleyMaterial(assets) {
   const material = matte({ color: '#ffffff', roughness: 1 });
   const { color, normal } = assets, u = name => ({ value: name });
-  extend(material, 'valley', { ...layout, uWet: shared.uWet, uRain: shared.uRain, uTime: shared.uTime, uPetals: shared.uPetals, uNoise: shared.uNoise,
+  extend(material, 'valley', { ...layout, uWet: shared.uWet, uRain: shared.uRain, uTime: shared.uTime, uPetals: shared.uPetals, uNoise: shared.uNoise, uYear: shared.uYear, uSeason: shared.uSeason,
     meadowC: u(color.meadow), meadowN: u(normal.meadow), turfC: u(color.turf), soilC: u(color.soil), soilN: u(normal.soil), shingleC: u(color.shingle), shingleN: u(normal.shingle) }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
       varying vec3 vWorld;uniform sampler2D meadowC,meadowN,soilN,shingleN,turfC,soilC,shingleC;${build.lite ? 'vec2 bumps;float damp;' : ''}
-      ${hashGLSL}${valleyGLSL}${layoutGLSL}${wetGLSL}${build.lite ? scatterGLSL.replace('float a=0.;', 'if(fine>.07)return vec4(.88,.70,.75,min(.58,amount*.55));float a=0.;') : scatterGLSL}
+      ${hashGLSL}${valleyGLSL}${layoutGLSL}${wetGLSL}${seasonGLSL}${build.lite ? scatterGLSL.replace('float a=0.;', 'if(fine>.07)return vec4(.88,.70,.75,min(.58,amount*.55));float a=0.;') : scatterGLSL}
       const mat2 TURN=mat2(.7547,.6561,-.6561,.7547);
       vec3 untile(sampler2D map,vec2 uv,float pick){return mix(texture2D(map,uv).rgb,texture2D(map,TURN*uv*.77+.37).rgb,pick);}
       vec3 splatNormal;float splatRough;float puddle;`)
       .replace('#include <map_fragment>', build.lite ? liteValley : `
-        vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(64.,56.,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);
-        plan=mix(vec4(1.,0.,0.,1.),plan,inside);
+        vec2 p=vWorld.xz;vec4 plan=layoutAt(p);float inside=smoothstep(63.8,61.8,abs(p.x))*smoothstep(-76.,-68.,p.y)*smoothstep(52.,44.,p.y);
+        plan=mix(beyondPlan(p),plan,inside);
         float eye=length(vWorld-cameraPosition),broad=vnoise(p*.11),mid=vnoise(p*.47+7.),fine=vnoise(p*2.3+3.),pick=smoothstep(.35,.65,vnoise(p*.31+21.));
         float bank=bankAt(p);vec2 uv=p/2.4;
         vec3 grass=untile(meadowC,uv,pick),litter=untile(turfC,p/2.9,1.-pick),dirt=untile(soilC,p/2.2,pick),stones=untile(shingleC,p/1.9,pick);
@@ -151,7 +162,7 @@ function valleyMaterial(assets) {
         float worn=smoothstep(.30,.62,plan.g+(fine-.5)*.34+(mid-.5)*.2);
         float leafy=smoothstep(.55,.75,mid*.6+broad*.35+(1.-plan.r)*.55)*.75*(1.-worn);
         float edge=bank-1.15-(mid-.5)*1.7-(fine-.5)*.5;float gravel=smoothstep(.55,-.35,edge);
-        vec3 ground=mix(grass,litter,leafy);ground=mix(ground,dirt,worn);ground=mix(ground,stones,gravel);
+        grass=grassNow(grass,mid);litter=mix(litter,leafNow(litter,fine),uYear.w*.6);vec3 ground=mix(grass,litter,leafy);ground=mix(ground,dirt,worn);ground=mix(ground,stones,gravel);
         vec3 gn=untile(meadowN,uv,pick),sn=untile(soilN,p/2.2,pick),rn=untile(shingleN,p/1.9,pick);
         vec3 nn=mix(mix(gn,sn,max(worn,leafy*.7)),rn,gravel);splatNormal=vec3(nn.xy*2.-1.,1.);splatRough=mix(1.,nn.z,.7);
         // The waterline stays dark and slick; rain spreads that everywhere and fills the hollows of the path.
@@ -159,7 +170,7 @@ function valleyMaterial(assets) {
         float hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.05+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
         float damp=max(lap,uWet*.85);
         float drift=smoothstep(.22,.78,vnoise(p*.55+31.)*.5+vnoise(p*1.9+3.)*.32+vnoise(p*6.1)*.18);vec4 petals=petalScatter(p,clamp(plan.b*(.18+1.05*drift),0.,1.)*uPetals);
-        ground*=mix(1.,.50,damp);ground=mix(ground,petals.rgb*mix(1.,.86,damp),petals.a*(1.-puddle*.4));
+        ground*=mix(1.,.50,damp);ground=mix(ground,mix(petals.rgb,vec3(.55,.20,.05)*petals.g*1.6,step(uYear.x,.4))*mix(1.,.86,damp),petals.a*(1.-puddle*.4));
         splatRough=mix(splatRough,.42,damp*.7);splatRough=mix(splatRough,.65,petals.a*(1.-damp));
         ground=mix(ground,ground*.45,puddle);splatRough=mix(splatRough,.04,puddle);
         diffuseColor.rgb*=ground;`)
@@ -180,10 +191,10 @@ function valleyMaterial(assets) {
 /** Hills, forest canopy, crags and snow, from the baked maps with scanned rock close up. */
 function farMaterial(assets, near) {
   const material = matte({ plain: true, color: '#ffffff', roughness: 1 });
-  extend(material, 'far', { uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, cliffN: { value: assets.normal.cliff ?? null }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, bounds: { value: near } }, shader => {
+  extend(material, 'far', { ...layout, uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, cliffN: { value: assets.normal.cliff ?? null }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, uYear: shared.uYear, uSeason: shared.uSeason, bounds: { value: near } }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWorld;uniform sampler2D landN,landM,cliffC,${build.lite ? '' : 'cliffN,'}meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}vec3 hillN;float hillAO;`)
+      varying vec3 vWorld;uniform sampler2D landN,landM,cliffC,${build.lite ? '' : 'cliffN,'}meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}${seasonGLSL}vec3 hillN;float hillAO;`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
         if(abs(vWorld.x-riverX(vWorld.z))<bounds.x&&vWorld.z>bounds.y&&vWorld.z<bounds.z)discard;`)
       .replace('#include <map_fragment>', build.lite ? liteHills : `
@@ -196,8 +207,9 @@ function farMaterial(assets, near) {
         // Cedar and cypress plantations, fresh oak and maple leaf, and the pale clouds of wild mountain cherry.
         vec3 cedar=mix(vec3(.020,.040,.018),vec3(.036,.062,.022),crown),fresh=mix(vec3(.085,.115,.028),vec3(.150,.165,.050),leaf),wild=mix(vec3(.52,.34,.37),vec3(.66,.49,.50),leaf);
         float young=smoothstep(.42,.72,mid*.62+crown*.42),cherry=smoothstep(.665,.72,crown*.5+vnoise(p*.034+40.)*.62)*smoothstep(64.,30.,vWorld.y);
+        fresh=leafNow(fresh,fract(leaf*3.+mid*2.));wild=mix(leafNow(vec3(.12,.17,.045),leaf),wild,uYear.x);
         vec3 trees=mix(mix(cedar,fresh,young*.8),wild,cherry*.85);
-        vec3 grass=texture2D(meadowC,p/9.).rgb;grass=mix(vec3(dot(grass,vec3(.3,.6,.1))),grass,.45)*mix(vec3(.80,1.30,.32),vec3(1.12,1.30,.40),broad);
+        vec3 grass=texture2D(meadowC,p/9.).rgb;grass=mix(vec3(dot(grass,vec3(.3,.6,.1))),grass,.45)*mix(vec3(.80,1.30,.32),vec3(1.12,1.30,.40),broad);grass=grassNow(grass,broad);
         vec3 hill=mix(grass,rock,smoothstep(.28,.5,1.-hillN.y+wear*.2));hill=mix(hill,rock,smoothstep(40.,72.,vWorld.y)*.75);
         hill=mix(hill,trees,forest);
         float cover=smoothstep(.38,.62,snow+(leaf-.5)*.25+(rock.g-.3)*-.25);hill=mix(hill,vec3(.86,.89,.94),cover);
@@ -214,17 +226,17 @@ function farMaterial(assets, near) {
 
 // ── Tree cards ───────────────────────────────────────────────────────────────
 /** Instanced eight-sided cards from an atlas laid out as rows of species and columns of angle. */
-export function treeCards(list, { color, normal, rows, wind = .25, through = .5 }) {
+export function treeCards(list, { color, normal, rows, wind = .25, through = .5, sheds = false }) {
   const quad = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), g = new THREE.InstancedBufferGeometry();
   g.index = quad.index; g.setAttribute('position', quad.attributes.position); g.setAttribute('uv', quad.attributes.uv);
   const place = new Float32Array(list.length * 4), look = new Float32Array(list.length * 4), tint = new Float32Array(list.length * 3);
   list.forEach((t, i) => { place.set([t.x, t.y, t.z, t.height], i * 4); look.set([t.turn, t.row, t.width, t.lean ?? rand()], i * 4); tint.set(t.tint, i * 3); });
   g.setAttribute('place', new THREE.InstancedBufferAttribute(place, 4)); g.setAttribute('look', new THREE.InstancedBufferAttribute(look, 4)); g.setAttribute('tint', new THREE.InstancedBufferAttribute(tint, 3)); g.instanceCount = list.length;
-  if (build.lite) { const mesh = new THREE.Mesh(g, liteCards(color, rows, wind)); mesh.frustumCulled = false; mesh.userData.through = through; return mesh; }
+  if (build.lite) { const mesh = new THREE.Mesh(g, liteCards(color, rows, wind, sheds)); mesh.frustumCulled = false; mesh.userData.through = through; return mesh; }
   const material = new THREE.MeshStandardMaterial({ map: color, normalMap: normal, roughness: .9, alphaToCoverage: true, side: THREE.DoubleSide });
-  extend(material, `cards${rows}`, { uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet }, shader => {
+  extend(material, `cards${rows}${sheds}`, { uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet, uYear: shared.uYear, uSeason: shared.uSeason, uNoise: shared.uNoise }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-      attribute vec4 place;attribute vec4 look;attribute vec3 tint;varying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;${windGLSL}`)
+      attribute vec4 place;attribute vec4 look;attribute vec3 tint;varying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;varying vec2 vSort;${windGLSL}`)
       .replace('#include <uv_vertex>', '').replace('#include <beginnormal_vertex>', 'vec3 objectNormal=vec3(0.,0.,1.);').replace('#include <defaultnormal_vertex>', 'vec3 transformedNormal=(viewMatrix*vec4(0.,0.,1.,0.)).xyz;')
       .replace('#include <begin_vertex>', `
         vec3 eye=(inverse(modelMatrix)*vec4(isOrthographic?place.xyz+vec3(viewMatrix[0][2],viewMatrix[1][2],viewMatrix[2][2])*100.:cameraPosition,1.)).xyz-place.xyz;
@@ -232,16 +244,16 @@ export function treeCards(list, { color, normal, rows, wind = .25, through = .5 
         float angle=(atan(flat2.x,flat2.y)-look.x)/6.2831853*8.;angle=mod(angle,8.);float view=floor(angle);vBlend=smoothstep(.3,.7,angle-view);
         vec2 cell=vec2(uv.x,uv.y);float row=${rows.toFixed(1)}-1.-look.y;
         vMapUv=(vec2(view,row)+cell)/vec2(8.,${rows.toFixed(1)});vNext=(vec2(mod(view+1.,8.),row)+cell)/vec2(8.,${rows.toFixed(1)});
-        vNormalMapUv=vMapUv;vTint=tint;vUpward=uv.y;
+        vNormalMapUv=vMapUv;vTint=tint;vUpward=uv.y;vSort=vec2(look.y,fract(place.x*.731+place.z*.377));
         vec3 transformed=place.xyz+vRight*position.x*look.z+vec3(0.,position.y*place.w,0.);
         transformed+=windAt(place.xz)*pow(uv.y,2.)*${wind.toFixed(2)};`);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;uniform float uWet;vec4 cardN;')
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vTint;varying vec2 vNext;varying float vBlend;varying vec3 vRight;varying vec3 vToEye;varying float vUpward;varying vec2 vSort;uniform float uWet;vec4 cardN;uniform sampler2D uNoise;' + seasonGLSL + (sheds ? bareGLSL : ''))
       .replace('#include <map_fragment>', `
         // Mix the two nearest photographed angles; capped derivatives keep neighbouring atlas cells out of the mips.
         vec2 gx=dFdx(vMapUv),gy=dFdy(vMapUv);float cap=min(1.,vec2(.0078).x/max(max(length(gx),length(gy)),1e-6));gx*=cap;gy*=cap;
         vec4 card=mix(textureGrad(map,vMapUv,gx,gy),textureGrad(map,vNext,gx,gy),vBlend);cardN=mix(textureGrad(normalMap,vMapUv,gx,gy),textureGrad(normalMap,vNext,gx,gy),vBlend);
         float cover=smoothstep(.22,.58,card.a);if(cover<.04)discard;
-        diffuseColor.rgb*=card.rgb*vTint*(1.-.3*uWet);diffuseColor.a=cover;`)
+        diffuseColor.rgb*=card.rgb*vTint;${sheds ? `float l=dot(card.rgb,vec3(.33));if(vSort.x>3.5)diffuseColor.rgb=mix(leafNow(vec3(.30,.46,.11)*l,vSort.y*.45),diffuseColor.rgb,smoothstep(vSort.y*.5,vSort.y*.5+.5,uYear.x));else diffuseColor.rgb=leafNow(diffuseColor.rgb,vSort.y);float thin=max(uYear.z,vSort.x>3.5?uYear.w*.35:0.);vec4 worn=undress(vec4(diffuseColor.rgb,cover),fract(vMapUv*vec2(8.,${rows.toFixed(1)})),vSort.y,thin,smoothstep(.3,.7,texture2D(uNoise,vMapUv*vec2(3.1,2.7)).g));diffuseColor.rgb=worn.rgb;cover=worn.a;if(cover<.04)discard;` : ''}diffuseColor.rgb*=1.-.3*uWet;diffuseColor.a=cover;`)
       .replace('#include <normal_fragment_begin>', `float faceDirection=1.;vec2 cn=cardN.xy*2.-1.;vec3 worldN=normalize(vRight*cn.x+vec3(0.,cn.y+.25,0.)+vToEye*sqrt(max(.04,1.-dot(cn,cn))));
         vec3 normal=normalize((viewMatrix*vec4(worldN,0.)).xyz);vec3 nonPerturbedNormal=normal;`)
       .replace('#include <normal_fragment_maps>', '')
@@ -251,25 +263,33 @@ export function treeCards(list, { color, normal, rows, wind = .25, through = .5 
 }
 
 /** Light build: a tree is lit at its four corners; each pixel blends the two nearest photographed angles. */
-function liteCards(color, rows, wind) {
+// A tree without its leaves: trunk and boughs forking seven times, inside a thin haze of twigs. Leaves go patch by patch until only this is left.
+const bareGLSL = `
+float boughs(vec2 q,float luck){vec2 p=vec2((q.x-.5)*.95+sin(q.y*9.+luck*40.)*.012+sin(q.y*23.+luck*17.)*.006,q.y);float len=.27+.06*luck,wide=.017,d=1.;
+  for(int i=0;i<7;i++){float t=clamp(p.y/len,0.,1.);d=min(d,length(p-vec2(0.,t*len))-wide*(1.-.35*t));p.y-=len;float side=step(0.,p.x),k=fract(luck*7.3+float(i)*.37),a=.26+.30*(side>.5?k:1.-k);p.x=abs(p.x);p=vec2(p.x*cos(a)-p.y*sin(a),p.x*sin(a)+p.y*cos(a));len*=.74;wide*=.62;}
+  return d;}
+vec4 undress(vec4 leaf,vec2 cell,float luck,float thin,float patchy){if(thin<.01)return leaf;float d=boughs(cell,luck),fine=max(fwidth(d),.0006),wood=(1.-smoothstep(-fine*.6,fine*.9,d))*smoothstep(.2,.7,thin),twigs=smoothstep(.1,.6,leaf.a)*.30*smoothstep(.3,.9,thin)*smoothstep(.12,.4,cell.y);
+  float left=leaf.a*(1.-smoothstep(patchy*.55,patchy*.55+.45,thin*1.01)),cover=max(left,max(wood,twigs));return vec4(mix(vec3(.115,.092,.078)*(1.+.5*luck),leaf.rgb,clamp(left/max(cover,.001),0.,1.)),cover);}
+`;
+function liteCards(color, rows, wind, sheds) {
   return new THREE.ShaderMaterial({ name: 'tree cards', side: THREE.DoubleSide, alphaToCoverage: true, uniforms: { ...leafUniforms(), map: { value: color }, sheet: { value: new THREE.Vector3(rows, wind, color.image.height / rows) }, uView: shared.uView },
-    vertexShader: `attribute vec4 place;attribute vec4 look;attribute vec3 tint;uniform vec3 sheet;uniform float uView,uWet;varying vec2 vA;varying vec2 vB;varying float vBlend;varying float vLod;${windGLSL}${leafGLSL()}
-      void main(){vec3 eye=cameraPosition-place.xyz;vec2 flat2=normalize(eye.xz+vec2(1e-4));vec3 right=vec3(flat2.y,0.,-flat2.x),toEye=vec3(flat2.x,0.,flat2.y);
+    vertexShader: `attribute vec4 place;attribute vec4 look;attribute vec3 tint;uniform vec3 sheet;uniform float uView,uWet;varying vec2 vA;varying vec2 vB;varying float vBlend;varying float vLod;varying vec2 vSort;${windGLSL}${leafGLSL()}${seasonGLSL}
+      void main(){vSort=vec2(look.y,fract(place.x*.731+place.z*.377));vec3 eye=cameraPosition-place.xyz;vec2 flat2=normalize(eye.xz+vec2(1e-4));vec3 right=vec3(flat2.y,0.,-flat2.x),toEye=vec3(flat2.x,0.,flat2.y);
         float angle=mod((atan(flat2.x,flat2.y)-look.x)/6.2831853*8.,8.),view=floor(angle);vBlend=smoothstep(.3,.7,angle-view);float row=sheet.x-1.-look.y;vec2 cells=vec2(8.,sheet.x);
         vA=(vec2(view,row)+uv)/cells;vB=(vec2(mod(view+1.,8.),row)+uv)/cells;
         vec3 world=place.xyz+right*position.x*look.z+vec3(0.,position.y*place.w,0.)+windAt(place.xz)*uv.y*uv.y*sheet.y;gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
         vLod=clamp(log2(sheet.z*gl_Position.w/(place.w*projectionMatrix[1][1]*.5*uView))-.35,0.,3.);
-        float open=mix(.42,.86,smoothstep(0.,.6,uv.y));leafLight(world,normalize(right*(uv.x-.5)*1.7+vec3(0.,uv.y*.95-.05,0.)+toEye*.75),vec3(.12),vec3(open),mix(.55,1.,open));vLight*=tint*(1.-.3*uWet);}`,
-    fragmentShader: `uniform sampler2D map;varying vec2 vA;varying vec2 vB;varying float vBlend;varying float vLod;varying vec3 vLight;varying vec3 vAdd;
-      void main(){vec4 card=mix(textureLod(map,vA,vLod),textureLod(map,vB,vLod),vBlend);float cover=smoothstep(.22,.58,card.a);if(cover<.05)discard;gl_FragColor=vec4(card.rgb*vLight+vAdd,cover);${leafEnd}}` });
+        float open=mix(.42,.86,smoothstep(0.,.6,uv.y));leafLight(world,normalize(right*(uv.x-.5)*1.7+vec3(0.,uv.y*.95-.05,0.)+toEye*.75),vec3(.12),vec3(open),mix(.55,1.,open));vLight*=${sheds ? 'mix(look.y>3.5?mix(leafNow(vec3(.30,.46,.11),vSort.y*.45),tint,smoothstep(vSort.y*.5,vSort.y*.5+.5,uYear.x)):tint,vec3(.62,.66,.72),uSeason.w*uv.y*.5)' : 'mix(tint,vec3(.62,.66,.72)*2.,uSeason.w*uv.y*.35)'}*(1.-.3*uWet);}`,
+    fragmentShader: `uniform sampler2D map;varying vec2 vA;varying vec2 vB;varying float vBlend;varying float vLod;varying vec3 vLight;varying vec3 vAdd;varying vec2 vSort;uniform sampler2D uNoise;${seasonGLSL}${sheds ? bareGLSL : ''}
+      void main(){vec4 card=mix(textureLod(map,vA,vLod),textureLod(map,vB,vLod),vBlend);float cover=smoothstep(.22,.58,card.a);${sheds ? `if(vSort.x<3.5)card.rgb=leafNow(card.rgb,vSort.y);vec4 worn=undress(vec4(card.rgb,cover),fract(vA*vec2(8.,${rows.toFixed(1)})),vSort.y,max(uYear.z,vSort.x>3.5?uYear.w*.35:0.),smoothstep(.3,.7,texture2D(uNoise,vA*vec2(3.1,2.7)).g));card.rgb=worn.rgb;cover=worn.a;` : ''}if(cover<.05)discard;gl_FragColor=vec4(card.rgb*vLight+vAdd,cover);${leafEnd}}` });
 }
 
 export function makeLand(scene, assets, tier) {
   const field = heightField(assets.data.landHeight), near = new THREE.Vector4(88, -164, 108, 0), plan = groundPlan();
   // Close to the river the exact analytic ground rules; it eases into the baked hills at the rim.
   const height = (x, z) => {
-    const d = Math.abs(x - riverX(z)), t = Math.max(smooth(d, 66, 86), smooth(z, 78, 104), smooth(-z, 128, 160));
-    const g = ground(x, z); return t > 0 ? g + (field(x, z) - g) * t : g;
+    const d = Math.abs(x - riverX(z)), t = Math.max(smooth(d, 75, 88), smooth(z, 78, 104), smooth(-z, 128, 160));
+    const g = earth(x, z); return t > 0 ? g + (field(x, z) - g) * t : g;
   };
   const valley = valleyMaterial(assets), banks = [], step = build.lite ? 2.1 : tier ? 1 : 1.6, across = build.lite ? 54 : tier ? 92 : 64;
   for (const side of [-1, 1]) {
@@ -282,6 +302,11 @@ export function makeLand(scene, assets, tier) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setIndex(index); g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, valley); mesh.receiveShadow = true; mesh.userData.walkSurface = true; mesh.name = 'river bank'; scene.add(mesh); banks.push(mesh);
+  }
+  {// The paddies: a sheet fine enough for rounded banks. Its rim dips under the valley floor around it.
+    const [x0, x1, z0, z1] = PADDY_BLOCK, unit = build.lite ? .4 : tier ? .27 : .36, nx = Math.round((x1 - x0) / unit), nz = Math.round((z1 - z0) / unit), sheet = new THREE.PlaneGeometry(1, 1, nx, nz).rotateX(-Math.PI / 2), p = sheet.attributes.position;
+    for (let i = 0; i < p.count; i++) { const u = p.getX(i) + .5, v = p.getZ(i) + .5, x = x0 + (x1 - x0) * u, z = z0 + (z1 - z0) * v, rim = Math.min(u * nx, nx - u * nx, v * nz, nz - v * nz) * unit; p.setXYZ(i, x, ground(x, z) + .012 - .4 * smooth(1.0 - rim, 0, 1), z); }
+    sheet.computeVertexNormals(); const mesh = new THREE.Mesh(sheet, valley); mesh.receiveShadow = true; mesh.userData.walkSurface = true; mesh.name = 'river bank'; scene.add(mesh); banks.push(mesh);
   }
   const cells = build.lite ? 136 : tier === 2 ? 290 : tier ? 220 : 160, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
   far.rotateX(-Math.PI / 2);
@@ -314,11 +339,12 @@ export function makeLand(scene, assets, tier) {
   for (let n = 0, tries = 0; n < open && tries < 9000; tries++) {           // copses on the valley floor, clear of paths and homes
     const x = range(-86, 92), z = range(-158, 96), d = Math.abs(x - riverX(z)) - riverWidth(z);
     if (d < 9 || (x > -46 && x < 48 && z > -66 && z < 58) || clump(x * 1.6, z * 1.6) < .28 || Math.hypot(x - pagoda.x, z - pagoda.z) < 11) continue;
-    if (z > 34 && Math.abs(x + 6) < 34) continue; add(x, z, range(.6, .95), true); n++;
+    if (z > 34 && Math.abs(x + 6) < 34 || taken(x, z, 4)) continue; add(x, z, range(.6, .95), true); n++;
   }
   // Rows of cherry line both banks up the valley, as they do along Japanese rivers.
   for (let z = -52; z > -160; z -= 6.3) for (const side of [-1, 1]) { if (side > 0 && z > -62) continue; const zz = z + range(-1.5, 1.5), x = riverX(zz) + side * (riverWidth(zz) + range(4.4, 6.5)), h = range(7, 9.6); leafy.push({ x, y: height(x, zz) - .15, z: zz, height: h, width: h * range(1.12, 1.3), turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] }); }
-  for (const [x, z, h] of [[-46, -34, 8.5], [-50, -20, 7.6], [-47, 2, 8], [40, -32, 8], [47, -14, 8.6], [44, 12, 7.8], [-33, 34, 8.4], [30, 36, 8.6], [36, -66, 8.8], [-43, -70, 8.2]]) leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] });
+  for (const [x, z, h] of [[-45, -34, 8.5], [-46.6, -19.4, 7.6], [-31, 27.6, 7.4], [39, -28.4, 8], [42.6, -21.4, 8.6], [plaza.tree.x, plaza.tree.z, 8.6], [-29, 46.4, 8.4], [29.6, 36, 8.6], [36, -66, 8.8], [-43, -70, 8.2]]) leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] });
+  leafy.splice(leafy.findIndex(t => t.x === plaza.tree.x), 1);                 // the square has a whole tree of its own, see cherry.js
   // Clipped shrubs in the garden and around the homes: the same photographed foliage, sunk to its crown.
   const shrub = (x, z, h) => leafy.push({ x, y: height(x, z) - h * .30, z, height: h * 1.35, width: h * range(1.5, 1.9), turn: range(0, 6.28), row: [0, 1, 3][Math.floor(rand() * 3)], tint: [range(1.15, 1.7), range(1.35, 1.75), range(.7, .95)], lean: 0 });
   for (const [dx, dz, h] of [[-3.3, 1.8, 1.15], [-2.7, .7, .8], [-3.5, -.4, 1.0], [3.3, 1.7, .95], [3.5, .6, 1.2], [1.3, 1.9, .7], [2.2, 2.0, .85], [3.4, -.9, .9], [.6, -.4, .55]]) shrub(-18 + Math.sin(.3) * 5.8 + dx, -18 + Math.cos(.3) * 5.8 + dz, h);
@@ -326,7 +352,7 @@ export function makeLand(scene, assets, tier) {
   for (const [dx, dz, h] of [[-4.6, 3.6, 1.5], [4.7, 3.4, 1.3], [-4.8, -2, 1.8], [4.9, -1.4, 1.6]]) shrub(pagoda.x + dx, pagoda.z + dz, h);
   const stays = tree => tree.row > 3 || tree.lean === 0;     // thinning for slower machines keeps the cherries and the garden
   leafy.sort((a, b) => stays(b) - stays(a));
-  const woods = [treeCards(conifers, { color: assets.color.conifers, normal: assets.normal.conifers, rows: 4, wind: .5 }), treeCards(leafy, { color: assets.color.broadleaf, normal: assets.normal.broadleaf, rows: 7, wind: .35 })];
+  const woods = [treeCards(conifers, { color: assets.color.conifers, normal: assets.normal.conifers, rows: 4, wind: .5 }), treeCards(leafy, { color: assets.color.broadleaf, normal: assets.normal.broadleaf, rows: 7, wind: .35, sheds: true })];
   woods.forEach((mesh, i) => { mesh.name = i ? 'broadleaf trees' : 'conifers'; mesh.userData.full = mesh.geometry.instanceCount; scene.add(mesh); });
   return { height, field, plan, banks, hills, woods, valley, setDensity(value) { for (const mesh of woods) mesh.geometry.instanceCount = Math.floor(mesh.userData.full * Math.min(1, .35 + value * .65)); } };
 }
