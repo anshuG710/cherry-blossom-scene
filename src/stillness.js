@@ -8,7 +8,9 @@ export function breath(t) { const at = t % (IN + OUT); return at < IN ? swell(at
 export function makeStillness({ busy = () => false, calm = () => false, root = document }) {
   const body = root.body; let quiet = 0, held = 0, depth = 0, moved = false; const home = { x: 0, y: 0, z: 0 };
   const wake = () => { quiet = 0; if (held) { held = 0; body.classList.remove('still'); } };
-  for (const name of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart', 'focusin']) root.addEventListener(name, wake, { capture: true, passive: true });
+  for (const name of ['pointerdown', 'wheel', 'keydown', 'touchstart', 'focusin']) root.addEventListener(name, wake, { capture: true, passive: true });
+  // A browser reports a move as well when a button goes away under a pointer that rests: only a pointer that is elsewhere has moved.
+  let x = null, y = null; root.addEventListener('pointermove', e => { if (e.screenX === x && e.screenY === y) return; x = e.screenX; y = e.screenY; wake(); }, { capture: true, passive: true });
   return {
     wake, get on() { return held > 0; }, get depth() { return depth; },
     update(dt) {

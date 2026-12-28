@@ -1,7 +1,13 @@
 // Which of the seventy-two small seasons it is, under the title, and its name for a moment whenever the valley enters the next.
 import { smallSeason, smallSeasons } from './village/smallseasons.js';
+import { daysIn } from './village/calendar.js';
 
 const SHOWN = 6.5, $ = id => document.getElementById(id);
+/** What passes by at this time of the year, for the words of welcome. */
+export function passing({ blossom, leaf, autumn, snow }, day, lying = 0) {
+  if (blossom > .3) return 'A wandering petal.'; if (lying > .15) return 'Fresh snow, and no hurry.'; if (autumn > .25) return 'A falling leaf.';
+  if (leaf > .3) return day < 95 ? 'New leaves.' : day < 158 ? 'Cicadas, far away.' : 'Crickets in the grass.'; return snow > .2 ? 'Bare branches, clear air.' : 'A pale sun.';
+}
 /** `quiet()`: is this a bad moment to be told anything? */
 export function makeAlmanac({ world, quiet = () => false }) {
   const line = $('small-season'), whisper = $('whisper'); let now = null, left = 0, waiting = null, due = 0;
@@ -14,7 +20,7 @@ export function makeAlmanac({ world, quiet = () => false }) {
       if (left > 0 && (left -= dt) <= 0) whisper.classList.remove('shown');
       if (waiting && !quiet()) { write(whisper, waiting); whisper.classList.add('shown'); left = SHOWN; waiting = null; }
       if ((due -= dt) > 0) return; due = .5; const s = smallSeason(world.now.turn); if (s === now) return;
-      write(line, s); if (now) waiting = s; now = s;
+      write(line, s); $('passing').textContent = passing(world.signs, daysIn(world.now.turn), world.climate.snow); if (now) waiting = s; now = s;
     },
   };
 }

@@ -30,6 +30,10 @@ Visit: https://anshug710.github.io/cherry-blossom-scene/
 - **After the rain.** When the sun comes out low behind a shower, a rainbow stands opposite, where it would really be. Mist glows where the sun is behind it.
 - **Stillness.** Once you have looked around, touch nothing for twenty seconds and the buttons fade away. The view rises and sinks slowly, four seconds up and six down, the pace of a calm breath. Any movement brings the buttons back. Whoever has asked their device for less motion gets a picture that keeps still.
 
+| Sit still, and they come | Cranes in the snow | After the rain |
+| --- | --- | --- |
+| ![Doves and sparrows at the feet of the visitor on the bench](docs/birds-trust.jpg) | ![Red-crowned cranes dancing on a snowy field](docs/birds-cranes.jpg) | ![A rainbow over the river and the old cherry](docs/rainbow.jpg) |
+
 ## The village
 
 Farmers, a doctor, a smith, a bus driver and nine children plan their own days from what they need, what the weather does and what the village is short of. Rice goes from the paddy to the mill to the shop to somebody's supper; water comes down the hill, through the taps and the reed bed, back to the river. Tap a person to meet them, or press **Village** for the news and the figures.
@@ -192,7 +196,7 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 | --- | --- |
 | `build-textures.py`, `build-rocks.py` | Web-sized versions of the scans listed below |
 | `build-skies.py` | Each sky as a small glow with its full brightness range plus a sharp picture of the clouds, for both builds, and the light it sheds as nine numbers |
-| `build-lite.py` | The smaller set for the light build |
+| `build-lite.py`, `leaf_sprays.py` | The smaller set for the light build; its cherry leaves, drawn in grey so that each season can colour them |
 | `bake-open.cjs` | A plan of how much sky each spot in the valley can see (`open.png`), measured in the running site |
 | `render-impostors.py`, `pack-impostors.py` | Distant trees, photographed from eight sides |
 | `render-blossoms.py` | Cherry flowers, petals and leaves (modelled, no photographs) |

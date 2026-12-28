@@ -8,6 +8,7 @@ which cuts the download and the graphics memory to a fraction.
 import json, math, pathlib, random
 import numpy as np
 from PIL import Image
+from leaf_sprays import leaf_sheet
 ROOT = pathlib.Path(__file__).resolve().parents[2] / 'src/assets'; REAL = ROOT / 'real'; OUT = REAL / 'lite'; OUT.mkdir(exist_ok=True)
 
 # name, longest side, quality
@@ -26,7 +27,7 @@ for name, side, quality in JOBS:
     else: im.convert('RGB').resize(size, Image.LANCZOS).save(OUT / f'{name}.webp', quality=quality, method=6)
     total += (OUT / f'{name}.webp').stat().st_size
 
-# ── Blossom clusters: our own rendered flowers gathered into four sprays, the far ones in the shade of the near ──
+# ── Blossom clusters: our own rendered flowers gathered into four sprays, the far ones in the shade of the near; beside them four twigs in leaf ──
 random.seed(5); atlas = Image.open(REAL / 'blossom.webp').convert('RGBA'); cell = lambda c, r: atlas.crop((c * 256, r * 256, c * 256 + 256, r * 256 + 256))
 flowers = [cell(0, 0), cell(1, 0), cell(3, 1), cell(0, 0), cell(2, 0), cell(3, 0)]; bud, leaf = cell(0, 1), cell(2, 1); S = 512
 sheet = Image.new('RGBA', (S * 2, S * 2))
@@ -51,7 +52,7 @@ for v in range(4):
     sheet.paste(spray, (v % 2 * S, v // 2 * S))
 q = np.asarray(sheet, np.float32) / 255; w = q[..., 3:]; half = lambda x: x.reshape(S, 2, S, 2, -1).mean((1, 3)); cover = half(w); rgb = half(q[..., :3] * w) / np.maximum(cover, 1e-3)
 rgb = np.where(cover > .01, rgb, (q[..., :3] * w).sum((0, 1)) / w.sum())   # clear pixels carry the average petal colour
-Image.fromarray((np.concatenate([rgb, cover], -1).clip(0, 1) * 255 + .5).astype(np.uint8), 'RGBA').save(OUT / 'spray.webp', quality=84, method=6, exact=True, alpha_quality=85); total += (OUT / 'spray.webp').stat().st_size
+Image.fromarray(np.concatenate([(np.concatenate([rgb, cover], -1).clip(0, 1) * 255 + .5).astype(np.uint8), leaf_sheet(S)], 1), 'RGBA').save(OUT / 'spray.webp', quality=84, method=6, exact=True, alpha_quality=85); total += (OUT / 'spray.webp').stat().st_size
 
 # ── The path lantern with a tenth of its facets ──
 import bpy
