@@ -32,7 +32,7 @@ function line(name, days, read, show) {
 }
 
 const ASK = { news: 'What is new?', hello: 'How is it going?', need: 'Do you need anything?', others: 'And the neighbours?' };
-export function makeVillagePanel({ world, village, hours, camera, controls, canvas, solids = null, busy = () => false, onFollow = () => {}, visitor = { at: () => null, fish: () => [], give() {}, goTo: null } }) {
+export function makeVillagePanel({ world, village, hours, camera, controls, canvas, input, solids = null, busy = () => false, onFollow = () => {}, visitor = { at: () => null, fish: () => [], give() {}, goTo: null } }) {
   const open = document.getElementById('village-open'), card = h('section', { id: 'village-card', class: 'feature-card village-card', 'aria-label': 'The village', hidden: true }), note = h('button', { class: 'village-note', hidden: true, type: 'button' }), place = document.querySelector('.place span:last-child'); document.body.append(card, note);
   let tab = 'today', who = null, greeted = {}, said = '', due = 1, shown = '', followed = null, fly = null, told = world.news[0]?.t ?? 0, noteFor = 0; const at = new THREE.Vector3(), was = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), goal = new THREE.Vector3(), look = new THREE.Vector3(), sight = new THREE.Raycaster(); let peek = 0, clear = 0, ending = false;
   const person = id => world.people.find(p => p.id === id), head = (eyebrow, title, back) => h('div', { class: 'v-head' }, back ? h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Back to the village', 'data-back': '', onclick: () => { if (!who && counter) { counter = null; draw(); return; } who = null; tab = 'people'; said = ''; draw(); } }, '‹') : null, h('div', {}, h('p', { class: 'v-eyebrow' }, eyebrow), h('h2', {}, title)), h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Close', onclick: () => shut() }, '×'));
@@ -119,18 +119,23 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
     was.copy(p);
   }
 
-  // A tap on somebody opens their card. The event is marked, so walking there isn't also begun.
   note.addEventListener('click', e => { if (!offered) return; e.stopImmediatePropagation(); note.hidden = true; openCounter(offered); }, true);
-  let press = null; const mouse = new THREE.Vector2(), caster = new THREE.Raycaster(); canvas.addEventListener('pointerdown', e => { press = e.isPrimary ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null; }, true);
-  canvas.addEventListener('pointerup', e => { if (!press || busy() || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8 || e.timeStamp - press.t > 500) return; const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); caster.setFromCamera(mouse, camera); const a = village.crowd.pick(caster); if (a) { e.villager = true; meet(a.p.id); } }, true);
-  let asked = null, hover = 0; canvas.addEventListener('pointermove', e => { if (e.pointerType !== 'mouse' || e.buttons || e.timeStamp - hover < 90) return; hover = e.timeStamp; const r = canvas.getBoundingClientRect(); mouse.set((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2); caster.setFromCamera(mouse, camera); const a = busy() ? null : village.crowd.pick(caster, 45); canvas.style.cursor = a ? 'pointer' : ''; canvas.title = a ? a.p.name : ''; });
-  open?.addEventListener('click', () => card.hidden ? show() : shut()); note.addEventListener('click', () => { note.hidden = true; tab = 'today'; who = null; show(); }); window.addEventListener('keydown', e => { if (e.key === 'Escape' && !card.hidden) shut(); });
+  // A tap on somebody opens their card, and is then used up: walking there isn't also begun. A captured pointer is given back, to use the card with.
+  const mouse = new THREE.Vector2(), caster = new THREE.Raycaster(); let asked = null, looked = 0; const whoAt = (x, y, far) => { caster.setFromCamera(mouse.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2), camera); return village.crowd.pick(caster, far); };
+  input.when('tap', ({ x, y, ms }) => { if (ms > 500 || busy()) return false; const a = whoAt(x, y); if (!a) return false; input.lock.leave(); meet(a.p.id); return true; }, 10);
+  input.when('cancel', () => { if (card.hidden) return false; shut(); return true; }, 5);
+  /** Whose name the pointer is on. Asked now and then, and only while it moves and turns nothing. */
+  function hover(dt) {
+    const { x, y, over, moved } = input.hover; if ((looked += dt) < .1 || !moved) return; looked = 0; input.hover.moved = false;
+    const a = !over || busy() || input.dragging || input.move.far || input.lock.on ? null : whoAt(x, y, 45); canvas.style.cursor = a ? 'pointer' : ''; canvas.title = a ? a.p.name : '';
+  }
+  open?.addEventListener('click', () => card.hidden ? show() : shut()); note.addEventListener('click', () => { note.hidden = true; tab = 'today'; who = null; show(); });
   return {
-    meet, openCounter, follow, release, show, shut, get following() { return followed; }, leave() { release(true); },
+    meet, openCounter, /** Whose counter somebody stands at. */ counterAt: p => counters(world, p).find(c => c.far < 3.4) ?? null, follow, release, show, shut, get following() { return followed; }, get open() { return !card.hidden; }, leave() { release(true); },
     /** The village has moved to another day: nothing said before is news. */
     refresh() { release(); told = world.news[0]?.t ?? 0; said = ''; note.hidden = true; due = 1; },
     update(dt) {
-      trail(dt); due += dt; noteFor -= dt; if (noteFor < 0 && !note.hidden) note.hidden = true; if (due < 1) return; due = 0; if (!card.hidden && !card.matches(':active')) draw(); if (place) place.textContent = `${world.now.date}, ${world.now.seasonName}`.toUpperCase();
+      trail(dt); hover(dt); due += dt; noteFor -= dt; if (noteFor < 0 && !note.hidden) note.hidden = true; if (due < 1) return; due = 0; if (!card.hidden && !card.matches(':active')) draw(); if (place) place.textContent = `${world.now.date}, ${world.now.seasonName}`.toUpperCase();
       // Only what a passer-by would notice is said out loud: the bell, and feasts.
       const news = world.news[0]; if (news && news.t > told) { told = news.t; if (/fire|drill|lantern|festival|blossom/i.test(news.text) && card.hidden) { note.textContent = news.text; note.className = `village-note ${news.tone}`; note.hidden = false; noteFor = 9; offered = null; } }
       // Standing at a counter with somebody behind it: they look up and ask.

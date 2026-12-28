@@ -71,7 +71,7 @@ export function layRod(tackle, E, out, across, grip, aim) {
   const a = lineA.copy(grip).addScaledVector(aim, .66), bottom = footing(a.x, a.z), tall = clamp((a.y - bottom + .14) / .62, .8, 1.8); tackle.rest.position.set(a.x, a.y - .455 * tall, a.z); tackle.rest.rotation.y = Math.atan2(out.x, out.z); tackle.rest.scale.set(1, tall, 1);
 }
 
-export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill = () => {}, river, walking, camera, controls, stones = [], sound = () => {}, begin = () => {}, still = () => false, shoals = null, open: roomAt = () => true, others = () => [] }) {
+export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill = () => {}, river, walking, camera, controls, input, stones = [], sound = () => {}, begin = () => {}, still = () => false, shoals = null, open: roomAt = () => true, others = () => [] }) {
   const button = document.getElementById('fish-toggle'), { touch, say } = pad, buzz = pattern => { try { navigator.vibrate?.(pattern); } catch { /* not every browser */ } };
   const tackle = makeTackle(scene, avatar);
 
@@ -287,9 +287,7 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
     glide(eye.p, eye.v, a, near ? 2.6 : 1.9, dt); glide(eye.t, eye.w, b, near ? 2.6 : 1.9, dt); camera.position.copy(eye.p); controls.target.copy(eye.t); camera.lookAt(controls.target);
   }
   // Clicking on the water does the same as the button: at a bite, and with a mouse also while reeling.
-  let touched = null; const canvas = controls.domElement;
-  canvas.addEventListener('pointerdown', e => { touched = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null; });
-  canvas.addEventListener('pointerup', e => { const from = touched; touched = null; if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 7 || e.timeStamp - from.at > 600) return; if (phase === 'fight' && e.pointerType === 'mouse' || phase === 'wait' && plan && fishingPhase(bait, plan) === 'bite') pad.tap(); });
+  input.when('tap', ({ ms, type }) => { if (ms > 600 || !(phase === 'fight' && type === 'mouse' || phase === 'wait' && koi && plan && fishingPhase(bait, plan) === 'bite')) return false; pad.tap(); return true; }, 20);
   controls.addEventListener('start', () => { steer = false; });
 
   // ── Buttons and keys ──
@@ -297,6 +295,8 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
 
   return {
     get active() { return phase !== 'idle'; }, get busy() { return !['idle', 'ready'].includes(phase); }, get phase() { return phase; }, get state() { return { phase, t, bait, plan, duel, koi, steer, now, hands, S, E, out }; }, tackle, cancel, start, press,
+    /** Close enough to the water, and clear enough of the bridge, to think of fishing. */
+    near({ x, z }) { const still = Math.hypot(x - pond.x, z - pond.z) < 15, far = (still ? PONDSIDE : RIVERSIDE).edge(x, z); return far > -.2 && far < 2.4 && (still || Math.abs(z - bridge.z) > 4.2 && z > -34 && z < 30); },
     /** What friends need to see the same: goals, not positions (company/wire.js). */
     tell() {
       if (phase === 'idle') return null; const fight = phase === 'fight' || phase === 'land', state = phase === 'wait' && koi && plan ? fishingPhase(bait, plan) : 'waiting';

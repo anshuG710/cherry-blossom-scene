@@ -11,7 +11,7 @@ export const short = v => Math.round(v * 1000) / 1000, shorts = a => a.map(short
 export const PHASES = { fish: ['walk', 'take', 'ready', 'cast', 'wait', 'fight', 'land', 'hold', 'keep', 'free', 'haul'], cook: ['fetch', 'lift', 'carry', 'settle', 'light', 'skewer', 'grill', 'turn', 'eat', 'stoke', 'sit'], temple: ['ring', 'light', 'offer', 'pray', 'float'] };
 /** Phases in which somebody is still on their way there. */
 export const ONTHEWAY = new Set(['walk', 'fetch', 'carry']);
-export const GOALS = { fish: 16, cook: 9, temple: 8 }, FEW = 5;           // springs of a pose; fish in a pail or on skewers
+export const GOALS = { fish: 16, cook: 9, temple: 9 }, FEW = 5;           // springs of a pose; fish in a pail or on skewers
 
 const KINDS = 7, fishOf = f => ({ kind: whole(f?.kind, 0, KINDS), length: whole(f?.length, 15, 110) });
 function doing(a) {
