@@ -59,7 +59,7 @@ import { makeDiyas } from './diyas.js';
 import { atDoor, atRope } from './village/bellkeepers.js';
 import { makeRinger } from './village/hourbell.js';
 import { makeBellPanel, recallBell } from './bellpanel.js';
-import { bellAt, offHill } from './bellhill.js';
+import { bellAt, offHill, inTower, clearOfTower } from './bellhill.js';
 import { makeControls } from './controls.js';
 import { makeAmbience } from './ambience.js';
 import { createWorld, startFire } from './village/world.js';
@@ -285,6 +285,16 @@ function bounds(){
  const floor=listenerActive?.35:panel.photo?.45:atWork()?.55:walking.enabled?THREE.MathUtils.lerp(1,.4,near):THREE.MathUtils.lerp(1.5,.5,near);
  const least=Math.max(Math.max(landAt(camera.position.x,camera.position.z),.1)+floor,zoom.closeness<.05?overRoofs(camera.position):0);if(camera.position.y<least){camera.position.y=least;camera.lookAt(controls.target);}
 }
+// Up at the bell tower the camera stays on this side of the walls: it comes closer to whoever is walking there and looks down on
+// them a little, and draws back to where it was as soon as there is room. `whole` is the arm it would have, `drawn` where it was put.
+const rein={share:1,whole:new THREE.Vector3(),drawn:new THREE.Vector3(),held:false};
+function unrein(){if(rein.held&&camera.position.distanceToSquared(rein.drawn)<1e-9)camera.position.copy(controls.target).add(rein.whole);rein.held=false;}
+function besideTower(dt){
+ const c=camera.position,t=controls.target,near=!flight&&!resetting&&Math.hypot(t.x-bellAt.x,t.z-bellAt.z)<32&&(onFoot()||inTower(c.x,c.z)),free=near?clearOfTower(t,c):1;
+ rein.share=near?Math.min(free,rein.share+(1-rein.share)*(1-Math.exp(-dt*3.5))):1;if(rein.share>.998)return;
+ const w=rein.whole.copy(c).sub(t),wide=Math.max(1e-6,Math.hypot(w.x,w.z)),reach=Math.max(.3,wide*rein.share),up=Math.max(w.y*rein.share,Math.sqrt(Math.max(0,Math.min(2.6,w.length())**2-reach*reach)));
+ c.set(t.x+w.x/wide*reach,t.y+up,t.z+w.z/wide*reach);camera.lookAt(t);rein.drawn.copy(c);rein.held=true;
+}
 const gusts=()=>Math.max(0,settings.wind+weather.breeze)+weather.storm*Math.max(0,1.45-settings.wind)+weather.rain*.15;
 // The cinematic camera drifts from side to side across the opening view: river, tree and mountain never leave the picture.
 const homeward=Math.atan2(start.x-target.x,start.z-target.z);let drift=.22;
@@ -308,7 +318,7 @@ function visitBell(){
  if(listenShot||resetting||flight||panel.photo)return;if(listenerActive)stand();rested();if(walking.enabled)walking.set(false);villagers.leave();zoom.stop();cinematic(false);panel.collapse(true);document.body.classList.add('exploring');
  const seat=offHill(6,50);controls.enabled=false;controls.maxDistance=85;
  // Whoever is in the valley comes along: they are standing at the head of the stairs by the time the tower fills the view, and can walk about or back down.
- const bring=avatarUnlocked&&listener.root.visible&&Math.hypot(listener.root.position.x-bellAt.x,listener.root.position.z-bellAt.z)>14?()=>{const p=offHill(-1.9,5.2);listener.root.position.set(p.x,walkHeight(p.x,p.z),p.z);listener.root.rotation.y=bellHill.angle;listener.walk(0,false);$('activity-status').textContent='You are on the terrace of the bell tower. Walk around up here, or take the stairs down to the valley.';}:null;
+ const bring=avatarUnlocked&&listener.root.visible&&Math.hypot(listener.root.position.x-bellAt.x,listener.root.position.z-bellAt.z)>14?()=>{const p=offHill(-.9,5.7);listener.root.position.set(p.x,walkHeight(p.x,p.z),p.z);listener.root.rotation.y=bellHill.angle;listener.walk(0,false);$('activity-status').textContent='You are on the terrace of the bell tower. Walk around up here, or take the stairs down to the valley.';}:null;
  flight={bring,from:camera.position.clone(),look:controls.target.clone(),to:new THREE.Vector3(seat.x,bellAt.y+6,seat.z),aim:new THREE.Vector3(bellAt.x,bellAt.y-4,bellAt.z),at:matchMedia('(prefers-reduced-motion:reduce)').matches?1:0,long:2.4+camera.position.distanceTo(bellAt)/70};
 }
 function stand(){
@@ -468,10 +478,10 @@ function advance(rawDt){
  }
  if(flight){const f=flight,u=f.at=Math.min(1,f.at+dt/f.long),e=u*u*u*(u*(u*6-15)+10);camera.position.lerpVectors(f.from,f.to,e);camera.position.y+=Math.sin(Math.PI*e)*14;controls.target.lerpVectors(f.look,f.aim,e);if(u>.6&&f.bring){f.bring();f.bring=null;}if(u===1){flight=null;controls.enabled=true;}}
  if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;}}
- sitButton();walking.update(real);devotee.update(dt);if(resting.busy)resting.update(dt);else if(avatarUnlocked&&!walking.enabled&&!listenerActive&&!atWork())listener.walk(0,false);if(!frozen)zoom.update(real);nearby.update(real);controlCard.update(real);
+ unrein();sitButton();walking.update(real);devotee.update(dt);if(resting.busy)resting.update(dt);else if(avatarUnlocked&&!walking.enabled&&!listenerActive&&!atWork())listener.walk(0,false);if(!frozen)zoom.update(real);nearby.update(real);controlCard.update(real);
  if(settings.cinematic)sweep(dt);
  if(!listenShot&&!frozen){if(!resetting&&!flight)villagers.update(dt);controls.update(real);}subtitles.update(dt,onFoot()?listener.root.position:null);
- if(!listenShot&&!frozen)bounds();
+ if(!listenShot&&!frozen){bounds();besideTower(real);}
  {// Leaning in: room for petals right before the lens, and on the full build a soft background behind them.
   const reach=camera.position.distanceTo(controls.target),macro=listenShot?0:1-THREE.MathUtils.smoothstep(reach,.45,1.9),lens=THREE.MathUtils.lerp(.2,.05,macro);
   if(Math.abs(lens-camera.near)>.004){camera.near=lens;camera.updateProjectionMatrix();}

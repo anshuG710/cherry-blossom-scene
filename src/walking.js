@@ -46,7 +46,7 @@ export function makeWalking({ scene, camera, controls, input, avatar, onStart, o
   input.when('jump', down => { if (!down || !enabled) return false; wish = SOON; return true; });
 
   /** How much of their usual pace somebody keeps on a slope: about half of it on the stairs up to the bell. */
-  const steep = (p, d) => 1 / (1 + 1.2 * Math.max(0, Math.abs(walkHeight(p.x + d.x * .4, p.z + d.z * .4) - walkHeight(p.x - d.x * .4, p.z - d.z * .4)) / .8 - .25));
+  const steep = (p, d) => 1 / (1 + 1.6 * Math.max(0, Math.abs(walkHeight(p.x + d.x * .4, p.z + d.z * .4) - walkHeight(p.x - d.x * .4, p.z - d.z * .4)) / .8 - .4));
   /** One small step of the way. Says whether anybody got anywhere. */
   function stride(dt) {
     const p = avatar.root.position, steered = input.move.far > 0; let far = steered ? input.move.far : 1; move.set(0, 0, 0);

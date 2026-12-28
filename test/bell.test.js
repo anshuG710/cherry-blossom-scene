@@ -5,7 +5,7 @@ import { createWorld } from '../src/village/world.js';
 import { RINGING, timetable, strikesOf, tollAt, nextToll, signals, doneBy, makeRinger, DRAW, BEAM, beamAt } from '../src/village/hourbell.js';
 import { chimeAt } from '../src/village/sounds.js';
 import { castStroke, valley, shade, bend, hourBell, HUM, PARTIALS } from '../src/bellsound.js';
-import { bellAt, hillAt, withHill, onHill, offHill, stairs, terrace, woodsAt, treads, loft, ropeGrip, inTower, diyas, lampStops } from '../src/bellhill.js';
+import { bellAt, hillAt, withHill, onHill, offHill, stairs, terrace, woodsAt, treads, loft, ropeGrip, inTower, clearOfTower, diyas, lampStops } from '../src/bellhill.js';
 import { ringerFor, burning } from '../src/village/bellkeepers.js';
 import { sunTimes } from '../src/village/calendar.js';
 import { doorOf } from '../src/village/plan.js';
@@ -102,4 +102,7 @@ const drain = work => { let r; do r = work.next(); while (!r.done); return r.val
   // Turned to an evening, the clock finds the lamps lit; turned to the morning, out.
   const v = createWorld(5); v.advance(1440 + 600 - v.t); v.jump(60 * 11); v.advance(1); assert.equal(diyas.filter((_, i) => burning(v, i)).length, v.climate.rain > .25 || v.climate.storm > .4 ? 0 : 50); v.jump(60 * 13); v.advance(1); assert.equal(diyas.filter((_, i) => burning(v, i)).length, 0);
 }
+{ // Whoever walks round the tower is looked at from outside it: wherever they stand and wherever the camera is, its arm ends before the wall.
+  let cut = 0; for (let k = 0; k < 64; k++) for (const from of [[0, 4.6], [-4.6, 1], [4.5, -3], [1, -5], [0, 3.6], [0, 12]]) { const a = offHill(...from), t = k / 64 * Math.PI * 2, b = { x: a.x + Math.sin(t) * 5.6, z: a.z + Math.cos(t) * 5.6 }, u = clearOfTower(a, b); assert(u > 0 && u <= 1); if (u < 1) cut++; for (let q = 0; q <= 1; q += .05) assert(!inTower(a.x + (b.x - a.x) * u * q, a.z + (b.z - a.z) * u * q), `${from} ${k}`); }
+  assert(cut > 40, `${cut} of 384 arms are shortened`); assert.equal(clearOfTower(offHill(0, 0), offHill(0, 20)), 1); }
 console.log('Hour bell: strokes, quiet nights, a village that lives by it, bronze that fades, distance, roofs and hills, the way up, the keepers and their lamps verified.');

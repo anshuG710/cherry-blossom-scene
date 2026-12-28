@@ -45,8 +45,8 @@ export function besideTrail(x, z) { if (z > trail.to) return Math.abs(x - trailX
 const FLOOR = 5.1, YARD = { half: 5.4, soft: 4.5, level: 5.05 }, LS = Math.sin(bellLodge.angle), LC = Math.cos(bellLodge.angle);
 const intoYard = (x, z) => ({ x: (x - bellLodge.x) * LC - (z - bellLodge.z) * LS, z: (x - bellLodge.x) * LS + (z - bellLodge.z) * LC });
 /** The ground beyond the village plan, given the wild floor there: the river's own valley, evening out towards the hill, and then the hill. */
-export function upland(x, z, wild) {
-  const q = intoYard(x, z), yard = 1 - smooth(Math.hypot(Math.max(0, Math.abs(q.x) - YARD.half), Math.max(0, Math.abs(q.z) - YARD.half)) / YARD.soft), floor = wild + (FLOOR - wild) * smooth(-z, 128, 160);
+export function upland(x, z, wild, bank) {
+  const q = intoYard(x, z), yard = 1 - smooth(Math.hypot(Math.max(0, Math.abs(q.x) - YARD.half), Math.max(0, Math.abs(q.z) - YARD.half)) / YARD.soft), floor = wild + (FLOOR - wild) * smooth(-z, 128, 160) * smooth(bank, 3, 14);
   return withHill(x, z, floor + (YARD.level - floor) * yard);
 }
 /** The baked mountains keep off the strip beside the trail, so that one short formula is all anybody needs to know there. */
@@ -57,7 +57,7 @@ const f = v => { const t = v.toFixed(4); return t.includes('.') ? t : t + '.'; }
 export const trailGLSL = `
 float trailX(float z){float u=clamp((${f(trail.from)}-z)/${f(trail.from - trail.to)},0.,1.),v=1.-u;return mix(${f(RUN[0])},${f(RUN[1])},u*u*(3.-2.*u))+u*v*v*${f(BEND[0])}-u*u*v*(${f(BEND[1])})+5.2*u*v*sin(z*.105);}
 vec2 intoYard(vec2 p){vec2 d=p-vec2(${f(bellLodge.x)},${f(bellLodge.z)});return vec2(d.x*${f(LC)}-d.y*${f(LS)},d.x*${f(LS)}+d.y*${f(LC)});}
-float uplandAt(vec2 p,float wild){vec2 q=abs(intoYard(p))-${f(YARD.half)};return mix(mix(wild,${f(FLOOR)},smoothstep(128.,160.,-p.y)),${f(YARD.level)},1.-smoothstep(0.,${f(YARD.soft)},length(max(q,0.))));}
+float uplandAt(vec2 p,float wild,float bank){vec2 q=abs(intoYard(p))-${f(YARD.half)};return mix(mix(wild,${f(FLOOR)},smoothstep(128.,160.,-p.y)*smoothstep(3.,14.,bank)),${f(YARD.level)},1.-smoothstep(0.,${f(YARD.soft)},length(max(q,0.))));}
 // What feet have worn bare up there: the trail, the way to the keepers' door and the ground before their house. The second is where grass still grows.
 vec2 trodden(vec2 p){float off=abs(p.x-trailX(p.y))*step(p.y,${f(trail.from)});vec2 q=intoYard(p);float yard=max(max(abs(q.x)-3.5,-q.y-3.5),q.y-4.6),lane=max(abs(q.x+.25*sin(q.y*.6)),max(3.-q.y,p.x-trailX(p.y)));
  float bare=max(smoothstep(1.5,.35,off),max(smoothstep(.9,-.3,yard),smoothstep(1.1,.3,lane)));return vec2(bare,1.-smoothstep(1.7,.8,min(off,min(lane,yard+.6))));}
@@ -84,6 +84,12 @@ export const loft = { y: bellHill.top + terrace.tall + 8.75 * TALL, ladder: [.44
 /** Where the hands are on the pull rope while the beam hangs `out` from the bell: metres to the side of the bell's axis, in front of it, and over the floor of the loft. Drawn back they come past the hip. */
 export function ropeGrip(out, into = {}) { const k = Math.max(0, (out - .62) / .5); into.side = (out + .55) * TALL + .02 + .05 * k; into.front = .13 - .11 * k; into.up = 1.15 - .10 * k; return into; }
 export const inTower = (x, z) => { const { side, front } = onHill(x, z); return Math.abs(side) < 2.9 && Math.abs(front) < 3; };
+/** How much of the way from `a` to `b` is free before the tower's walls are in between: 1 with nothing in the way, and also from within. */
+export function clearOfTower(a, b) {
+  const W = 2.71 * TALL, p = onHill(a.x, a.z), q = onHill(b.x, b.z); let from = 0, to = 1;
+  for (const k of ['side', 'front']) { const d = q[k] - p[k]; if (Math.abs(d) < 1e-9) { if (Math.abs(p[k]) >= W) return 1; continue; } const u = (-W - p[k]) / d, v = (W - p[k]) / d; from = Math.max(from, Math.min(u, v)); to = Math.min(to, Math.max(u, v)); }
+  return from > 0 && from < to ? from : 1;
+}
 /** Posts and stones nobody walks through: the lanterns at the head and the foot of the stairs. */
 export const hillPosts = [-1, 1].flatMap(s => [{ side: s * 1.85 * TALL, front: terrace.half - .62 * TALL, r: .55 }, { side: s * 2.5, front: stairs.to + 2.2, r: .5 }]).map(p => ({ ...p, ...offHill(p.side, p.front) }));
 /** May feet go here, beyond the last fields? Along the trail, round the keepers' house, up the stairs and about the terrace. */

@@ -321,7 +321,7 @@ float rolling(vec2 p){return sin(p.x*.21+sin(p.y*.13))*cos(p.y*.19)+.45*sin(p.x*
 uniform highp sampler2D uShaped;
 float groundAt(vec2 p){vec2 q=(p-vec2(${SHAPED.x}.,${SHAPED.z}.))/${SHAPED.span}.;float made=q.x>0.&&q.y>0.&&q.x<1.&&q.y<1.?textureLod(uShaped,q,0.).r:0.;
  float bank=bankAt(p),rise=min(1.,max(0.,bank)*.35),wild=1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033;
- if(p.y<${DAM[0].toFixed(2)}){float u=smoothstep(${(-DAM[0]).toFixed(2)},${(-DAM[1]).toFixed(2)},-p.y),a=wild-${HELD.toFixed(3)},b=.35-max(0.,bank-6.)*.17;float floorAt=.22+mix(rise*wild,${HELD.toFixed(3)}+rise*.5*(a+b+sqrt((a-b)*(a-b)+.08)),u);return p.y<${SHAPED.z}.?uplandAt(p,floorAt):floorAt+made;}
+ if(p.y<${DAM[0].toFixed(2)}){float u=smoothstep(${(-DAM[0]).toFixed(2)},${(-DAM[1]).toFixed(2)},-p.y),a=wild-${HELD.toFixed(3)},b=.35-max(0.,bank-6.)*.17;float floorAt=.22+mix(rise*wild,${HELD.toFixed(3)}+rise*.5*(a+b+sqrt((a-b)*(a-b)+.08)),u);return p.y<${SHAPED.z}.?uplandAt(p,floorAt,bank):floorAt+made;}
  return .22+rise*wild+made;}
 float waterAt(float z){return z<${(weir.z + .2).toFixed(2)}?${weir.up.toFixed(3)}:${weir.down.toFixed(3)};}
 vec3 groundNormal(vec2 p){float h=groundAt(p);return normalize(vec3(h-groundAt(p+vec2(.3,0.)),.3,h-groundAt(p+vec2(0.,.3))));}
