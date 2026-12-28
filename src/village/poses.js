@@ -98,13 +98,15 @@ export function sit(P, a) {
 }
 /** Down onto a seat and up off it, as captured, with the hips led to where this seat really is. */
 export function lower(P, a, u) {
-  const old = a.age > 66, name = old ? 'oldsit' : 'sitdown', c = clip(name); play(name, u * c.seconds, P); const s = a.seat, end = ends(name), k = sm(u), y = P[HIP + 1], z = P[HIP + 2]; P[HIP + 1] = lerp(y, y + s.y - end[0], k); P[HIP + 2] = lerp(z, z + s.z - end[1], k); if (s.y > 0) P[HIP + 1] = max(P[HIP + 1], s.y * k); for (const h of HAND) { P[h + 1] += (s.y - end[0]) * k; P[h + 2] += (s.z - end[1]) * k; } slump(P, a, .8); balanceFeet(P, a, k);
+  const old = a.age > 66, name = old ? 'oldsit' : 'sitdown', c = clip(name); play(name, u * c.seconds, P); const s = a.seat, end = ends(name), k = sm(u), y = P[HIP + 1], z = P[HIP + 2]; P[HIP + 1] = lerp(y, y + s.y - end[0], k); P[HIP + 2] = lerp(z, z + s.z - end[1], k); if (s.y > 0) P[HIP + 1] = max(P[HIP + 1], s.y * k); for (const h of HAND) { P[h + 1] += (s.y - end[0]) * k; P[h + 2] += (s.z - end[1]) * k; } slump(P, a, .8); balanceFeet(P, a, k); dangle(P, a, sm((u - .5) / .5));
 }
 export function rise(P, a, u) {
-  const old = a.age > 66, name = old ? 'oldrise' : 'standup', c = clip(name); play(name, u * c.seconds, P); const s = a.seat, from = starts(name), k = 1 - sm(u * 1.15); P[HIP + 1] += (s.y - from[0]) * k; P[HIP + 2] += (s.z - from[1]) * k; for (const h of HAND) { P[h + 1] += (s.y - from[0]) * k; P[h + 2] += (s.z - from[1]) * k; } slump(P, a, .8); balanceFeet(P, a, k);
+  const old = a.age > 66, name = old ? 'oldrise' : 'standup', c = clip(name); play(name, u * c.seconds, P); const s = a.seat, from = starts(name), k = 1 - sm(u * 1.15); P[HIP + 1] += (s.y - from[0]) * k; P[HIP + 2] += (s.z - from[1]) * k; for (const h of HAND) { P[h + 1] += (s.y - from[0]) * k; P[h + 2] += (s.z - from[1]) * k; } slump(P, a, .8); balanceFeet(P, a, k); dangle(P, a, 1 - sm(u / .5));
 }
 const known = {}, at = (name, t) => { play(name, t, second); return [second[HIP + 1], second[HIP + 2]]; }, ends = n => known[n] ??= at(n, 99), starts = n => known[n] ??= at(n, 0);
 const balanceFeet = (P, a, k) => { for (let i = 0; i < 2; i++) P[FOOT[i] + 1] += a.seat.floor * k; };
+/** Where a seat is too high for the feet they leave the ground on the way, or short legs would hold the hips back from it. */
+function dangle(P, a, k) { if (!a.seat.hang || k <= 0) return; second.set(P); seated(second, a); for (const i of [0, 1]) { for (let n = 0; n < 5; n++) P[FOOT[i] + n] = lerp(P[FOOT[i] + n], second[FOOT[i] + n], k); P[TOE + i] = lerp(P[TOE + i], second[TOE + i], k); P[KNEE + i] = lerp(P[KNEE + i], second[KNEE + i], k); } }
 /** Onto the edge of a deck: down on the haunches, a hand behind, sit; one leg over, then the other; and forward to the brink. */
 export function ledge(P, a, u) {
   const s = a.seat, down = sm(u / .30), sits = sm((u - .27) / .15), slide = sm((u - .74) / .24), back = -.30; stand(P, a); const y0 = P[HIP + 1], z0 = P[HIP + 2]; P[HIP] *= 1 - down; P[HIP + 1] = lerp(lerp(y0, .40, down), s.y, sits) + .025 * span(u, .74, .82, .88, .97); P[HIP + 2] = lerp(lerp(lerp(z0, -.14, down), back, sits), s.z, slide);
