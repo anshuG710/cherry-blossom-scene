@@ -40,8 +40,8 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
     const d = hypot(x - ear.x, y - ear.y, z - ear.z), walls = wallsBetween(ear.x, ear.z, x, z), hear = 15000 / (1 + d / 26) / (1 + walls * 2.6), set = (p, v) => ease ? p.setTargetAtTime(v, at, ease) : p.setValueAtTime(v, at);
     if (c.place.positionX) { set(c.place.positionX, x); set(c.place.positionY, y); set(c.place.positionZ, z); } else c.place.setPosition(x, y, z); set(c.dull.frequency, Math.max(180, hear)); set(c.into.gain, Math.pow(.62, walls)); set(c.send.gain, .10 * Math.min(1, 9 / (d + 2)) + .10 * smooth(5, 60, d) * 6 / (6 + d * .12)); return d;
   }
-  /** Borrow the channel that has been silent longest. Too far away, nothing is made at all. */
-  function from(x, y, z, reach, long) { const now = ctx.currentTime; if (hypot(x - ear.x, y - ear.y, z - ear.z) > reach) return null; let best = pool[0]; for (const c of pool) if (c.until < best.until) best = c; if (best.until > now) return null; best.until = now + long; settle(best, x, y, z, now, 0); return best.into; }
+  /** Borrow the channel that has been silent longest. Too far away, nothing is made at all. What carries across the valley, a big bell, gets a channel even when all are busy. */
+  function from(x, y, z, reach, long) { const now = ctx.currentTime; if (hypot(x - ear.x, y - ear.y, z - ear.z) > reach) return null; let best = pool[0]; for (const c of pool) if (c.until < best.until) best = c; if (best.until > now && reach < 200) return null; best.until = now + long; settle(best, x, y, z, now, 0); return best.into; }
 
   // ── Raw material ──
   function tone(to, at, points, { loud = .2, type = 'sine', rough = 0, formants = null, detune = 0 } = {}) {
@@ -78,17 +78,18 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
     /** A few syllables without words: pitch, tempo and vowels of a voice, and the fall at the end of a sentence. */
     speak(to, at, { pitch = 190, n = 6, glad = .3, loud = .22 } = {}) { let t = 0; for (let i = 0; i < n; i++) { const l = between(.09, .19), v = VOWELS[Math.floor(rand() * 5)], k = 1 + (pitch - 150) / 900, f = pitch * (1.08 - .16 * i / n + (rand() - .5) * (.14 + glad * .28)), q = f * (1 + (rand() - .5) * .14); if (rand() < .42) wash(to, at + t, [[0, between(2400, 5200), 0], [.012, 4200, .5], [.04, 3000, 0]], { loud: loud * .28 }); tone(to, at + t + .02, [[0, f, 0], [.03, f, .8], [l * .7, q, 1], [l + .03, q * .97, 0]], { loud, type: 'sawtooth', formants: [[v[0] * k, 6, 1], [v[1] * k, 9, .45], [2700 * k, 9, .12]] }); t += l + (rand() < .14 ? between(.12, .3) : .015); } return t; },
     /** A line of talk without its words: every beat of it, from `skip` seconds in, with the tune of how it is meant. */
-    say(to, at, line, { pitch = 190, skip = 0, tongue = 1, feel = 'calm', loud = .23 } = {}) {
+    /** As loud as the river when somebody talks a few steps away. */
+    say(to, at, line, { pitch = 190, skip = 0, tongue = 1, feel = 'calm', loud = .23 } = {}) { loud *= 3;
       const [range, high, rough] = TUNE[feel] ?? TUNE.calm, all = line.long / tongue, k = 1 + (pitch - 150) / 900;
       for (const b of line.beats) { const t = b.at / tongue - skip, l = b.len / tongue; if (t < 0) continue; const u = b.at / line.long, raw = b.open / (.72 + .28 * b.stress), v = VOWELS[b.round > .9 ? 2 : b.round > .4 ? 4 : raw > .9 ? 0 : raw > .55 ? 3 : 1], end = line.ask ? smooth(.72, 1, u) * .42 : -.10 * smooth(.8, 1, u), f = pitch * high * (1.09 - .18 * u + end + (b.stress ? .10 : -.02) * range + (rand() - .5) * .10 * range);
         if (b.press) wash(to, at + t, [[0, 700, 0], [.008, 900, .5], [.025, 500, 0]], { loud: loud * .25 }); else if (rand() < .4) wash(to, at + t, [[0, between(2400, 5200), 0], [.012, 4200, .5], [.04, 3000, 0]], { loud: loud * .28 });
         tone(to, at + t + (b.press ? .014 : 0), [[0, f, 0], [.024, f, .8], [l * .7, f * (1 + (rand() - .5) * .10 * range), 1], [l, f * .97, 0]], { loud: loud * (b.stress ? 1.12 : .9), type: 'sawtooth', rough, formants: [[v[0] * k, 6, 1], [v[1] * k, 9, .45], [2750 * k, 9, .12]] }); }
       if (feel === 'laugh') make.laugh(to, at + Math.max(0, all - skip) + .05, pitch * 1.28); },
     /** Somebody behind a stall sings out what they have: the same few drawn-out notes every time, up and over. */
-    call(to, at, pitch = 220, tune = 0) { let t = 0; for (const [k, l] of [[[1.18, .16], [1.5, .34], [1.34, .52]], [[1.34, .2], [1.34, .16], [1.68, .3], [1.26, .55]], [[1.5, .38], [1.12, .16], [1.5, .5]]][tune % 3]) { const v = VOWELS[(tune + Math.round(k * 7)) % 5], f = pitch * k; tone(to, at + t, [[0, f * .94, 0], [.05, f, .9], [l * .7, f * 1.02, 1], [l, f * .9, 0]], { loud: .24, type: 'sawtooth', formants: [[v[0], 6, 1], [v[1], 9, .5], [2800, 9, .14]] }); t += l + .03; } },
+    call(to, at, pitch = 220, tune = 0) { let t = 0; for (const [k, l] of [[[1.18, .16], [1.5, .34], [1.34, .52]], [[1.34, .2], [1.34, .16], [1.68, .3], [1.26, .55]], [[1.5, .38], [1.12, .16], [1.5, .5]]][tune % 3]) { const v = VOWELS[(tune + Math.round(k * 7)) % 5], f = pitch * k; tone(to, at + t, [[0, f * .94, 0], [.05, f, .9], [l * .7, f * 1.02, 1], [l, f * .9, 0]], { loud: .66, type: 'sawtooth', formants: [[v[0], 6, 1], [v[1], 9, .5], [2800, 9, .14]] }); t += l + .03; } },
     /** Brass weights set down on a pan, or tea glasses on a tray. */
     clink(to, at, f = 2300) { for (let i = 0, n = 2 + Math.floor(rand() * 3), t = 0; i < n; i++, t += between(.07, .2)) ring(to, at + t, f * between(.92, 1.1), [[1, 1, .22], [2.7, .4, .10]], .055); },
-    laugh(to, at, pitch = 330) { for (let i = 0, n = 3 + Math.floor(rand() * 4); i < n; i++) tone(to, at + i * .155, [[0, pitch * 1.25, 0], [.02, pitch * (1.35 - i * .05), 1], [.07, pitch * (1.1 - i * .05), .5], [.12, pitch, 0]], { loud: .15 * (1 - i * .09), type: 'sawtooth', formants: [[860, 5, 1], [1500, 7, .5], [2900, 8, .15]] }); },
+    laugh(to, at, pitch = 330) { for (let i = 0, n = 3 + Math.floor(rand() * 4); i < n; i++) tone(to, at + i * .155, [[0, pitch * 1.25, 0], [.02, pitch * (1.35 - i * .05), 1], [.07, pitch * (1.1 - i * .05), .5], [.12, pitch, 0]], { loud: .50 * (1 - i * .09), type: 'sawtooth', formants: [[860, 5, 1], [1500, 7, .5], [2900, 8, .15]] }); },
     reel(to, at) { for (let i = 0; i < 9; i++) wash(to, at + i * .058, [[0, 3600, 1], [.006, 2600, .3], [.014, 2000, 0]], { q: 3, loud: .07 }); },
     step(to, at, { wood = 0, snow = 0, wet = 0 } = {}) { if (wood) tone(to, at, [[0, 150, 0], [.004, 135, 1], [.06, 90, 0]], { loud: .26 }); if (snow) for (let i = 0; i < 4; i++) wash(to, at + i * .03, [[0, 1700, 0], [.008, 2500, 1], [.035, 1500, 0]], { loud: .10 }); else wash(to, at, [[0, 1100, 0], [.02, wet ? 700 : 1500, 1], [.09, wet ? 380 : 800, .25], [.16, 600, 0]], { loud: wood ? .05 : .12 }); },
     drum(to, at, deep = true) { const f = deep ? 72 : 118; tone(to, at, [[0, f * 1.9, 0], [.004, f * 1.6, 1], [.07, f, .75], [deep ? .8 : .4, f * .93, 0]], { loud: deep ? 1.1 : .7 }); wash(to, at, [[0, 900, .8], [.03, 400, .1], [.05, 300, 0]], { loud: .35 }); },
@@ -122,7 +123,7 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
   const temple = templeSounds({ ctx, tone, wash, gain, noise, hold, slide, from, after, tail, vowels: VOWELS, make, rand, between });
   /** Eight times a second. `state`: camera, world, village (the view), mist, rain. */
   function tick(state) {
-    const { camera, world, village, wet = 0 } = state, at = ctx.currentTime + .03, e = camera.matrixWorld.elements, p = camera.position, L = ctx.listener; beat++; ear.x = p.x; ear.y = p.y; ear.z = p.z;
+    const { camera, world, village, wet = 0, music = false } = state, at = ctx.currentTime + .03, e = camera.matrixWorld.elements, p = camera.position, L = ctx.listener; beat++; ear.x = p.x; ear.y = p.y; ear.z = p.z;
     if (L.positionX) { const s = (q, v) => q.setTargetAtTime(v, ctx.currentTime, .05); s(L.positionX, p.x); s(L.positionY, p.y); s(L.positionZ, p.z); s(L.forwardX, -e[8]); s(L.forwardY, -e[9]); s(L.forwardZ, -e[10]); s(L.upX, e[4]); s(L.upY, e[5]); s(L.upZ, e[6]); } else { L.setPosition(p.x, p.y, p.z); L.setOrientation(-e[8], -e[9], -e[10], e[4], e[5], e[6]); }
     const { now, works, climate, herd } = world, play = (name, x, y, z, reach, long, ...more) => { const to = from(x, y, z, reach, long); if (to) make[name](to, at, ...more); return to; }, snow = climate.snow > .25 ? 1 : 0, crowd = village.crowd.actors ?? [];
     // People: their work, their steps, their talk.
@@ -146,7 +147,7 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
       if (q.last && q.last.t !== settled[q.id]) { if (world.t - q.last.t < 3) play('clink', x, y, z, 18, .6); settled[q.id] = q.last.t; } if (q.tea > 0 && q.pose === 'sit' && after(`cup ${q.id}`, 11)) play('clink', x, y, z, 11, .5, 3100);
       if (q.plan?.label === 'selling at the market' && q.doing && !talking && !crowd.some(b => b.p.deal?.with === q.id) && after(`call ${q.id}`, 10)) play('call', x, y + .2, z, 46, 1.6, pitch * 1.15, q.n);
     }
-    temple.tick({ village, world, crowd, ear }, play);
+    temple.tick({ village, world, crowd, ear, music }, play);
     for (const e of village.anglers.events.splice(0)) play(e.name, e.x, e.y, e.z, 24, .5);
     // Animals.
     const B = village.beasts, light = now.hour > 5 && now.hour < 18.6; B.cows.forEach((c, i) => { if (after(`cow ${i}`, c.of && c.of.full < .4 ? 16 : 55)) play('moo', c.x, c.y + 1.2, c.z, 110, 2.6, .94 + i * .05); }); (B.calves ?? []).forEach((c, i) => { if (after(`calf ${i}`, 34)) play('moo', c.x, c.y + .8, c.z, 70, 2.4, 1.5); }); B.goats.forEach((g, i) => { if (after(`goat ${i}`, light ? 26 : 90)) play('bleat', g.x, g.y + .6, g.z, 60, 1); });

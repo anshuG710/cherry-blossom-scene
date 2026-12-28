@@ -26,7 +26,7 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   function state() {
     const seat = me.seat(), root = avatar.root, cook = cookout.tell(), act = fishing.tell() ?? cook.act ?? devotee.tell(), rest = act ? null : resting.tell(); root.getWorldPosition(own);
     if (act) { act.t = short(act.t); act.want = shorts(act.want); act.open = shorts(act.open); if (act.as === 'fish') { act.spot = shorts(act.spot); act.target = shorts(act.target); act.mouth = shorts(act.mouth); act.taut = short(act.taut); act.long = short(act.long); if (act.fish) { act.fish.heading = short(act.fish.heading); act.fish.roll = short(act.fish.roll); } } }
-    const p = pail.root; return { ...seat, x: short(own.x), y: short(own.y), z: short(own.z), angle: short(root.rotation.y), walking: walking.enabled, rest, act, supper: cook.supper && { seat: cook.supper.seat, fish: fishes(cook.supper.fish) },
+    const p = pail.root; return { ...seat, x: short(own.x), y: short(own.y - walking.air), z: short(own.z), angle: short(root.rotation.y), walking: walking.enabled, rest, act, supper: cook.supper && { seat: cook.supper.seat, fish: fishes(cook.supper.fish) },
       pail: seat.visible && p.visible ? { at: shorts(p.position.toArray()), yaw: short(p.rotation.y), carried: pail.carried, fish: pail.kept.map(body => ({ kind: body.species, length: body.length })) } : null, fire: act?.as === 'cook' ? short(fire.level) : 0 };
   }
 
@@ -80,12 +80,11 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
     const text = believeWords(e.detail.text), mine = !!e.detail.own, id = mine ? 'me' : e.detail.id; if (!text || !mine && !online.has(id)) return; const long = bubbles.say(id, text, { own: mine, who: mine ? 'You' : online.get(id) });
     const figure = mine ? avatar : friends.get(id)?.avatar; figure?.act(gestureOf(text), Math.min(long, 1.8 + text.length * .06, 5)); speaking = { id, left: Math.min(long, 6) };
   });
-  // Buttons and keys: Talk opens a line to write in, or first the chat, where one gives a name.
+  // Talk opens a line to write in, or first the chat, where one gives a name.
   const bar = $('say-bar'), input = $('say-input'), openBar = on => { bar.hidden = !on; $('talk-toggle').setAttribute('aria-pressed', String(on)); if (on) input.focus({ preventScroll: true }); else input.blur(); };
   $('talk-toggle').addEventListener('click', () => { if (document.body.classList.contains('online')) openBar(bar.hidden); else $('chat-open').click(); });
   bar.addEventListener('submit', e => { e.preventDefault(); const text = believeWords(input.value); if (text) tell('anshu:say', { text, done: () => { input.value = ''; }, sorry: why => say(why || 'That did not go out. Try again.') }); });
   input.addEventListener('keydown', e => { if (e.key === 'Escape') openBar(false); e.stopPropagation(); });
-  window.addEventListener('keydown', e => { if (e.code !== 'KeyT' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || $('avatar-tools').hidden || document.activeElement?.matches('input,textarea,select,[contenteditable=true]') || document.querySelector('dialog[open]')) return; e.preventDefault(); if (bar.hidden) $('talk-toggle').click(); else input.focus(); });
 
   /** The list in the chat: who is online, what they are doing, and a button to join them. */
   function list() {
@@ -96,6 +95,8 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   const keen = act => !act || act.as === 'fish' && ['ready', 'wait', 'hold', 'haul'].includes(act.phase) || act.as === 'cook' && ['grill', 'sit', 'eat', 'settle'].includes(act.phase);
 
   return {
+    /** The key for it: open the line, or go on writing in it. */
+    talk() { if (bar.hidden) $('talk-toggle').click(); else input.focus(); },
     friends, join, guest, give, bubbles, byTheFire, cooks, spots, state,
     /** Would this step lead into a friend? Away from them one may always go. */
     inTheWay: (from, to) => afoot().some(f => { const p = f.root.position, d = Math.hypot(p.x - to.x, p.z - to.z); return d < .5 && d < Math.hypot(p.x - from.x, p.z - from.z); }),

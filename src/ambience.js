@@ -166,7 +166,7 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
   /** `state` holds day, night, rain, mist, wind, gust, river, distance and bearing to the water, bearing of the view. */
   function tick(at, state) {
     const { warm = 1, night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0 } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
-    set(riverGain.gain, (.05 + .60 * close) * (.30 + .55 * Math.min(1.7, river)) * (1 + rain * .2), at); set(riverPan.pan, bearing * .65 * step(1, 7, distance), at, .3); set(riverTone.frequency, 900 + 7500 * close, at); set(hiss.gain, .05 + .16 * river, at); if (loops.brook) set(loops.brook.playbackRate, .88 + .16 * river, at, 1);
+    set(riverGain.gain, (.03 + .36 * close) * (.30 + .55 * Math.min(1.7, river)) * (1 + rain * .2), at); set(riverPan.pan, bearing * .65 * step(1, 7, distance), at, .3); set(riverTone.frequency, 900 + 7500 * close, at); set(hiss.gain, .05 + .16 * river, at); if (loops.brook) set(loops.brook.playbackRate, .88 + .16 * river, at, 1);
     set(windGain.gain, .06 + .30 * blow ** 1.4 * (1 - mist * .4), at, .7); set(windTone.frequency, 210 + 260 * blow, at, .8); set(howlGain.gain, .10 * step(1.0, 2.3, blow), at, .9); set(howlTone.frequency, 480 + 330 * blow, at, 1.2);
     set(leafGain.gain, .02 + .30 * step(.15, 1.9, blow), at, .45); set(rainGain.gain, rain * .52, at, .9); set(nightGain.gain, .85 * step(.12, .95, night) * warm * (1 - rain * .75) * (1 - mist * .25), at, 2); set(wet.gain, 1 + mist * .5, at, 2);
     const s = { light: (1 - step(.2, .65, night)) * (.25 + .75 * warm), night: step(.45, .95, night), rain, wind: blow, near: close, dusk: step(.60, .68, day) * (1 - step(.86, .93, day)), home };
@@ -186,7 +186,7 @@ export function makeAmbience() {
   const loud = () => on ? volume * volume * 1.5 * (music ? .30 : 1) : 0, settle = (ease = .5) => { if (ctx) output.gain.setTargetAtTime(loud(), ctx.currentTime, ease); };
   const store = () => { try { localStorage.setItem('safe-place-nature', JSON.stringify({ volume, on })); } catch {} for (const f of listeners) f(); };
   function start() {
-    if (!on || ctx || quiet) { if (on && ctx?.state === 'suspended' && !document.hidden) ctx.resume(); return; }
+    if (!on || ctx || quiet) { if (on && ctx && ctx.state !== 'running' && !document.hidden) ctx.resume(); return; }
     const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return;
     ctx = new Context({ latencyHint: 'playback' }); const guard = ctx.createDynamicsCompressor(); guard.threshold.value = -14; guard.ratio.value = 5; guard.attack.value = .004; guard.connect(ctx.destination);
     output = ctx.createGain(); output.gain.value = 0; output.connect(guard);
@@ -201,6 +201,7 @@ export function makeAmbience() {
   return {
     get volume() { return volume; }, set volume(v) { volume = clamp(v); if (volume > 0) on = true; start(); settle(.08); store(); },
     get on() { return on; }, set on(v) { on = !!v; if (on && volume < .02) volume = .55; start(); if (ctx && on) ctx.resume(); settle(.25); store(); },
+    /** Nature sounds are switched off, or turned down to nothing. */ get muted() { return !on || volume < .02; },
     get running() { return !!ctx && ctx.state === 'running'; }, onChange(f) { listeners.push(f); f(); },
     footstep(soaked) { if (nature && on && ctx.state === 'running') nature.footstep(ctx.currentTime + .01, soaked); },
     /** Lightning's other half, once it has travelled here. */
@@ -214,12 +215,13 @@ export function makeAmbience() {
     tackle(kind, much = 1) { if (nature && on && ctx.state === 'running') nature.tackle[kind](ctx.currentTime + .005, much); },
     crack(strength) { if (nature && on && ctx.state === 'running') nature.crack(ctx.currentTime + .005, strength); },
     update(dt, state) {
-      if (!nature || !on || ctx.state !== 'running') return; if (state.fire) nature.hearthSound(ctx.currentTime, { ...state.fire, camera: state.camera, gust: state.gust });
+      // What rang while nobody could hear it is not made up for later.
+      if (!nature || !on || ctx.state !== 'running') { state.village?.temple.events.splice(0); state.village?.anglers.events.splice(0); return; } if (state.fire) nature.hearthSound(ctx.currentTime, { ...state.fire, camera: state.camera, gust: state.gust });
       if ((since += dt) < .125) return; since = 0;
       const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
       for (let k = -4; k <= 4; k++) { const z = clamp(p.z + k * 4, -70, 45), x = riverX(z), w = riverWidth(z), dx = Math.sign(x - p.x) * Math.max(0, Math.abs(x - p.x) - w), d = Math.hypot(dx, z - p.z); if (d < best) { best = d; bx = dx; bz = z - p.z; } }
       const length = Math.hypot(bx, bz) || 1, home = 1 / (1 + (Math.hypot(p.x + 18, p.z + 17) / 11) ** 2);
-      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) { people.tick(state); bell.hear(p, { volume: state.world.bell?.volume, indoor: state.indoor, snow: state.world.climate?.snow, gust: state.gust }); } nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
+      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) { people.tick({ ...state, music }); bell.hear(p, { volume: state.world.bell?.volume, indoor: state.indoor, snow: state.world.climate?.snow, gust: state.gust }); } nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
     },
   };
 }

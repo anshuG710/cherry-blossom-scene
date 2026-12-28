@@ -83,5 +83,20 @@ export function makeProps(parent, max = 40, shadow = true) {
   for (const name of new Set([...Object.keys(MAKE), ...Object.keys(SCANS)])) { const scan = SCANS[name], parts = (scan ? [] : MAKE[name]()).map(g => { for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(key)) g.deleteAttribute(key); return g.index ? g : g; }), plain = parts.map(g => g.index ? g.toNonIndexed() : g), g = scan ? shapeOf(scan[0]).clone().applyMatrix4(place(scan[1], scan[2], scan[3], scan[4] ?? 0, scan[5] ?? 1)) : mergeGeometries(plain), mesh = new THREE.InstancedMesh(g, scan ? objectMaterial(true) : name === 'lantern' ? m.glow : m.material, max); mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(max * 3).fill(1), 3); mesh.name = `held ${name}`; mesh.castShadow = shadow; mesh.receiveShadow = true; mesh.frustumCulled = false; mesh.count = 0; mesh.visible = false; mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); parent.add(mesh); kinds[name] = { mesh, n: 0 }; }
   return { kinds, begin() { for (const k in kinds) kinds[k].n = 0; }, put(name, matrix, color = white) { const k = kinds[name]; if (!k || k.n >= max) return; k.mesh.setMatrixAt(k.n, matrix); k.mesh.setColorAt(k.n++, color); }, end() { for (const k in kinds) { const { mesh, n } = kinds[k]; mesh.count = n; mesh.visible = n > 0; if (n) { mesh.instanceMatrix.needsUpdate = true; mesh.instanceColor.needsUpdate = true; } } } };
 }
+const together = parts => mergeGeometries(parts.map(g => { for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(key)) g.deleteAttribute(key); return g.index ? g.toNonIndexed() : g; }));
 /** One lamp in a cup of leaves, for the visitor's own hands. */
-export function leafLamp() { const mesh = new THREE.Mesh(mergeGeometries(MAKE.leaflamp().map(g => { for (const key of Object.keys(g.attributes)) if (!['position', 'normal', 'color'].includes(key)) g.deleteAttribute(key); return g.index ? g.toNonIndexed() : g; })), propMaterials().material); mesh.name = 'leaf lamp'; return mesh; }
+export function leafLamp() { const mesh = new THREE.Mesh(together(MAKE.leaflamp()), propMaterials().material); mesh.name = 'leaf lamp'; return mesh; }
+const bud = (color, r) => round([[0, -r * .5], [r * .7, -r * .4], [r, 0], [r * .8, r * .35], [r * .4, r * .5], [0, r * .4]], color, 8);
+/** A leaf cut out of points, lying flat; each a little curled. */
+const blade = (points, color, size) => { const g = new THREE.ShapeGeometry(new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x * size, y * size)))).rotateX(-Math.PI / 2), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setY(i, Math.hypot(p.getX(i), p.getZ(i)) ** 2 / size * .45); g.computeVertexNormals(); return paint(g, color); };
+const MAPLE = Array.from({ length: 14 }, (_, i) => { const a = i / 14 * Math.PI * 2, r = i % 2 ? .42 : [.55, .9, 1, 1, 1, .9, .9][i / 2]; return [Math.sin(a) * -r, -Math.cos(a) * r]; }), BEL = [[0, -.9], [.34, -.4], [.42, .1], [.24, .65], [0, 1], [-.24, .65], [-.42, .1], [-.34, -.4]];
+const strewn = (n, r, high, make) => Array.from({ length: n }, (_, i) => { const a = i * 2.4, d = Math.sqrt((i + .5) / n); return make(i).rotateY(i * 1.7).rotateZ(Math.sin(i * 5.1) * .35).translate(Math.cos(a) * d * r, high * (1 - d * d) + .008 + (i % 3) * .003, Math.sin(a) * d * r * .85); });
+/** What one lays before the god, as much as two hands hold: marigolds from a garden, or what the season leaves lying about. */
+const HANDFUL = {
+  marigolds: () => strewn(11, .062, .030, i => bud(['#e67d10', '#f0a81c', '#e67d10', '#c22e24'][i % 4], .021 + (i % 3) * .002)),
+  petals: () => strewn(26, .070, .026, i => blade([[0, -1], [.55, -.35], [.62, .3], [.2, .8], [0, .62], [-.2, .8], [-.62, .3], [-.55, -.35]], ['#f7c9d6', '#f3b3c6', '#fbe3ea'][i % 3], .017)),
+  meadow: () => [...strewn(9, .058, .026, i => bud(['#f4f1e4', '#e9c534', '#8a78c8'][i % 3], .015 + (i % 2) * .003)), ...strewn(5, .066, .004, () => blade(BEL, '#5f8a3c', .034))],
+  maple: () => strewn(3, .036, .012, i => blade(MAPLE, ['#b3261c', '#cf4a1e', '#9c1c1c'][i], .052)),
+  bel: () => [-.9, 0, .9].map(a => blade(BEL, a ? '#4d7a38' : '#5b8a40', .040).translate(0, .012, -.044).rotateY(a)),
+}, heaped = {};
+export const handful = kind => heaped[kind] ??= together(HANDFUL[kind]());

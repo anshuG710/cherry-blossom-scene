@@ -84,3 +84,10 @@ for (let t = 0; t < 120; t += DT) {
 assert(still > 100 && ['cast', 'wait'].every(m => modes.has(m)) && modes.size >= 4, `a whole story of fishing: ${[...modes].join(', ')}`);
 assert(caught === p.catch && highest > PIER + .3 && ['fight', 'land', 'admire'].every(m => modes.has(m)), `the fish of the simulation is fought, lifted and looked at (${highest.toFixed(2)} m)`); assert(!a.rod.bite && a.rod.had === p.catch.t, 'and put away, and not caught twice');
 console.log(`Fishing: hips on the deck, legs over the water, both hands on the rod through ${[...modes].join(', ')}.`);
+
+// ── Small children on high seats ─────────────────────────────────────────────
+{ // Their feet leave the ground before their hips are there: nobody stops short of the seat and is lifted the rest of the way.
+  const p = world.people.find(q => q.id === 'ifeokafor'); let n = 0; for (const [place, i] of [['homeE1', 6], ['clinic', 4], ['tea', 5], ['seat1', 1], ['seat4', 0]]) {
+    const s = T[place].spots[i]; assert(s.seat, `${place} ${i} is a seat`); Object.assign(p, { at: place, spot: i, x: s.x, z: s.z, turn: s.turn, pose: s.pose, path: [], moving: false, doing: false, hidden: false, away: false, inside: !!T[place].indoor, vx: 0, vz: 0, queue: null, plan: null }); above(p.x, p.z);
+    for (let k = 0; k < 12; k++) crowd.update(DT, camera, null, 0); p.doing = true; const a = crowd.actors.find(q => q.p === p); let last = ''; for (let k = 0; k < 150; k++) { crowd.update(DT, camera, null, 0); if (last === 'lower' && a.sits && a.down >= 1) { const off = Math.abs(at(a, J.pelvis, G[0]).y - a.sits.y - .1 * a.size); assert(off < .02, `${place} ${i}: lands on the seat (${off.toFixed(3)} m)`); n++; break; } last = a.base; }
+  } assert.equal(n, 5, `they sat down everywhere (${n})`); }

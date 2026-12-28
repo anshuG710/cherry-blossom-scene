@@ -94,7 +94,7 @@ const swag = (a, b, drop, n) => Array.from({ length: n }, (_, i) => { const t = 
 export function makeTemple(parent, world, crowd, river, { info = {}, water, light }) {
   const M = sites.mandir, base = ground(M.x, M.z), root = new THREE.Group(), open = new THREE.Group(); root.name = 'temple, moving'; root.position.set(M.x, base, M.z); root.rotation.y = M.angle; root.updateMatrixWorld(true); open.name = 'temple lights'; parent.add(root, open);
   const out = (x, y, z, into = V()) => into.set(x, y, z).applyMatrix4(root.matrixWorld), brass = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .30, metalness: .92, side: THREE.DoubleSide }), leafy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .72, side: THREE.DoubleSide });
-  const flames = makeFlames(open, lite ? 130 : 260), smoke = makeSmoke(open, [[...out(...PLACES.censer).toArray(), 3.1], [...out(.58, PLACES.linga[1] + .1, .42).toArray(), 1.75]], light), events = [], heard = (name, p, force, size = 1) => { if (events.length < 16) events.push({ name, x: p.x, y: p.y, z: p.z, force, size }); };
+  const flames = makeFlames(open, lite ? 130 : 260), smoke = makeSmoke(open, [[...out(...PLACES.censer).toArray(), 3.1], [...out(.58, PLACES.linga[1] + .1, .42).toArray(), 1.75]], light), events = [], heard = (name, p, force, size = 1) => { if (events.length > 15) events.shift(); events.push({ name, x: p.x, y: p.y, z: p.z, force, size }); };
   makeSpout(root, light, water);
 
   // The bells one rings by hand.

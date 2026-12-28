@@ -1,12 +1,15 @@
 // Zoom that goes where you point. Pinch or scroll on a flower, a lantern or a deer and the camera travels to it, slowing
-// down as it arrives, close enough to count petals. Zooming out drifts back to the view you came from.
+// down as it arrives, close enough to count petals. Zooming out drifts back to the view you came from. Whoever zooms while
+// walking only brings the camera nearer to themselves, or farther off, and stays in the picture.
 import * as THREE from 'three';
 
-/** `home()` {target, far} is the view to return to; `pick(ray)` {point, near} what lies under the fingers. */
-export function makeZoom({ camera, controls, canvas, home, pick, ready }) {
-  const V = () => new THREE.Vector3(), point = V(), offset = V(), forward = V(), pull = V(), want = V(), swing = new THREE.Quaternion(), still = new THREE.Quaternion(), mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), fingers = new Map();
-  let pending = 0, near = 1, aimed = false, aimedAt = -1e9, spread = 0, wheelAt = -1e9, wheelX = 0, wheelY = 0;
-  controls.enableZoom = false; controls.minDistance = .1;      // this file moves the camera nearer; the controls only turn it
+const NEAREST = 1.9;                                           // metres from the camera to somebody walking
+
+/** `home()` {target, far} is the view to return to; `pick(ray)` {point, near} what lies under the fingers; `leash()`: is the camera walking along with somebody. */
+export function makeZoom({ camera, controls, input, home, pick, ready, leash = () => false }) {
+  const V = () => new THREE.Vector3(), point = V(), offset = V(), forward = V(), pull = V(), want = V(), swing = new THREE.Quaternion(), still = new THREE.Quaternion(), mouse = new THREE.Vector2(), ray = new THREE.Raycaster();
+  let pending = 0, near = 1, aimed = false, aimedAt = -1e9, wheelAt = -1e9, wheelX = 0, wheelY = 0, tied = false, back = false;
+  controls.minDistance = .1;                                    // this file moves the camera nearer; the controls only turn it
 
   function aim(x, y) {
     controls.dispatchEvent({ type: 'start' }); pending = 0; mouse.set(x / innerWidth * 2 - 1, 1 - y / innerHeight * 2); camera.updateMatrixWorld(); ray.setFromCamera(mouse, camera);
@@ -21,23 +24,13 @@ export function makeZoom({ camera, controls, canvas, home, pick, ready }) {
   /** Turn around what is being looked at from now on: slide the pivot along the line of sight, which moves nothing on screen. */
   function hold() { if (aimed) return; aimed = true; camera.getWorldDirection(forward); controls.target.copy(camera.position).addScaledVector(forward, Math.max(near * .8, offset.copy(point).sub(camera.position).dot(forward))); }
 
-  canvas.addEventListener('wheel', event => {
-    event.preventDefault(); if (!ready()) return;
-    const now = performance.now(), step = event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 400 : 1) * (event.ctrlKey ? 5 : 1);
-    if (now - wheelAt > 280 || Math.hypot(event.clientX - wheelX, event.clientY - wheelY) > 24) { aim(event.clientX, event.clientY); wheelX = event.clientX; wheelY = event.clientY; }
-    wheelAt = now; pending += THREE.MathUtils.clamp(-step * .0024, -.7, .7);
-  }, { passive: false });
-  const gap = () => { const [a, b] = [...fingers.values()]; return Math.max(12, Math.hypot(a.x - b.x, a.y - b.y)); };
-  canvas.addEventListener('pointerdown', event => {
-    if (event.pointerType !== 'touch') return; fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-    if (fingers.size === 2 && ready()) { const [a, b] = [...fingers.values()]; controls.enableRotate = false; aim((a.x + b.x) / 2, (a.y + b.y) / 2); spread = gap(); }
-  }, true);
-  canvas.addEventListener('pointermove', event => {
-    const finger = fingers.get(event.pointerId); if (!finger) return; finger.x = event.clientX; finger.y = event.clientY;
-    if (fingers.size !== 2 || !spread) return; const now = gap(); if (ready()) pending += Math.log(now / spread) * 1.4; spread = now;
-  }, true);
-  const lift = event => { if (!fingers.delete(event.pointerId)) return; if (fingers.size < 2) { spread = 0; controls.enableRotate = true; } };
-  for (const name of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(name, lift, true);
+  /** Zooming beside somebody who walks is another thing than travelling to a flower: what was left of the one is not carried into the other. */
+  function tie() { const now = leash(); if (now !== tied) pending = 0; return tied = now; }
+  input.when('zoom', ({ x, y, step }) => {
+    if (!ready()) return; if (tie()) { pending += step; wheelAt = -1e9; return; }
+    const now = performance.now(); if (now - wheelAt > 280 || Math.hypot(x - wheelX, y - wheelY) > 24) { aim(x, y); wheelX = x; wheelY = y; } wheelAt = now; pending += step;
+  });
+  input.when('pinch', ({ x, y, grow, fresh }) => { if (!ready()) return; const was = tied; if (!tie() && (fresh || was)) aim(x, y); pending += Math.log(grow) * 1.4; });
 
   const zoom = {
     /** 0 far away … 1 within arm's reach. */
@@ -48,6 +41,7 @@ export function makeZoom({ camera, controls, canvas, home, pick, ready }) {
       if (!ready()) { pending = 0; return; }
       if (Math.abs(pending) < 1e-4) return;
       const step = pending * (1 - Math.exp(-dt * 11)); pending -= step;
+      if (tied) { const was = camera.position.distanceTo(controls.target), now = THREE.MathUtils.clamp(was * Math.exp(-step), Math.min(was, NEAREST), controls.maxDistance); camera.position.sub(controls.target).multiplyScalar(now / was).add(controls.target); return; }
       if (step > 0) {
         hold(); const distance = camera.position.distanceTo(point); if (distance <= near) { pending = 0; return; }
         const s = Math.max(Math.exp(-step), near / distance); camera.position.sub(point).multiplyScalar(s).add(point); controls.target.sub(point).multiplyScalar(s).add(point);
@@ -61,11 +55,11 @@ export function makeZoom({ camera, controls, canvas, home, pick, ready }) {
       // Slide home in step with the growing distance, so leaving a flower never jerks sideways.
       pull.copy(view.target).sub(controls.target).multiplyScalar(was < view.far ? Math.min(1, (now - was) / (view.far - was)) : Math.min(1, -step * 2)); camera.position.add(pull); controls.target.add(pull);
     },
-    /** Someone walks on while the camera is off admiring a flower: bring it back behind them. */
+    /** Someone walks on while the camera is off admiring a flower: bring it back behind them. Otherwise it stays as far off as they like it. */
     follow(dt) {
-      const view = home(), away = controls.target.distanceTo(view.target), distance = camera.position.distanceTo(controls.target); if (away < .02 && distance >= 3.99) return;
-      pending = 0; aimed = false; const k = 1 - Math.exp(-dt * 4.5); offset.copy(camera.position).sub(controls.target); if (offset.lengthSq() < 1e-6) offset.set(0, .3, 1);
-      const reach = distance < 4 ? THREE.MathUtils.lerp(distance, 4.3, k) : distance; offset.normalize(); offset.y += (Math.max(offset.y, .25) - offset.y) * k; offset.normalize().multiplyScalar(reach);
+      const view = home(), away = controls.target.distanceTo(view.target), distance = camera.position.distanceTo(controls.target); if (away > .5 || distance < NEAREST - .1) back = true; if (away < .02 && (!back || distance >= 3.99)) { back = false; return; }
+      if (back) pending = 0; aimed = false; const k = 1 - Math.exp(-dt * 4.5); offset.copy(camera.position).sub(controls.target); if (offset.lengthSq() < 1e-6) offset.set(0, .3, 1);
+      const reach = back && distance < 4 ? THREE.MathUtils.lerp(distance, 4.3, k) : distance; offset.normalize(); if (back) { offset.y += (Math.max(offset.y, .25) - offset.y) * k; offset.normalize(); } offset.multiplyScalar(reach);
       controls.target.lerp(view.target, k); camera.position.copy(controls.target).add(offset);
     },
   };
