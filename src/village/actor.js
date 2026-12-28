@@ -7,7 +7,7 @@ import * as poses from './poses.js';
 import { FLOOR, seatOf, before, sense } from './seats.js';
 import { handy } from './things.js';
 import { newFace } from './faces.js';
-import { walkHeight, canWalk } from '../navigation.js';
+import { walkHeight, footHeight, canWalk } from '../navigation.js';
 
 const { sin, cos, abs, max, min, hypot, exp, PI, sqrt, atan2, floor, sign } = Math, { POSES, LOADS, FIDGETS, luck, noise } = poses;
 const ease = (dt, rate) => 1 - exp(-dt * rate), spot = {}, NEAR = 14, STEPS = 30, BEHIND = .22;
@@ -110,7 +110,7 @@ const touch = p => p >= 0 ? .142 * cos(p) - .10 * sin(p) : -.13 * sin(p) - .06 *
 /** Nobody sets a foot half on a step: how far it has to go, along itself or to the side, to stand on one height from the ball back to the heel. */
 const OFF = { x: 0, z: 0 };
 function tread(x, z, yaw, size) {
-  const s = sin(yaw), c = cos(yaw), y = (d, q) => walkHeight(x + (s * d + c * q) * size, z + (c * d - s * q) * size), heel = y(-.24, 0), tip = y(.09, 0); OFF.x = OFF.z = 0; if (abs(tip - heel) < .06) return OFF;
+  const s = sin(yaw), c = cos(yaw), y = (d, q) => footHeight(x + (s * d + c * q) * size, z + (c * d - s * q) * size), heel = y(-.24, 0), tip = y(.09, 0); OFF.x = OFF.z = 0; if (abs(tip - heel) < .06) return OFF;
   for (let d = .04; d < .34; d += .04) for (const [u, q] of [[d, 0], [-d, 0], [0, d], [0, -d]]) if (abs(y(u - .24, q) - y(u + .09, q)) < .05) { OFF.x = (s * u + c * q) * size; OFF.z = (c * u - s * q) * size; return OFF; } return OFF;
 }
 /** Planted feet stay planted. Changes the pose's feet from where the movement would have them to where they are in the world. */
@@ -120,7 +120,7 @@ export function plant(a, dt, kind, near = 0) {
   const want = [0, 1].map(i => { const f = FOOT[i], q = i ? 1 : -1, yaw = a.yaw + q * P[f + 4], K = touch(P[f + 3]) * size, ax = a.x + (P[f] * c + P[f + 2] * s) * size, az = a.z + (-P[f] * s + P[f + 2] * c) * size, base = a.seat ? a.seat.floor : 0, high = P[f + 1] - base - max(ANKLE, ankleOver(P[f + 3])); let x = ax + sin(yaw) * K, z = az + cos(yaw) * K; const F = a.feet[i]; if (!a.seat) { if (high >= .16) OFF.x = OFF.z = 0; else if (F.on && kind === 'gait') { OFF.x = F.ex ?? 0; OFF.z = F.ez ?? 0; } else tread(x, z, yaw, size); const k = F.ready ? ease(dt, 20) : 1; F.ex = (F.ex ?? 0) + (OFF.x - (F.ex ?? 0)) * k; F.ez = (F.ez ?? 0) + (OFF.z - (F.ez ?? 0)) * k; x += F.ex; z += F.ez; } else F.ex = F.ez = 0; return { yaw, K, x, z, high, bears: kind === 'still' ? high < .045 : a.load[i] > (a.feet[i].on ? .35 : .5) }; });
   const gap = i => { const f = a.feet[i], w = want[i]; return hypot(f.x - w.x, f.z - w.z) * a.k + abs(turnBy(f.yaw - w.yaw)) * .32; }, first = gap(0) > gap(1) ? 0 : 1;
   for (const i of [first, 1 - first]) {
-    const f = a.feet[i], g = a.feet[1 - i], w = want[i], b = FOOT[i]; if (!f.ready) { f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.on = w.bears; f.step = -1; f.ox = f.oz = f.oyaw = 0; f.ready = true; f.y = walkHeight(w.x, w.z); f.tilt = false; }
+    const f = a.feet[i], g = a.feet[1 - i], w = want[i], b = FOOT[i]; if (!f.ready) { f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.on = w.bears; f.step = -1; f.ox = f.oz = f.oyaw = 0; f.ready = true; f.y = footHeight(w.x, w.z); f.tilt = false; }
     let x, z, yaw, lift = 0, roll = 0;
     if (f.step >= 0) { f.step += dt / f.long; const u = min(1, f.step), e = sm(u), to = (1 - u) * f.long; x = lerp(f.fx, w.x + sin(a.way) * a.speed * to, e); z = lerp(f.fz, w.z + cos(a.way) * a.speed * to, e); yaw = f.fyaw + turnBy(w.yaw + a.spin * to - f.fyaw) * e; lift = sin(u * PI) * f.high; roll = sin(min(1, u * 1.6) * PI) * .28 * (1 - u); if (u >= 1) { f.step = -1; f.on = true; a.trod++; f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.tilt = false; } }
     else if (w.bears) {
@@ -129,7 +129,7 @@ export function plant(a, dt, kind, near = 0) {
       x = f.x; z = f.z; yaw = f.yaw;
     } else { if (f.on) { f.on = false; f.ox = f.x - w.x; f.oz = f.z - w.z; f.oyaw = turnBy(f.yaw - w.yaw); } const k = exp(-dt * 10); f.ox *= k; f.oz *= k; f.oyaw *= k; x = w.x + f.ox; z = w.z + f.oz; yaw = w.yaw + f.oyaw; }
     // The ground under this foot: asked for while it is on its way, kept while it stands.
-    const G = a.ground[i]; if (!f.on || !f.tilt) { let y = walkHeight(x, z); if (!f.on && kind === 'gait' && a.speed > .3) { const on = a.speed * .20; y = max(y, walkHeight(x + sin(a.way) * on, z + cos(a.way) * on)); } f.y += (y - f.y) * (f.on ? 1 : ease(dt, y > f.y ? 24 : 14)); if ((f.on || near < NEAR) && !a.seat) { const sx = tiltOf(x, z, y, .1, 0), sz = tiltOf(x, z, y, 0, .1), k = f.on ? 1 : ease(dt, 14); f.sx = (f.sx ?? 0) + (sx - (f.sx ?? 0)) * k; f.sz = (f.sz ?? 0) + (sz - (f.sz ?? 0)) * k; } else f.sx = f.sz = 0; f.tilt = f.on; }
+    const G = a.ground[i]; if (!f.on || !f.tilt) { let y = footHeight(x, z); if (!f.on && kind === 'gait' && a.speed > .3) { const on = a.speed * .20; y = max(y, footHeight(x + sin(a.way) * on, z + cos(a.way) * on)); } f.y += (y - f.y) * (f.on ? 1 : ease(dt, y > f.y ? 24 : 14)); if ((f.on || near < NEAR) && !a.seat) { const sx = tiltOf(x, z, y, .1, 0), sz = tiltOf(x, z, y, 0, .1), k = f.on ? 1 : ease(dt, 14); f.sx = (f.sx ?? 0) + (sx - (f.sx ?? 0)) * k; f.sz = (f.sz ?? 0) + (sz - (f.sz ?? 0)) * k; } else f.sx = f.sz = 0; f.tilt = f.on; }
     G.pitch = -Math.atan(f.sx * s + f.sz * c); G.roll = Math.atan(f.sx * c - f.sz * s);
     const pitch = P[b + 3] + roll, K = touch(pitch) * size, down = f.sx * sin(yaw) + f.sz * cos(yaw); G.y = a.seat ? 0 : clamp((f.y - a.y - down * K) * a.k + ANKLE * (sqrt(1 + f.sx * f.sx + f.sz * f.sz) - 1), -.34, .46);      // on a bank the ankle stands higher than the ball of the foot
     const ax = x - sin(yaw) * K - a.x, az = z - cos(yaw) * K - a.z, q = i ? 1 : -1, nx = (ax * c - az * s) * a.k, nz = (ax * s + az * c) * a.k; gx += nx - P[b]; gz += nz - P[b + 2]; P[b] = nx; P[b + 2] = nz; P[b + 3] = pitch; P[b + 4] = clamp(q * turnBy(yaw - a.yaw), -.9, 1.3); P[b + 1] += lift; if (roll) { P[b + 1] += ankleOver(pitch) - ankleOver(pitch - roll); P[TOE + i] = max(0, pitch); }
@@ -137,9 +137,9 @@ export function plant(a, dt, kind, near = 0) {
   if (kind !== 'gait' && !a.seat) { P[HIP] += clamp(gx * .36, -.10, .10); P[HIP + 2] += clamp(gz * .36, -.10, .10); }                                          // the hips stay over the feet
 }
 /** How the ground leans along one way: a bank as steep as people stand on, but not the edge of a step, where it is level on one side. */
-function tiltOf(x, z, y, dx, dz) { const e = walkHeight(x + dx, z + dz) - y; return abs(e) < .055 || abs(e) < .1 && abs(y - walkHeight(x - dx, z - dz) - e) < .02 ? e * 10 : 0; }
+function tiltOf(x, z, y, dx, dz) { const e = footHeight(x + dx, z + dz) - y; return abs(e) < .055 || abs(e) < .1 && abs(y - footHeight(x - dx, z - dz) - e) < .02 ? e * 10 : 0; }
 /** Further off it is enough that no foot is in the ground or over it. */
-function rough(a, c, s) { for (let i = 0; i < 2; i++) { const f = FOOT[i], x = a.P[f] * a.size, z = a.P[f + 2] * a.size; a.ground[i].y = clamp((walkHeight(a.x + x * c + z * s, a.z - x * s + z * c) - a.y) * a.k, -.3, .3); } }
+function rough(a, c, s) { for (let i = 0; i < 2; i++) { const f = FOOT[i], x = a.P[f] * a.size, z = a.P[f + 2] * a.size; a.ground[i].y = clamp((footHeight(a.x + x * c + z * s, a.z - x * s + z * c) - a.y) * a.k, -.3, .3); } }
 /** Nobody stands in anybody: idle bodies move apart, a little at a time. */
 export function spread(list, dt, guests = []) {
   for (const a of list) { a.push.x *= exp(-dt * .5); a.push.z *= exp(-dt * .5); }

@@ -19,7 +19,7 @@ const bladeGLSL = `
         // head, and the hashes below would make a new blade of them each frame.
         vec2 root=(spot.xy-floor(spot.xy-focus/tile+.5))*tile;
         float bank=bankAt(root);vec4 plan=layoutAt(root);
-        float outside=smoothstep(60.,64.,abs(root.x))+smoothstep(-72.,-76.,root.y)+smoothstep(48.,52.,root.y);plan=mix(plan,beyondPlan(root),clamp(outside,0.,1.));
+        float outside=smoothstep(60.,64.,abs(root.x))+smoothstep(-72.,-76.,root.y)+smoothstep(48.,52.,root.y);plan=mix(plan,beyondPlan(root),clamp(outside,0.,1.));plan.r*=smoothstep(-167.5,-164.,root.y);
         vec2 cellId=floor(root*1.35);vec2 lean=hash22(cellId)-.5;                          // tussocks share a lean and a height
         float broad=vnoise(root*.11),mid=vnoise(root*.47+7.);
         float away=distance(root,cameraPosition.xz);

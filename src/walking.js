@@ -45,12 +45,14 @@ export function makeWalking({ scene, camera, controls, input, avatar, onStart, o
   input.settings.onChange(() => { if (enabled) status.textContent = words(); });
   input.when('jump', down => { if (!down || !enabled) return false; wish = SOON; return true; });
 
+  /** How much of their usual pace somebody keeps on a slope: about half of it on the stairs up to the bell. */
+  const steep = (p, d) => 1 / (1 + 1.2 * Math.max(0, Math.abs(walkHeight(p.x + d.x * .4, p.z + d.z * .4) - walkHeight(p.x - d.x * .4, p.z - d.z * .4)) / .8 - .25));
   /** One small step of the way. Says whether anybody got anywhere. */
   function stride(dt) {
     const p = avatar.root.position, steered = input.move.far > 0; let far = steered ? input.move.far : 1; move.set(0, 0, 0);
     if (steered) { forget(); move.addScaledVector(forward, input.move.y).addScaledVector(right, input.move.x); }
     else { while (path.length) { move.set(path[0].x - p.x, 0, path[0].z - p.z); if (move.length() >= .12) break; move.set(0, 0, 0); if (onward()) return false; } if (!path.length) return false; }
-    haste += (Number(input.run) - haste) * (1 - Math.exp(-dt * 9)); const reach = dt * THREE.MathUtils.lerp(WALK, RUN, haste) * far, distance = steered ? reach : Math.min(move.length(), reach); move.normalize().multiplyScalar(distance);
+    haste += (Number(input.run) - haste) * (1 - Math.exp(-dt * 9)); const left = move.length(); move.normalize(); const reach = dt * THREE.MathUtils.lerp(WALK, RUN, haste) * far * steep(p, move), distance = steered ? reach : Math.min(left, reach); move.multiplyScalar(distance);
     let next = { x: p.x + move.x, z: p.z + move.z }, on; const free = to => clearWalk(p, to) && !bump(p, to); on = free(next);
     const astray = on ? null : backOn(p);
     if (astray) { const k = Math.min(1, distance / Math.hypot(astray.x - p.x, astray.z - p.z)); next = { x: p.x + (astray.x - p.x) * k, z: p.z + (astray.z - p.z) * k }; }

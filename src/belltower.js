@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { bellHill } from './places.js';
-import { stairs, terrace, offHill, bellAt, TALL } from './bellhill.js';
+import { stairs, terrace, treads, tread, landing, hillPosts, offHill, bellAt, TALL } from './bellhill.js';
 import { build } from './performance.js';
 import { haloCards } from './haloes.js';
 import { DRAW } from './village/hourbell.js';
@@ -66,14 +66,22 @@ export function makeBellTower(scene, height) {
   const roof = irimoya({ x: 3.05, z: 2.85, eave: LOFT + open + .12, rise: 1.95, gable: 1.35, split: .5, flare: .3, detail: 4, tile: .3, course: .3 }); for (const [name, parts] of Object.entries(roof)) (name === 'tile' ? k : loft).add(name, parts);
   loft.add('paper', turned([[0, 0], [.12, 0], [.17, .1], [.17, .34], [.12, .44], [0, .44]], 12, 1), LAMP[0], LAMP[1] - .22, LAMP[2]); loft.add('wood', turned([[0, 0], [.13, 0], [.13, .03], [0, .03]], 10, .3), LAMP[0], LAMP[1] + .2, LAMP[2]);
 
-  // Two stone lanterns where the stairs come up.
-  for (const s of [-1, 1]) k.add('stone', turned([[0, -.3], [.36, -.3], [.36, .1], [.2, .22], [.13, .34], [.12, 1.0], [.26, 1.14], [.27, 1.22], [.17, 1.24], [.17, 1.5], [.42, 1.56], [.3, 1.72], [.07, 1.82], [.09, 1.92], [0, 2.0]], 6, .95, false), s * 1.85, -.02, T - .62);
+  // Two stone lanterns where the stairs come up, and two more where they begin.
+  const lantern = () => turned([[0, -.3], [.36, -.3], [.36, .1], [.2, .22], [.13, .34], [.12, 1.0], [.26, 1.14], [.27, 1.22], [.17, 1.24], [.17, 1.5], [.42, 1.56], [.3, 1.72], [.07, 1.82], [.09, 1.92], [0, 2.0]], 6, .95, false);
+  for (const p of hillPosts) if (p.front < T * TALL) k.add('stone', lantern(), p.side / TALL, -.02, p.front / TALL);
   const root = new THREE.Group(); root.name = 'bell tower'; root.position.set(bellHill.x, bellHill.top + terrace.tall, bellHill.z); root.rotation.y = bellHill.angle; root.scale.setScalar(TALL); k.build(root, M); const upper = new THREE.Group(); loft.build(upper, own); root.add(upper); scene.add(root);
 
-  // The stairs follow the ground: flat stones between two sloping kerbs. Their own group, for they are laid in metres of the valley.
-  const way = kit(), rail = [[], []], tread = build.lite ? .62 : .42, yaw = bellHill.angle; let last = Infinity;
-  for (let f = terrace.half - .1; f < stairs.to; f += tread) { const p = offHill(0, f), y = Math.min(last, Math.max(height(p.x, p.z) + .16, f < stairs.from + 1 ? bellHill.top + terrace.tall - .16 - (f - terrace.half) * .42 : -9)); last = y; way.add('stone', slab(stairs.half * 2, .5, tread + .1, .86 + .3 * ((f * 7.3) % 1)), p.x, y - .25, p.z, yaw); if (Math.round(f / tread) % 5 === 0) rail.forEach((line, i) => { const q = offHill((i ? 1 : -1) * (stairs.half + .1), f); line.push([q.x, y + .1, q.z]); }); }
-  for (const line of rail) way.add('stone', sweep([[-.13, -.5], [.13, -.5], [.13, .12], [-.13, .12]], line, { tone: .8 })); const steps = new THREE.Group(); steps.name = 'stairs to the bell'; way.build(steps, M); scene.add(steps);
+  // The stairs follow the ground: flat stones between two sloping kerbs, and flagstones before the lowest. Their own group, for they are laid in metres of the valley.
+  const way = kit(), rail = [[], []], yaw = bellHill.angle, part = n => (n * .6180339) % 1;
+  treads.forEach(({ front, y }, i) => { const p = offHill(0, front); way.add('stone', slab(stairs.half * 2, .5, tread.deep + tread.lap, .86 + .3 * ((front * 7.3) % 1)), p.x, y - .25, p.z, yaw); if (i % 8 === 0 || i === treads.length - 1) rail.forEach((line, side) => { const q = offHill((side ? 1 : -1) * (stairs.half + .1), front); line.push([q.x, y + .1, q.z]); }); });
+  for (const line of rail) way.add('stone', sweep([[-.13, -.5], [.13, -.5], [.13, .12], [-.13, .12]], line, { tone: .8 }));
+  for (let front = landing.from + .55, row = 0; front < landing.to; front += 1.12, row++) for (let n = row < 4 ? 4 : row < 5 ? 3 : 2, c = 0; c < n; c++) {
+    const long = 1.12 - .12 * part(row * 5 + c), p = offHill((c - (n - 1) / 2) * 1.14 + (row % 2 - .5) * .2, front + .08 * (part(row * 3 + c * 7) - .5)), q = offHill(0, front - .5), o = offHill(0, front + .5);
+    way.add('stone', slab(1.06, .3, long, .84 + .34 * part(row * 11 + c * 3)).rotateX(Math.atan(height(q.x, q.z) - height(o.x, o.z))), p.x, height(p.x, p.z) + landing.lift - .15, p.z, yaw + .05 * (part(row + c * 9) - .5));
+  }
+  for (const p of hillPosts) if (p.front > stairs.to) way.add('stone', lantern().scale(TALL, TALL, TALL), p.x, height(p.x, p.z), p.z, yaw);
+  const steps = new THREE.Group(); steps.name = 'stairs to the bell'; way.build(steps, M, { shadow: false }); scene.add(steps);          // the hill throws no shadow, so neither do they
+  for (const o of [...steps.children, ...root.children]) if (o.material === M.stone) o.userData.walkSurface = true;
 
   // What moves: the bell on its loop, and the beam on its ropes.
   const bell = new THREE.Group(), beam = new THREE.Group(), long = 2.15, high = HOOK - LIP - STRIKE; bell.position.set(0, HOOK - .02, 0); beam.position.set(0, HOOK, 0); const hung = new THREE.Group(); hung.position.y = LIP - HOOK + .02; bell.add(hung); bronzeBell().build(hung, own);

@@ -39,7 +39,7 @@ import { makeBridge } from './bridge.js';
 import { makeWalking } from './walking.js';
 import { walkHeight, canWalk, logs as fireSeats } from './navigation.js';
 import { initialQuality, drawnInSoftware, qualityLevels, adaptiveQuality, build, liteSteps, litePacer, framePacer } from './performance.js';
-import { benchPlaces, byHearth, hearth, hutPlaces, pagoda, secondTree, shelterPlaces } from './places.js';
+import { bellHill, benchPlaces, byHearth, hearth, hutPlaces, pagoda, secondTree, shelterPlaces } from './places.js';
 import { makeScenery } from './scenery.js';
 import { makeFishing } from './fishing.js';
 import { makePad } from './pad.js';
@@ -305,7 +305,9 @@ function returnToLandscape(){
 function visitBell(){
  if(listenShot||resetting||flight||panel.photo)return;if(listenerActive)stand();rested();if(walking.enabled)walking.set(false);villagers.leave();zoom.stop();cinematic(false);panel.collapse(true);document.body.classList.add('exploring');
  const seat=offHill(6,50);controls.enabled=false;controls.maxDistance=85;
- flight={from:camera.position.clone(),look:controls.target.clone(),to:new THREE.Vector3(seat.x,bellAt.y+6,seat.z),aim:new THREE.Vector3(bellAt.x,bellAt.y-4,bellAt.z),at:matchMedia('(prefers-reduced-motion:reduce)').matches?1:0,long:2.4+camera.position.distanceTo(bellAt)/70};
+ // Whoever is in the valley comes along: they are standing at the head of the stairs by the time the tower fills the view, and can walk about or back down.
+ const bring=avatarUnlocked&&listener.root.visible&&Math.hypot(listener.root.position.x-bellAt.x,listener.root.position.z-bellAt.z)>14?()=>{const p=offHill(-1.9,5.2);listener.root.position.set(p.x,walkHeight(p.x,p.z),p.z);listener.root.rotation.y=bellHill.angle;listener.walk(0,false);$('activity-status').textContent='You are on the terrace of the bell tower. Walk around up here, or take the stairs down to the valley.';}:null;
+ flight={bring,from:camera.position.clone(),look:controls.target.clone(),to:new THREE.Vector3(seat.x,bellAt.y+6,seat.z),aim:new THREE.Vector3(bellAt.x,bellAt.y-4,bellAt.z),at:matchMedia('(prefers-reduced-motion:reduce)').matches?1:0,long:2.4+camera.position.distanceTo(bellAt)/70};
 }
 function stand(){
  if(!avatarUnlocked)return;
@@ -397,7 +399,7 @@ let openness=null;function openHere(p){if(siteAt(p.x,p.z)&&p.y<ground(p.x,p.z)+3
 const gazeNow=new THREE.Vector3(),focusAt=new THREE.Vector3(),sunRight=new THREE.Vector3(),sunUp=new THREE.Vector3(),SHADE_HOME=new THREE.Vector3(0,2,-7);
 /** The sun's shadow map covers seventy-six metres: past the old village it goes where the visitor goes, in whole texels so edges stand still. */
 function shadeFollows(){
- camera.getWorldDirection(gazeNow);focusAt.copy(camera.position).addScaledVector(gazeNow,Math.min(16,camera.position.distanceTo(controls.target)));const out=Math.hypot(focusAt.x-SHADE_HOME.x,focusAt.z-SHADE_HOME.z);focusAt.y=2;if(out<24||camera.position.y>34)focusAt.copy(SHADE_HOME);
+ camera.getWorldDirection(gazeNow);focusAt.copy(camera.position).addScaledVector(gazeNow,Math.min(16,camera.position.distanceTo(controls.target)));const out=Math.hypot(focusAt.x-SHADE_HOME.x,focusAt.z-SHADE_HOME.z);focusAt.y=Math.max(2,out<24?2:landAt(focusAt.x,focusAt.z));if(out<24||camera.position.y-Math.max(0,landAt(camera.position.x,camera.position.z))>34)focusAt.copy(SHADE_HOME);
  const way=focusAt.distanceTo(sun.target.position);if(way<(focusAt.equals(SHADE_HOME)?.01:5))return;
  const texel=76/sun.shadow.mapSize.x;sunRight.set(0,1,0).cross(sky.state.direction).normalize();sunUp.copy(sky.state.direction).cross(sunRight);for(const axis of [sunRight,sunUp]){const along=focusAt.dot(axis),home=SHADE_HOME.dot(axis);focusAt.addScaledVector(axis,Math.round((along-home)/texel)*texel+home-along);}
  sun.target.position.copy(focusAt);sun.target.updateMatrixWorld();sun.position.copy(sky.state.direction).multiplyScalar(130).add(sun.target.position);shadowsDue=true;shadowsRest=0;
@@ -462,7 +464,7 @@ function advance(rawDt){
   if(listenerSeconds>=5.35){listenShot=null;unlock(true);controls.enabled=true;window.dispatchEvent(new Event('anshu:listen-ready'));}
   }
  }
- if(flight){const f=flight,u=f.at=Math.min(1,f.at+dt/f.long),e=u*u*u*(u*(u*6-15)+10);camera.position.lerpVectors(f.from,f.to,e);camera.position.y+=Math.sin(Math.PI*e)*14;controls.target.lerpVectors(f.look,f.aim,e);if(u===1){flight=null;controls.enabled=true;}}
+ if(flight){const f=flight,u=f.at=Math.min(1,f.at+dt/f.long),e=u*u*u*(u*(u*6-15)+10);camera.position.lerpVectors(f.from,f.to,e);camera.position.y+=Math.sin(Math.PI*e)*14;controls.target.lerpVectors(f.look,f.aim,e);if(u>.6&&f.bring){f.bring();f.bring=null;}if(u===1){flight=null;controls.enabled=true;}}
  if(resetting){camera.position.lerp(start,1-Math.exp(-dt*4));controls.target.lerp(target,1-Math.exp(-dt*4));if(camera.position.distanceTo(start)<.04){resetting=false;controls.enabled=true;}}
  sitButton();walking.update(real);devotee.update(dt);if(resting.busy)resting.update(dt);else if(avatarUnlocked&&!walking.enabled&&!listenerActive&&!atWork())listener.walk(0,false);if(!frozen)zoom.update(real);nearby.update(real);controlCard.update(real);
  if(settings.cinematic)sweep(dt);

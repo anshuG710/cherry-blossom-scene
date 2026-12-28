@@ -25,7 +25,7 @@ const supper = s => s ? { seat: whole(s.seat, 0, 2), fish: list(s.fish).slice(0,
 const bucket = p => p ? { at: row(p.at, 3, 150), yaw: num(p.yaw, -400, 400), carried: flag(p.carried), fish: list(p.fish).slice(0, FEW).map(fishOf) } : null;
 
 /** Is this the state of a visitor at all? */
-export function validVisitor(s) { return !!s && typeof s.visible === 'boolean' && typeof s.seated === 'boolean' && [0, 1].includes(s.bench) && [s.x, s.y, s.z, s.angle, s.offset].every(Number.isFinite) && Math.abs(s.x) < 150 && Math.abs(s.z) < 200 && s.y >= -1 && s.y < 40 && Math.abs(s.offset) <= 1; }
+export function validVisitor(s) { return !!s && typeof s.visible === 'boolean' && typeof s.seated === 'boolean' && [0, 1].includes(s.bench) && [s.x, s.y, s.z, s.angle, s.offset].every(Number.isFinite) && Math.abs(s.x) < 150 && Math.abs(s.z) < 260 && s.y >= -1 && s.y < 70 && Math.abs(s.offset) <= 1; }
 /** The same state with everything in it bounded, and nothing else. Older pages send only the first line of it. */
 export function believe(s) {
   if (!validVisitor(s)) return null; const { visible, seated, bench, x, y, z, angle, offset } = s;

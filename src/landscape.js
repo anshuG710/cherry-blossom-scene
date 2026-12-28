@@ -1,4 +1,5 @@
 import { terraces, paddies, offBund, channels, PADDY_BLOCK, weir, pond, pondReach } from './village/plan.js';
+import { upland } from './bellhill.js';
 export { waterAt, weir } from './village/plan.js';
 // The shape of the walkable valley. Everything that stands on it, and the shaders in shared.js, agree on these curves.
 export const riverX = z => 5 + 6*Math.sin(z*.031+.4)+2.2*Math.sin(z*.081);
@@ -73,7 +74,7 @@ export const shaped = (() => {
 export const earth=(x,z)=>ground(x,z,floor);
 export function ground(x,z,map=shaped) {
   const S=SHAPED.size,u=(x-SHAPED.x)/SHAPED.span*S-.5,v=(z-SHAPED.z)/SHAPED.span*S-.5,wild=wildGround(x,z);
-  if(!(u>0&&v>0&&u<S-1&&v<S-1))return wild;
+  if(!(u>0&&v>0&&u<S-1&&v<S-1))return z<SHAPED.z?upland(x,z,wild):wild;
   const i=Math.floor(u),j=Math.floor(v),s=u-i,t=v-j,a=j*S+i;
   return wild+(map[a]*(1-s)+map[a+1]*s)*(1-t)+(map[a+S]*(1-s)+map[a+S+1]*s)*t;
 }
