@@ -32,7 +32,7 @@ export const sites = {
   clinic: { name: 'Clinic and pharmacy', kind: 'clinic', gap: [-1.1, 1.1], x: 54, z: 21.8, angle: W, w: 9, d: 7, ramp: { x: 0, wide: 1.9, long: 1.62 }, front: 4.62, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
     spots: [spot(-2.4, -.9, E, 'stand', 'doctor'), spot(-1.1, -.9, W, 'sit', 'patient'), spot(2.7, -.2, 0, 'stand', 'nurse'), spot(2.7, 1.5, N, 'stand', 'collect'), ...row(3, -.6, 1.4, x => spot(x, 1.9, 0, 'sit', 'wait'))] },
   school: { name: 'Village school', kind: 'school', gap: [3.5, 5.7], x: 55, z: -13, angle: W, w: 13, d: 7, ramp: { x: 4.6, wide: 2.0, long: 2.52 }, front: 5.52, level: 1.62, floor: .28, open: true, load: .9, solar: 6,
-    spots: [spot(-4.7, .1, E, 'teach', 'teacher'), ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => spot(x, z, W, 'desk', 'desk'))), spot(4.9, .2, W, 'stand', 'teacher')] },
+    spots: [spot(-4.7, .1, E, 'teach', 'teacher'), ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => spot(x, z, W, 'desk', 'desk'))), spot(-2.4, 2.45, W, 'desk', 'desk'), spot(4.9, .2, W, 'stand', 'teacher')] },
   firehouse: { name: 'Volunteer fire station', kind: 'fire', gap: [-2.5, 2.5], x: 50, z: 34.5, angle: W, w: 6, d: 6, floor: .08, open: true, load: .2, vital: true,
     spots: [spot(-1.6, 2.2, 0, 'stand', 'crew'), spot(0, 2.6, 0, 'stand', 'crew'), spot(1.6, 2.2, 0, 'stand', 'crew')] },
   busstop: { name: 'Bus stop', kind: 'bus', gap: [-1.6, 1.6], x: 44.4, z: 26.4, angle: W, w: 3.4, d: 1.7, floor: .06, open: true, load: .05,
@@ -56,10 +56,12 @@ export const sites = {
   temple: { name: 'Pagoda', kind: 'temple', x: pagoda.x, z: pagoda.z, angle: S, w: 7.6, d: 7.6, floor: 1.1, load: .05, front: 5.6, spots: [spot(0, 5.6, N, 'pray', 'pray'), spot(1.3, 6, N, 'pray', 'pray')] },
 };
 hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse'][i], kind: 'home', ...h, w: 6.6, d: 6.6, floor: .58, load: .26, front: 4.3, spots: [] }; });
+// The Adhikaris came from the hills of Nepal and live between the river and the lane, near the temple they look after.
+sites.homeN = { name: 'House of the temple keepers', kind: 'home', gap: [-2.7, 2.1], x: 14.8, z: -20.6, angle: W, w: 8.4, d: 6.4, floor: .5, open: true, load: .3, spots: [] };
 // What every home shares: the floor around the hearth, bedding, the garden and the step by the door.
 for (const site of Object.values(sites)) if (site.kind === 'home') {
   const f = site.d / 2;
-  site.spots.push(...(site.open ? [spot(-1.5, -.2, E, 'floor', 'hearth'), spot(1.1, -.2, W, 'floor', 'hearth'), spot(-.2, 1.0, N, 'floor', 'hearth'), spot(-.2, -1.4, 0, 'floor', 'hearth'), spot(2.9, -1.2, W, 'cook', 'cook')] : row(5, -1, 1, x => spot(x, 0, 0, 'floor', 'hearth'))),
+  site.spots.push(...(site.open ? [spot(-1.5, -.2, E, 'floor', 'hearth'), spot(1.1, -.2, W, 'floor', 'hearth'), spot(-.2, 1.0, N, 'floor', 'hearth'), spot(-.2, -1.4, 0, 'floor', 'hearth'), spot(1.05, 1.15, W - .8, 'floor', 'hearth'), spot(2.9, -1.2, W, 'cook', 'cook')] : row(5, -1, 1, x => spot(x, 0, 0, 'floor', 'hearth'))),
     spot(-f - .4, f + 1.5, .6, 'sit', 'step'), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
 }
 /** Where a building is entered, just outside the door. */
@@ -75,9 +77,9 @@ export const furniture = {
   workshop: [[-3, -2.2, 1.3, 1], [-1.9, -.35, .5, .5], [1.8, -.35, 2.6, .75], [3.4, .6, .6, 3], [-3.35, -.75, .5, .5], [-3.4, 1.2, .4, .4]],
   hall: [[-4.2, -1.45, 2.9, .6], [-2.55, .1, .6, 2], [-.1, .35, 3.2, .74], [3.2, .35, 3, .74], [5.35, -.6, .5, 1], [-5.75, 1.4, .4, 1.8], [-4.3, 2.7, 3.4, .12], [5.7, 2.7, .6, .12]],
   clinic: [[-3.6, -1.7, .95, 2], [-2.45, -1.75, 1.3, .6], [-4.05, .1, .5, .9], [2.7, .65, 2.7, .58], [2.75, -3.2, 3.2, .35], [4.25, -1.6, .35, 1.7], ...[-.6, .4, 1.4].map(x => [x, 1.75, .45, .45])],
-  school: [[-5.35, -1.5, .6, 1.1], ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => [x - .42, z, .52, .74])), [4.6, -3.2, 3, .35], [6.2, -2.2, .4, 1.9], [6.2, .1, .4, 1]],
+  school: [[-5.35, -1.5, .6, 1.1], ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => [x - .42, z, .52, .74])), [-2.82, 2.45, .52, .74], [4.6, -3.2, 3, .35], [6.2, -2.2, .4, 1.9], [6.2, .1, .4, 1]],
   firehouse: [[0, -.5, 1.6, 3.4], [2.4, -2.7, 1, .35]], mill: [[-1.2, -1.05, 1.5, 1.4], [.5, -1.4, .7, 2], [2.2, -1.3, .9, .6], [2.45, -2.2, .8, .3], [-1.9, 1.6, 1.5, .7]],
-  barn: [[-2.5, -2.2, 3.7, 2.5], [3.5, -2, 2.2, 2.7], [1.8, -1.4, 1.3, 1.3], [-1.8, 1, .8, .5], [3.8, 2.4, 1.4, .6]], recycling: [[0, -.95, 4.9, .75]], hydro: [[-1.9, -.35, 1.35, 1.75], [-.55, .42, 1.6, .5], [.45, .42, 1, .9], [2.05, -1.75, 2, .5], [2.88, 1.02, .42, 1.6]], homeE1: HOUSEHOLD, homeE2: HOUSEHOLD,
+  barn: [[-2.5, -2.2, 3.7, 2.5], [3.5, -2, 2.2, 2.7], [1.8, -1.4, 1.3, 1.3], [-1.8, 1, .8, .5], [3.8, 2.4, 1.4, .6]], recycling: [[0, -.95, 4.9, .75]], hydro: [[-1.9, -.35, 1.35, 1.75], [-.55, .42, 1.6, .5], [.45, .42, 1, .9], [2.05, -1.75, 2, .5], [2.88, 1.02, .42, 1.6]], homeE1: HOUSEHOLD, homeE2: HOUSEHOLD, homeN: HOUSEHOLD,
 };
 
 // ── Working land ─────────────────────────────────────────────────────────────
@@ -91,19 +93,36 @@ export const plots = [
 ];
 export const orchard = { id: 'orchard', name: 'Persimmon orchard', x: -19.6, z: 38.6, angle: 0, w: 9, d: 12, trees: [-3, 0, 3].flatMap(x => [-4.4, -1.4, 1.6, 4.6].map(z => ({ x: -19.6 + x + (z % 2) * .3, z: 38.6 + z + x * .1 }))) };
 export const pasture = { id: 'pasture', name: 'Pasture', x: -52.5, z: 35.6, angle: 0, w: 18, d: 17 };
-export const pond = { id: 'pond', name: 'Irrigation pond', x: -55, z: -29, angle: 0, w: 12.5, d: 9.5 };
+export const pond = { id: 'pond', name: 'Irrigation pond', x: -55, z: -29, angle: 0, w: 12.5, d: 9.5, rim: 2.74, deep: 1.25 };
+/** How far out in the pond's basin a spot lies: 0 in the middle, 1 at the rim. */
+export const pondReach = (x, z) => (Math.abs((x - pond.x) / (pond.w / 2 - .3)) ** 3 + Math.abs((z - pond.z) / (pond.d / 2 - .3)) ** 3) ** (1 / 3);
+/** Where people stand to fish in it, so no stones or reeds lie before their feet: along the east side and the south. */
+export const pondGap = (x, z, wide = 0) => (x > pond.x + 3 && Math.abs(z - pond.z + .3) < 2.5 + wide) || (z > pond.z + 2 && Math.abs(x - pond.x - 3.3) < 1.3 + wide);
 export const reedbed = { id: 'reedbed', name: 'Reed bed', x: 26, z: 45, angle: 0, w: 8, d: 10 };
 export const hives = [[-14.6, 45.4], [-13.2, 46], [-15.9, 46.2]].map(([x, z]) => ({ x, z }));
 export const compost = { x: -34, z: 43.4, angle: 0, w: 5, d: 2.6 };
 export const woodyard = { x: -53, z: -47.5, angle: .5, w: 7, d: 5 };
 export const playground = { x: 43.9, z: -10.6, angle: 0, w: 7.6, d: 14 };
 export const plaza = { x: 43, z: 12, r: 7.6, tree: { x: 43.4, z: 12.2 } };
-export const stalls = [{ x: 40.1, z: 3.9, angle: .1 }, { x: 43.1, z: 3.5, angle: 0 }, { x: 46.1, z: 3.9, angle: -.12 }];
+/** Six places to trade, each kept by one family: three framed stalls by the hall, three low platforms where goods are spread on a mat. */
+export const stalls = [
+  { id: 'stall0', name: 'Vegetable stall', x: 40.1, z: 3.9, angle: .1, home: 'mori', seller: 'yukimori', sign: '野菜', goods: ['veg', 'honey', 'soy', 'flower'] }, { id: 'stall1', name: 'Fruit, eggs and milk', x: 43.1, z: 3.5, angle: 0, home: 'maeda', seller: 'miumaeda', sign: '果物', goods: ['fruit', 'egg', 'milk', 'veg'] }, { id: 'stall2', name: 'Fish stall', x: 46.1, z: 3.9, angle: -.12, home: 'kato', seller: 'shunkato', sign: '鮮魚', goods: ['fish', 'dried'] },
+  { id: 'stall3', name: 'Smith and joiner', x: 39.9, z: 20.5, angle: N + .05, home: 'nishi', seller: 'goronishi', sign: '鍛冶', goods: ['tools', 'craft'], mat: true }, { id: 'stall4', name: 'Bamboo weaver', x: 45.5, z: 20.7, angle: N - .1, home: 'adhikari', seller: 'bishaladhikari', sign: '竹細工', goods: ['craft', 'flower'], mat: true }, { id: 'stall5', name: 'Beans, tofu and pickles', x: 49.3, z: 13.3, angle: W, home: 'hara', seller: 'sachihara', sign: '豆腐・味噌', goods: ['soy', 'veg', 'rice'], mat: true },
+];
+/** Tea by the bus stop: a clay stove and a counter under a roof, and benches to sit and talk on. */
+export const teaStall = { id: 'tea', x: 46.1, z: 25.3, angle: N, w: 3.4, d: 2.6 };
+export const teaBenches = [[-1.35, 2.75, E], [1.35, 2.75, W]].map(([x, z, turn]) => ({ ...toWorld(teaStall, x, z), angle: teaStall.angle + turn }));
+/** Fish dry here on bamboo racks, in the warm air that the power station has to spare. */
+export const racks = { id: 'racks', x: -9.3, z: -25.1, angle: 0, w: 3.6, d: .9 };
+/** Where people fish from the bank: along which stretch of water (shoals.js), and on which side. */
+export const banks = [{ id: 'bankPool', reach: 'pool', side: 1, z: -41.5, name: 'The bank by the pool' }, { id: 'bankRun', reach: 'run', side: -1, z: -16.5, name: 'The bank by the stony run' }, { id: 'bankBend', reach: 'bend', side: 1, z: 21, name: 'The bank below the bridge' }];
+/** Low things that stand in the way of feet. */
+export const blocks = [{ ...toWorld(teaStall, 0, .55), angle: teaStall.angle, w: 3.3, d: .9 }, { ...racks, w: 3.7, d: 1 }, ...teaBenches.map(b => ({ ...b, w: 1.9, d: .5 }))];
 export const taps = [{ id: 'tapE', x: 37.4, z: 14.6, angle: E }, { id: 'tapW', x: -21.6, z: 9.4, angle: W }];
 export const hydrants = [{ x: 47.6, z: 16.4 }, { x: 37.6, z: 8 }, { x: 28, z: -13.6 }, { x: 26.5, z: -46 }, { x: -24.4, z: -24.6 }, { x: -33.6, z: -36.8 }, { x: -18.8, z: -48.6 }];
 export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2 };
 /** Handcarts, left where the last load came off. */
-export const carts = [{ x: 40.2, z: 6.6, angle: .7 }, { x: -30.8, z: 33.6, angle: 2.2 }, { x: -36.2, z: 45.6, angle: 1.1 }];
+export const carts = [{ x: 40.3, z: .9, angle: Math.PI }, { x: -30.8, z: 33.6, angle: 2.2 }, { x: -36.2, z: 45.6, angle: 1.1 }];
 export const parkBenches = [{ x: 40.1, z: 15.2, angle: 2.3 }, { x: 46.8, z: 14.8, angle: -2.2 }, { x: 46.6, z: 8.8, angle: -.9 }, { x: 39.8, z: 9.4, angle: .8 }, { x: -29.6, z: 21.8, angle: -2 }, { x: 40.4, z: -18, angle: 1.4 }];
 
 // ── Water power ──────────────────────────────────────────────────────────────
@@ -133,7 +152,7 @@ export const POLES = [[-5.4, 33.2], [-14.8, 29.4], [-24.4, 29.8], [-31.6, 27.2],
   [-13.8, -34.2], [-20.6, -42.6], [-23, -26.8], [-22.8, -10.6], [-23.6, 5], [-22.6, 17.6], [13.4, -28.4], [18.8, -45.8], [23.4, -13.4]].map(([x, z]) => ({ x, z }));
 export const LINES = [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [7, 13], [6, 14], [15, 16], [15, 17], [17, 18], [18, 19], [19, 20], [20, 2], [15, 21], [21, 22], [21, 23], [23, 10]];
 /** Which pole feeds which building. */
-export const DROPS = [[1, 'kura'], [3, 'barn'], [8, 'workshop'], [9, 'store'], [9, 'hall'], [10, 'homeE1'], [10, 'school'], [12, 'homeE2'], [12, 'tank'], [13, 'clinic'], [6, 'firehouse'], [14, 'tower'], [14, 'recycling'], [0, 'mill'], [15, 'hydro'], [16, 'hut3'], [16, 'hut2'], [17, 'hut1'], [18, 'house'], [22, 'hut6'], [22, 'hut5'], [23, 'hut4']];
+export const DROPS = [[1, 'kura'], [3, 'barn'], [8, 'workshop'], [9, 'store'], [9, 'hall'], [10, 'homeE1'], [10, 'school'], [12, 'homeE2'], [12, 'tank'], [13, 'clinic'], [6, 'firehouse'], [14, 'tower'], [14, 'recycling'], [0, 'mill'], [15, 'hydro'], [16, 'hut3'], [16, 'hut2'], [17, 'hut1'], [18, 'house'], [22, 'hut6'], [22, 'hut5'], [23, 'hut4'], [21, 'homeN']];
 
 // ── Ways ─────────────────────────────────────────────────────────────────────
 // Feet choose the ways here, not a ruler: each is a loose line that joins doors, water, work and company.
@@ -169,13 +188,13 @@ export const slabs = [[-51.5, -2.4, 0], [-51.5, 9.2, 0], [-46, 21.12, E], [-40.5
 // Every building stands on a cut-and-filled terrace, as farmhouses on a slope do. Without a level the pad takes the mean height.
 const pad = (s, extra = 1.1, soft = 3) => ({ x: s.x, z: s.z, angle: s.angle ?? 0, w: s.w + extra * 2, d: s.d + extra * 2, soft, level: s.level });
 export const terraces = [
-  ...['store', 'workshop', 'hall', 'clinic', 'school', 'firehouse', 'recycling', 'mill', 'kura', 'barn', 'coop', 'tank', 'tower', 'homeE1', 'homeE2'].map(id => pad(sites[id], id === 'mill' ? .5 : 1.2)), pad(sites.hydro, 1, 2.6),
+  ...['store', 'workshop', 'hall', 'clinic', 'school', 'firehouse', 'recycling', 'mill', 'kura', 'barn', 'coop', 'tank', 'tower', 'homeE1', 'homeE2', 'homeN'].map(id => pad(sites[id], id === 'mill' ? .5 : 1.2)), pad(sites.hydro, 1, 2.6),
   { x: -7.1, z: -50.9, angle: 0, w: 3.4, d: 8.2, soft: 1.5, level: 2.5 }, { x: -7.7, z: -45, angle: -.22, w: 2.6, d: 6.4, soft: 1.6, level: 2.42 },          // a shelf for the settling basin and the canal
   { x: -11.7, z: -39.5, angle: 0, w: 1.7, d: 4.4, soft: 1.5, level: 2.1 },                               // an earth bank to work the forebay from
-  { x: plaza.x, z: plaza.z, angle: 0, w: 15, d: 15, soft: 5, level: 1.62 }, pad(playground, .4, 4), pad(sites.busstop, 1.4),
+  { x: plaza.x, z: plaza.z, angle: 0, w: 15, d: 15, soft: 5, level: 1.62 }, pad(racks, .9, 2), { ...toWorld(teaStall, 0, 1), angle: teaStall.angle, w: 5.4, d: 6, soft: 2.5, level: 1.6 }, pad(playground, .4, 4), pad(sites.busstop, 1.4),
   { ...toWorld(sites.school, sites.school.ramp.x, sites.school.d / 2 + sites.school.ramp.long / 2), angle: sites.school.angle, w: 3.4, d: sites.school.ramp.long + .7, soft: 1.8, level: 1.6 },          // level ground where the school's ramp comes down
   ...paddies.map(p => ({ ...pad(p, .25, 1.6), level: p.level - .12 })), ...plots.map(p => pad(p, .3, 2)), pad(orchard, .5, 5), { ...pad(pasture, .5, 6), gentle: .55 },
-  { ...pad(pond, .2, 3.2), level: 2.74 }, { ...pad(reedbed, .3, 2.6), level: 1.0 }, pad(woodyard, .5, 4), pad(compost, .5, 2),
+  { ...pad(pond, .2, 3.2), level: pond.rim }, { ...pad(reedbed, .3, 2.6), level: 1.0 }, pad(woodyard, .5, 4), pad(compost, .5, 2),
 ];
 
 // ── What nobody walks or grows through ───────────────────────────────────────
@@ -187,7 +206,7 @@ export const fieldAt = (x, z, grow = 0) => fields.find(f => inside(f, x, z, grow
 const wayAt = (x, z, grow) => ways.some(({ line, width }) => { for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < width / 2 + grow) return true; } return false; });
 /** Is the village using this ground? Wild trees and boulders ask before they settle. */
 export function taken(x, z, grow = 1) {
-  return !!siteAt(x, z, grow) || !!fieldAt(x, z, grow) || [orchard, pasture, pond, reedbed, compost, woodyard, playground, ...waterBoxes].some(s => inside(s, x, z, grow)) || Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + grow || wayAt(x, z, grow * .8) || (z > 44 && Math.abs(x - roadX(z)) < 2 + grow)
+  return !!siteAt(x, z, grow) || !!fieldAt(x, z, grow) || [orchard, pasture, pond, reedbed, compost, woodyard, playground, racks, ...stalls.map(q => ({ ...q, w: 2.6, d: 3 })), { ...teaStall, w: 4, d: 6 }, ...waterBoxes].some(s => inside(s, x, z, grow)) || Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + grow || wayAt(x, z, grow * .8) || (z > 44 && Math.abs(x - roadX(z)) < 2 + grow)
     || channels.some(c => c.line.some(([a, b], i) => { const q = c.line[i + 1]; if (!q) return false; const t = Math.max(0, Math.min(1, ((x - a) * (q[0] - a) + (z - b) * (q[1] - b)) / ((q[0] - a) ** 2 + (q[1] - b) ** 2))); return Math.hypot(x - a - (q[0] - a) * t, z - b - (q[1] - b) * t) < grow + .3; }));
 }
 export { torii };

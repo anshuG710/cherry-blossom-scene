@@ -40,6 +40,7 @@ import { makeFishing } from './fishing.js';
 import { makePad } from './pad.js';
 import { makeStreamFish } from './trout.js';
 import { makePail } from './pail.js';
+import { weigh, VARIETIES } from './angling.js';
 import { makeHearth } from './hearth.js';
 import { makeCookout } from './cookout.js';
 import { makeReady } from './ready.js';
@@ -114,7 +115,7 @@ const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,bump:(fr
 const pad=makePad(),stream=makeStreamFish(scene),pail=makePail(scene,listener,stream),fire=makeHearth(scene);
 const outing={scene,avatar:listener,pad,pail,stream,walking,camera,controls,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
  begin(){villagers.leave();window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}$('walk-toggle').textContent='Walk around';panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}};
-const fishing=makeFishing({...outing,ecosystem,river,stones:meadow.stones,grill:()=>cookout.start()}),cookout=makeCookout({...outing,fire,fish:()=>fishing.start()});
+const fishing=makeFishing({...outing,ecosystem,river,stones:meadow.stones,shoals:village.schools,open:(x,z)=>!village.crowd.actors.some(q=>q.seen&&Math.hypot(q.x-x,q.z-z)<1.1),grill:()=>cookout.start()}),cookout=makeCookout({...outing,fire,fish:()=>fishing.start()});
 /** The visitor is up and about: the camera keeps close to them. */
 const atWork=()=>fishing.active||cookout.active,rested=()=>{fishing.cancel();cookout.cancel();},onFoot=()=>walking.enabled||atWork();
 // Yozakura: after dark warm lamps light the old cherry from below, at its foot, on the bank and from the water's edge.
@@ -239,7 +240,7 @@ const zoom=makeZoom({camera,controls,canvas,pick,ready:()=>controls.enabled&&!li
 const feeler=new THREE.Ray(),bumps=(from,to)=>{const dx=to.x-from.x,dz=to.z-from.z,far=Math.hypot(dx,dz);if(far<1e-5)return false;const y=Math.max(walkHeight(from.x,from.z),walkHeight(from.x+dx/far*.4,from.z+dz/far*.4));for(const h of [.46,1.0]){feeler.origin.set(from.x,y+h,from.z);feeler.direction.set(dx/far,0,dz/far);if(solids.cast(feeler,.3+far))return true;}return village.crowd.inTheWay(from,to);};
 // Bodies the villagers walk round: whoever is visiting, and the deer.
 const bodies=new Map();function others(dt){const list=[],add=(root,r)=>{if(!root.visible)return;const p=root.position,b=bodies.get(root)??{x:p.x,z:p.z,vx:0,vz:0,r,guest:true},near=Math.hypot(p.x-b.x,p.z-b.z)<1&&dt>0;b.vx=near?(p.x-b.x)/dt*2:0;b.vz=near?(p.z-b.z)/dt*2:0;b.x=p.x;b.z=p.z;bodies.set(root,b);list.push(b);};if(onFoot())add(listener.root,.3);for(const a of remoteAvatars.values())add(a.root,.3);for(const d of ecosystem.deer)add(d,.42);world.visitors=list;}
-const villagers=makeVillagePanel({world,village,hours,camera,controls,canvas,solids,busy:()=>!!panel.photo||listenShot||resetting,onFollow(on){if(on){rested();if(walking.enabled)walking.set(false);cinematic(false);document.body.classList.add('exploring');zoom.stop();}}});
+const villagers=makeVillagePanel({world,village,hours,camera,controls,canvas,solids,busy:()=>!!panel.photo||listenShot||resetting,visitor:{at:()=>listener.root.visible&&avatarUnlocked?listener.root.position:null,fish:()=>pail.kept.map((body,i)=>({id:body,kg:weigh(body.length,body.species),words:`${VARIETIES[body.species]}, ${body.length} cm`})),give(f){stream.remove(pail.take(f.id));},goTo(to){rested();walking.goTo(to);}},onFollow(on){if(on){rested();if(walking.enabled)walking.set(false);cinematic(false);document.body.classList.add('exploring');zoom.stop();}}});
 // Walls the camera would sink into on its way round: it rises over the roof instead. x, z, reach and height of each building.
 const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19],...shelterPlaces.map(s=>[s.x,s.z,3.6,4.8]),...village.roofs];
 const overRoofs=p=>{let top=0;if(!onFoot()&&!listenerActive&&!villagers.following)for(const [x,z,reach,height] of roofs)top=Math.max(top,height*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-x,p.z-z),reach*.72,reach*1.7)));return top?top+ground(p.x,p.z):0;};

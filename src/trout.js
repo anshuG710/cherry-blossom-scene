@@ -6,8 +6,8 @@ import { shared, extend, hashGLSL } from './shared.js';
 import { KOI } from './angling.js';
 
 const OUTLINE = [[0, .009, .012, .010], [.012, .018, .020, .019], [.04, .031, .032, .030], [.09, .048, .046, .043], [.17, .067, .065, .054], [.27, .081, .080, .061], [.39, .087, .087, .062], [.52, .082, .083, .056], [.66, .068, .067, .044], [.80, .049, .048, .028], [.92, .038, .037, .017], [1, .041, .039, .009]];
-export const troutGeometry = () => fishGeometry({
-  outline: OUTLINE, eye: { x: .0375, y: .014, z: .398, r: .0150 },
+export const troutGeometry = (light = false) => fishGeometry({
+  light, outline: OUTLINE, eye: { x: .0375, y: .014, z: .398, r: .0150 },
   fins(fin, back, belly, n) {
     fin([[0, .039, -.400], [0, .016, -.412], [0, -.014, -.412], [0, -.037, -.400]], [[0, .128, -.580], [0, .100, -.596], [0, .048, -.552], [0, .002, -.530], [0, -.044, -.552], [0, -.096, -.594], [0, -.122, -.578]], [.006, 0, 0], n(16), 6);
     fin([.085, .04, -.01, -.055].map(z => [0, back(z), z]), [[0, .158, .035], [0, .166, .0], [0, .142, -.05], [0, .112, -.100]], [.005, 0, 0], n(12));
@@ -50,6 +50,9 @@ export function troutMaterial() {
           skin=mix(silver*vec3(1.06,.98,.90),vec3(.185,.170,.080),back1);skin=mix(skin,vec3(.74,.36,.29),smoothstep(.026,.0,abs(up+.002))*.40);
           float row=vScale.z*13.5+vKind.y*3.,m=length(vec2((fract(row)-.5)/.33,(up-.002)/.040));skin=mix(skin,vec3(.105,.135,.155),smoothstep(1.05,.80,m+soft*.3)*smoothstep(.30,.24,vScale.z)*.78);
           skin=mix(skin,vec3(.030),spots(vScale.zy*vec2(30.,34.)+vKind.y*50.,.26,.42)*smoothstep(.010,.030,up)*.9);
+        }else if(vKind.x>${KOI + 2}.5){
+          // Pond carp: bronze over old gold, in rows of big scales.
+          skin=mix(vec3(.46,.33,.12),vec3(.105,.090,.042),back1);vec2 g=vScale.zy*vec2(30.,34.);g.y+=.5*mod(floor(g.x),2.);float d=length((fract(g)-vec2(.35,.5))*vec2(1.,.9));skin*=.72+.5*smoothstep(.62,.30,d);
         }else{skin=mix(vec3(.50,.34,.15),vec3(.150,.112,.065),smoothstep(-.03,.045,up+soft*.02));skin=mix(skin,vec3(.66,.62,.50),spots(vScale.zy*vec2(26.,29.)+vKind.y*50.,.24,.60)*smoothstep(-.045,-.020,up)*.85);}
         skin=mix(skin,vec3(.74,.72,.66),under*.9);
         if(isBody>.5){

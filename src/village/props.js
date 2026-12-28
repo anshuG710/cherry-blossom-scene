@@ -16,6 +16,8 @@ const MAKE = {
   // Worn: rest pose, metres above the feet of a figure 1.99 tall.
   straw: () => [at(cone(.255, .15, straw), 0, 1.925, -.01), at(cone(.248, .13, '#8f7848'), 0, 1.921, -.01)],
   cap: () => [round([[.118, 1.905], [.122, 1.935], [.108, 1.985], [.06, 2.018], [0, 2.026]], '#ffffff', 20), at(round([[0, 0], [.098, 0], [.095, .012], [0, .016]], '#e8e8e8', 18), 0, 1.905, .095, .12)],
+  // A Dhaka topi: a soft cap in woven red and gold, a little higher in front.
+  topi: () => { const g = round([[.114, 1.895], [.118, 1.92], [.112, 1.985], [.095, 2.012], [0, 2.004]], '#ffffff', 22), p = g.attributes.position, c = g.attributes.color, k = new THREE.Color(); for (let i = 0; i < p.count; i++) { const y = p.getY(i), a = Math.atan2(p.getX(i), p.getZ(i)); if (y > 1.95) p.setY(i, y + .022 * Math.cos(a)); k.set(y < 1.9 ? '#5a2a26' : ['#9c3a34', '#c9a24a', '#e4d8bc', '#3f4f46'][(Math.round(a * 3.5) + Math.round(y * 60)) & 3]); c.setXYZ(i, k.r, k.g, k.b); } return [g]; },
   towel: () => [round([[.112, 1.885], [.119, 1.895], [.118, 1.925], [.110, 1.932]], '#e9e6da', 20), at(box(.05, .03, .02, '#e9e6da'), .02, 1.905, -.128, 0, .3, .5), at(box(.05, .028, .018, '#dcd8ca'), -.03, 1.895, -.128, 0, -.3, -.5)],
   helmet: () => [round([[.135, 1.90], [.128, 1.925], [.124, 1.97], [.085, 2.035], [0, 2.055]], '#e9ebec', 20), at(box(.27, .012, .06, '#e2e4e5'), 0, 1.905, .13, .1), at(box(.05, .06, .012, '#b1281c'), 0, 1.97, .124, -.25)],
   glasses: () => [ring(.0185, .0016, '#25211f', -.033, 1.852, .106), ring(.0185, .0016, '#25211f', .033, 1.852, .106), at(box(.028, .003, .003, '#25211f'), 0, 1.855, .110), ...[-1, 1].map(s => at(box(.003, .004, .105, '#25211f'), s * .056 + s * .022, 1.856, .052, 0, s * .22))],
@@ -29,7 +31,7 @@ const MAKE = {
   hammer: () => [stick(.34, .015, wood).translate(0, .02, 0), at(box(.05, .055, .14, iron), 0, 0, 0)],
   saw: () => [at(box(.012, .5, .085, '#b4babd', 0), 0, .22, 0), at(box(.026, .24, .032, '#b69a68'), 0, .58, 0)],
   ladle: () => [stick(.36, .008, wood), round([[0, -.03], [.03, -.024], [.036, 0], [.030, -.002], [0, -.02]], wood, 12)],
-  rod: () => [round([[.013, 0], [.010, .9], [.004, 2.5], [0, 2.9]], '#9c7a3f', 6), strand([[0, 2.88, 0], [0, 2.86, -.4], [0, 2.75, -1.15], [0, 2.5, -1.62]], .0022, '#d8d8d8', 3)],
+  rod: () => [round([[.013, 0], [.010, .9], [.004, 2.5], [0, 2.9]], '#9c7a3f', 6)],
   nozzle: () => [round([[.035, -.12], [.035, .10], [.022, .16], [.018, .46], [.026, .50], [0, .50]], '#b98a3a', 12), at(paint(new THREE.TorusGeometry(.055, .009, 5, 16), '#b1281c'), 0, .05, 0, Math.PI / 2)],
   umbrella: () => { const ribs = 16, p = [], n = [], idx = [], R = .56; for (let j = 0; j <= 5; j++) for (let i = 0; i <= ribs; i++) { const a = i / ribs * Math.PI * 2, f = j / 5; p.push(Math.sin(a) * R * f, 1.02 - .20 * f ** 1.8 - .012 * (i % 2) * f, Math.cos(a) * R * f); } for (let j = 0; j < 5; j++) for (let i = 0; i < ribs; i++) { const a = j * (ribs + 1) + i, b = a + ribs + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array(p.length / 3 * 2).fill(0), 2)); g.setIndex(idx); g.computeVertexNormals(); return [paint(g, '#ffffff', 0), stick(1.05, .007, '#3a3a3a').translate(0, -.02, 0), at(pipe(.013, .1, '#5b3d28'), 0, -.06, 0)]; },
   cane: () => [stick(.86, .011, '#5f4027'), at(paint(new THREE.TorusGeometry(.035, .011, 6, 12, Math.PI), '#5f4027'), 0, .86, .035, 0, Math.PI / 2)],

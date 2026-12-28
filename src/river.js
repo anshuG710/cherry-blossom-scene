@@ -36,7 +36,7 @@ vec2 mirrorAt(vec3 V,vec2 n){vec3 R=reflect(-V,normalize(vec3(n.x,1.,n.y)));R.y=
 `;
 
 // Rings where something touched the water: a float, a tail, a drop from a lifted fish. x, z, when, and how hard.
-const STIRS = 8, stirGLSL = `
+export const STIRS = 8, stirGLSL = `
 uniform vec4 uStir[${STIRS}];uniform float uStirred;
 vec2 stirred(vec2 p){vec2 sum=vec2(0.);for(int i=0;i<${STIRS};i++){vec4 k=uStir[i];float age=uTime-k.z;if(k.w<=0.||age<0.||age>4.)continue;
  vec2 d=p-k.xy-vec2(0.,age*.20);float r=length(d),back=age*.52+.03-r;if(back<-.05||back>1.2)continue;
@@ -104,7 +104,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
   });
   const bed = new THREE.Mesh(ribbon(18, 2, { reach: 1.04, y: s => .24 - 1.18 * (1 - Math.min(1, Math.abs(s)) ** 2.6) }), bedMaterial); bed.receiveShadow = true; bed.name = 'river bed'; bed.layers.set(2); scene.add(bed);
 
-  const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, uNoise: shared.uNoise, uStir: { value: Array.from({ length: STIRS }, () => new THREE.Vector4()) }, uStirred: { value: 0 }, deep: { value: new THREE.Color('#0b2a26') }, thick: { value: .52 }, ambient: { value: new THREE.Color('#8899aa') } };
+  const uniforms = { ...hazeFor(), waves: { value: waves }, mirror: { value: target.texture }, mirrorMatrix: { value: new THREE.Matrix4() }, flow, ripple, uTime: shared.uTime, uRain: shared.uRain, uSunColor: shared.uSunColor, uNoise: shared.uNoise, uStir: shared.uStir, uStirred: shared.uStirred, deep: { value: new THREE.Color('#0b2a26') }, thick: { value: .52 }, ambient: { value: new THREE.Color('#8899aa') } };
   const material = new THREE.ShaderMaterial({ name: 'river', transparent: true, premultipliedAlpha: true, depthWrite: true, uniforms,
     vertexShader: `varying vec3 vWorld;varying float vAcross;void main(){vec4 w=modelMatrix*vec4(position,1.);vWorld=w.xyz;vAcross=uv.x;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader: build.lite ? liteWater : `

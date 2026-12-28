@@ -14,6 +14,7 @@ export const shared = {
   uHaze: { value: new THREE.Color('#b9c4d6') }, uGlow: { value: new THREE.Color('#ffd9b0') },
   uAir: { value: new THREE.Vector4(.0016, .0, .16, 1) },      // haze density, mist density, mist falloff, glow amount
   uLampMap: { value: null }, uLamps: { value: 0 },             // every lantern in the valley, painted into one map
+  uStir: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uStirred: { value: 0 },   // rings on river and pond (river.js)
   uNoise: { value: null },                                      // light build: the value noise below, baked once
   uFire: { value: new THREE.Vector4() },                       // the open fire by the river: x y z and strength
   uRing: { value: new THREE.Vector4(0, 0, 0, .52) },           // the ring of stones around it: x, ground, z, radius

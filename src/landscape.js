@@ -1,4 +1,4 @@
-import { terraces, paddies, offBund, channels, PADDY_BLOCK, weir } from './village/plan.js';
+import { terraces, paddies, offBund, channels, PADDY_BLOCK, weir, pond, pondReach } from './village/plan.js';
 export { waterAt, weir } from './village/plan.js';
 // The shape of the walkable valley. Everything that stands on it, and the shaders in shared.js, agree on these curves.
 export const riverX = z => 5 + 6*Math.sin(z*.031+.4)+2.2*Math.sin(z*.081);
@@ -50,6 +50,8 @@ export const shaped = (() => {
       map[j*S+i]+=(level-wildGround(x,z)-map[j*S+i])*(1-smoothly(off/t.soft))*smoothly((bank-.4)/2.2)*edge*(1-(t.gentle??0));
     }
   }
+  // The pond's basin, dug down from the level its rim keeps.
+  for(let j=Math.floor((pond.z-pond.d/2-z0)/step);j<(pond.z+pond.d/2-z0)/step;j++)for(let i=Math.floor((pond.x-pond.w/2-x0)/step);i<(pond.x+pond.w/2-x0)/step;i++){const r=pondReach(x0+(i+.5)*step,z0+(j+.5)*step);if(r<1)map[j*S+i]-=pond.deep*(1-r**2.6);}
   // Paddies are level basins behind rounded banks of earth. The coarse valley floor cannot follow those, so it keeps to
   // the ground without them, and land.js lays a finer sheet over this block.
   floor=map.slice();const [bx0,bx1,bz0,bz1]=PADDY_BLOCK;

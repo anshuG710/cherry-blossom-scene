@@ -2,7 +2,11 @@
 // Acts below are the only way fields are ploughed, cows milked or shelves filled, so if nobody does it, it does not happen.
 import { clamp } from './random.js';
 import { CROPS, standing, nextCrop } from './soil.js';
-import { has, put, take, pay, GOODS } from './market.js';
+import { has, put, take, move, notch, GOODS, KEEP, DRY } from './market.js';
+import { thank, spare, unpackTo, packFrom, pack } from './barter.js';
+import { prospect, whoBites, caught, SPECIES } from './shoals.js';
+import { LENGTHS, weigh } from '../angling.js';
+import { places } from './spots.js';
 import { sites, paddies, plots } from './plan.js';
 import { start } from './plant.js';
 
@@ -12,7 +16,8 @@ const load = p => p.carry?.kg ?? 0;
 /** Pick goods up, or set them down; `kind` is what it looks like in someone's arms. */
 function lift(w, p, from, good, kg, kind = 'crate') { const got = take(w.market, from, good, kg); if (got > .01) p.carry = p.carry?.good === good ? { ...p.carry, kg: p.carry.kg + got } : { good, kg: got, kind }; return got; }
 function drop(w, p, to) { const c = p.carry; if (!c) return 0; p.carry = null; if (to === 'compost') { w.land.compost.raw += c.kg; return c.kg; } if (to === 'recycling') { w.works.recycling += c.kg; return c.kg; } put(w.market, to, c.good, c.kg); return c.kg; }
-const sell = (w, p, good, kg) => pay(w.market, 'coop', p.home, kg * w.market.price[good] * .72, `${GOODS[good].name ?? good} brought in`);
+/** Bring in what was grown, milked or caught: the larger part is everybody's, the rest stays in the basket and goes home. Rice still in the husk all goes to the storehouse, and the family's stick is notched for it. */
+function bringIn(w, p, to) { const c = p.carry; if (!c) return; if (c.own || !GOODS[c.good]) { drop(w, p, to); return; } const keep = c.kg * (KEEP[c.good] ?? 0); put(w.market, to, c.good, c.kg - keep); if (c.good === 'paddy') notch(w.market, p.home, c.kg * GOODS.paddy.worth * .4); p.carry = keep > .05 ? { good: c.good, kg: keep, kind: c.kind === 'cart' ? 'crate' : c.kind, own: true } : null; }
 const field = (w, s) => w.land.fields[s.at];
 const tooled = w => .55 + .45 * clamp(w.toolkit);
 /** Clear whatever is in the water's way, then go to the panel. */
@@ -38,9 +43,9 @@ export const ACTS = {
   prune: { each(w, p, s, dt) { w.land.orchard.pruned = clamp(w.land.orchard.pruned + dt * .004); } },
   honey: { done(w, p) { const kg = Math.max(0, Math.min(4, w.land.bees.honey - 7)); w.land.bees.honey -= kg; if (kg > .05) p.carry = { good: 'honey', kg, kind: 'basket' }; w.market.made.honey = (w.market.made.honey ?? 0) + kg; } },
   ducks: { done(w, p, s) { for (const id in w.land.fields) w.land.fields[id].ducks = 0; w.herd.ducksAt = s.arg; if (w.land.fields[s.arg]) w.land.fields[s.arg].ducks = w.herd.ducks; } },
-  // What was grown goes to the co-op, and the co-op pays.
-  deliver: { done(w, p, s) { const c = p.carry; if (!c) return; if (GOODS[c.good]) sell(w, p, c.good, c.kg); drop(w, p, s.arg ?? s.at); } },
-  toShop: { done(w, p) { const c = p.carry; if (!c) return; pay(w.market, 'shop', p.home, c.kg * w.market.price[c.good] * .68, `${GOODS[c.good].name} for the shop`); drop(w, p, 'store'); } },
+  // What was grown goes to the storehouse or the shop shelves, less the family's own part.
+  deliver: { done(w, p, s) { bringIn(w, p, s.arg ?? s.at); } },
+  toShop: { done(w, p) { bringIn(w, p, 'store'); } },
   // Animals
   milk: { each(w, p, s, dt) { const c = w.herd.cows.reduce((a, b) => a.milk > b.milk ? a : b), kg = Math.min(c.milk, dt * .55); c.milk -= kg; if (kg > .001) p.carry = { good: 'milk', kg: load(p) + kg, kind: 'churn' }; w.market.made.milk = (w.market.made.milk ?? 0) + kg; return c.milk < .4 || load(p) > 17; } },
   feed: { done(w, p) { const h = w.herd; for (const c of h.cows) { const kg = Math.min(h.hay, (1 - c.full) * 12); h.hay -= kg; c.full = clamp(c.full + kg / 12); } const kg = Math.min(h.hay, (1 - h.goatFull) * h.goats * 2); h.hay -= kg; h.goatFull = clamp(h.goatFull + kg / (h.goats * 2 || 1)); } },
@@ -49,7 +54,16 @@ export const ACTS = {
   mow: { done(w, p) { const g = w.land.grass, cut = Math.max(0, Math.min(.3, g.pasture - .35)); g.pasture -= cut; w.herd.hay += cut * 420; } },
   tip: { done(w, p) { drop(w, p, 'compost'); } },
   // River
-  fish: { each(w, p, s, dt) { const x = w.wild, kg = dt * .016 * clamp((x.fish - 45) / 100) * (w.now.hour < 9.5 || w.now.hour > 16 ? 1.3 : .8); x.fish -= kg; p.carry = { good: 'fish', kg: load(p) + kg, kind: 'basket' }; w.market.made.fish = (w.market.made.fish ?? 0) + kg; return load(p) > 4; } },
+  // One bite at a time: only where a school is, and only when it feeds. Small ones go back, and everything does while there are too few.
+  fish: { each(w, p, s, dt) {
+    const x = w.wild, reach = places()[s.at]?.reach ?? 'pier', trade = p.job === 'fisher', skill = trade ? 1 : p.likes.includes('fish') ? .7 : .45; if (!w.dice.chance(.11 * prospect(x, reach, w.now, w.climate) * skill * dt)) return load(p) > (trade ? 4.6 : 1.4);
+    const id = whoBites(x, reach, w.now, w.climate, w.dice.next()); if (!id) return; const { kind } = SPECIES[id], [least, most] = LENGTHS[kind], cm = Math.round(least + (most - least) * (w.dice.next() + w.dice.next()) / 2), kg = weigh(cm, kind), back = cm < least + (most - least) * .18 || x.fish < 74 || x.shoals[id].n < x.shoals[id].least || (p.carry && p.carry.good !== 'fish');
+    p.catch = { id, kind, cm, back, t: w.t }; p.needs.fun = clamp(p.needs.fun + .06); if (back) return; caught(x, id, kg, reach); p.carry = { good: 'fish', kg: load(p) + kg, kind: 'basket' }; w.market.made.fish = (w.market.made.fish ?? 0) + kg; return load(p) > (trade ? 4.6 : 1.4);
+  }, done(w, p) { if (p.carry?.good === 'fish' && p.job !== 'fisher') p.carry.own = true; } },
+  // Fish that will not be eaten today hang in the warm air from the power station.
+  packFish: { done(w, p) { const kg = take(w.market, p.home, 'fish', Math.max(0, has(w.market, p.home, 'fish') - .5)); if (kg > .05) p.carry = { good: 'fish', kg, kind: 'basket', own: true }; } },
+  hangFish: { done(w, p) { drop(w, p, 'racks'); } },
+  takeDried: { done(w, p) { const kg = take(w.market, 'racks', 'dried', 6); w.market.made.dried = (w.market.made.dried ?? 0) + kg; if (kg > .02) p.carry = { good: 'dried', kg, kind: 'basket' }; } },
   litter: { each(w, p, s, dt) { const x = w.wild; const got = Math.min(x.litter, dt * .0035); x.litter -= got; w.works.recycling += got * 20; return x.litter < .02; } },
   // The power station: rakes, spades and a spanner keep the water coming.
   leafrack: { each(w, p, s, dt) { const q = w.works.plant; q.fine = clamp(q.fine - dt * .03); w.land.compost.raw += dt * .12; return q.fine < .02; } },
@@ -61,30 +75,42 @@ export const ACTS = {
   cut: { each(w, p, s, dt) { const c = w.land.coppice, i = c.indexOf(Math.max(...c)); if (c[i] < 14) return true; p.cut = (p.cut ?? 0) + dt * tooled(w); w.toolkit -= dt * .0001; if (p.cut > 150) { p.cut = 0; c[i] = 0; put(w.market, 'woodyard', 'wood', 460); w.tell('One slope of the coppice was cut. It will be back from the stumps by the time the next five are done.'); return true; } } },
   thin: { done(w) { put(w.market, 'woodyard', 'wood', 26); } },
   logs: { done(w, p, s) { lift(w, p, s.arg ?? 'woodyard', 'wood', s.kg ?? 34, 'logs'); } },
-  stack: { done(w, p, s) { const kg = load(p), price = kg * w.market.price.wood * .8, to = s.arg ?? 'workshop'; pay(w.market, to === 'workshop' ? 'workshop' : to, p.home, price, 'wood delivered'); drop(w, p, to); } },
+  stack: { done(w, p, s) { const kg = load(p), to = s.arg ?? 'workshop', home = w.homes.find(h => h.id === to); drop(w, p, to); if (!home || home.id === p.home) return; const g = thank(w, home, p.home, kg * w.market.worth.wood * 1.1); if (g) p.carry = { ...g, kind: 'basket', own: true }; } },
   leaves: { done(w, p) { const kg = Math.min(28, w.land.leaves); w.land.leaves -= kg; p.carry = { good: 'leaves', kg, kind: 'basket' }; } },
   mend: { each(w, p, s, dt) { const b = w.build[s.at]; if (!p.carry && !s.used) return true; if (!s.used) { s.used = p.carry.kg; p.carry = null; w.mended += s.used; } w.build[s.at] = clamp(b + dt * .0045); return w.build[s.at] > .995; } },
-  joinery: { each(w, p, s, dt) { if (w.works.on.workshop < .2) return; const kg = take(w.market, 'workshop', 'wood', dt * .11); put(w.market, 'workshop', 'craft', kg * .012); } },
-  smith: { each(w, p, s, dt) { if (w.works.on.workshop < .2) return; const kg = take(w.market, 'workshop', 'iron', dt * .012); put(w.market, 'workshop', 'tools', kg * .7); } },
-  sharpen: { done(w) { const got = take(w.market, 'workshop', 'tools', Math.min(4, (1 - w.toolkit) * 8)); w.toolkit = clamp(w.toolkit + got / 8 + .06); pay(w.market, 'coop', 'workshop', got * w.market.price.tools, 'tools kept sharp'); } },
+  joinery: { each(w, p, s, dt) { if (w.works.on.workshop < .2) return; const kg = take(w.market, 'workshop', 'wood', dt * .11); put(w.market, 'workshop', 'craft', kg * .008); put(w.market, p.home, 'craft', kg * .004); } },
+  smith: { each(w, p, s, dt) { if (w.works.on.workshop < .2) return; const kg = take(w.market, 'workshop', 'iron', dt * .012); put(w.market, 'workshop', 'tools', kg * .5); put(w.market, p.home, 'tools', kg * .2); } },
+  sharpen: { done(w) { const got = take(w.market, 'workshop', 'tools', Math.min(4, (1 - w.toolkit) * 8)); w.toolkit = clamp(w.toolkit + got / 8 + .06); } },
   wires: { each(w, p, s, dt) { w.works.worn.lines = clamp(w.works.worn.lines - dt * .012); return w.works.worn.lines < .03; } },
   turbine: { each(w, p, s, dt) { w.works.worn.hydro = clamp(w.works.worn.hydro - dt * .01); return w.works.worn.hydro < .03; } },
   panels: { each(w, p, s, dt) { w.works.cover = clamp(w.works.cover - dt * .02); } },
   millLoad: { done(w, p, s) { lift(w, p, 'kura', 'paddy', 36, 'cart'); } },
   millIn: { done(w, p) { drop(w, p, 'mill'); } },
-  mill: { each(w, p, s, dt) { const kg = take(w.market, 'mill', 'paddy', dt * .7); if (!kg) return true; put(w.market, 'mill', 'rice', kg * .72); w.herd.grain += kg * .18; w.land.compost.raw += kg * .1; }, done(w, p) { const kg = lift(w, p, 'mill', 'rice', 34, 'cart'); pay(w.market, 'shop', 'coop', kg * w.market.price.rice * .8, 'rice for the shop'); } },
+  mill: { each(w, p, s, dt) { const kg = take(w.market, 'mill', 'paddy', dt * .7); if (!kg) return true; put(w.market, 'mill', 'rice', kg * .72); w.herd.grain += kg * .18; w.land.compost.raw += kg * .1; }, done(w, p) { lift(w, p, 'mill', 'rice', 34, 'cart'); } },
   // Shop, kitchen, school, clinic
-  fetch: { done(w, p, s) { const kg = lift(w, p, s.from ?? s.at, s.good, s.kg, s.kind ?? 'cart'); if (kg) pay(w.market, 'shop', 'coop', kg * w.market.price[s.good] * .85, `${GOODS[s.good].name} for the shop`); } },
+  fetch: { done(w, p, s) { lift(w, p, s.from ?? s.at, s.good, s.kg, s.kind ?? 'cart'); } },
   shelve: { done(w, p, s) { drop(w, p, s.arg ?? s.at); } },
-  stall: { done(w, p, s) { drop(w, p, 'stalls'); } },
-  packUp: { done(w, p, s) { lift(w, p, 'stalls', s.good, 60, 'crate'); } },
-  larder: { done(w, p) { const m = w.market; let bill = 0; for (const g of ['rice', 'veg', 'soy', 'goods', 'egg', 'fish', 'fruit']) { const want = { rice: 3.2, veg: 5, soy: 1.2, goods: 4, egg: .8, fish: 1, fruit: 1.5 }[g] * 2.2 - has(m, 'hall', g); if (want > 0) { const kg = take(m, 'store', g, Math.min(want, has(m, 'store', g) * .4)); put(m, 'bag:' + p.id, g, kg); bill += kg * m.price[g]; } } pay(m, 'hall', 'shop', bill, 'the hall kitchen'); p.carry = { good: 'bag', kg: 8, kind: 'crate' }; } },
+  // A stall is open while its keeper stands there. What is on it belongs to that family until it is swapped.
+  packFair: { done(w, p, s) { pack(w, p, 24, Infinity, s.goods); if (p.carry) p.carry.kind = 'crate'; } },
+  sell: { each(w, p, s) { if (!s.out) { s.out = true; unpackTo(w, p, s.at); } (w.fair ??= {})[s.at] = w.t; if (p.job === 'weaver') ACTS.weave.each(w, p, s, .6); const h = w.now.hour; return h > (w.now.rest ? 13 : 10.7) || w.climate.storm > .4 || w.climate.rain > 2; }, done(w, p, s) { delete w.fair[s.at]; packFrom(w, p, s.at); } },
+  // Tea: milk, ginger and leaves boiled on a clay stove. What people give for it goes to the shop for more milk.
+  brew: { each(w, p, s, dt) { const m = w.market; if (has(m, 'tea', 'milk') < .1 || has(m, 'tea', 'goods') < .05) return true; if ((w.cups ?? 0) < (w.now.rest ? 22 : 14)) { const n = dt * .35; take(m, 'tea', 'milk', .07 * n); take(m, 'tea', 'goods', .03 * n); take(m, 'tea', 'wood', .06 * n); w.cups = (w.cups ?? 0) + n; } } },
+  takings: { done(w, p) { const m = w.market, b = m.stock['bag:' + p.id] ??= {}; let kg = 0; for (const g in m.stock.tea) if (!['milk', 'goods', 'wood'].includes(g)) { b[g] = (b[g] ?? 0) + take(m, 'tea', g, 9); kg += b[g]; } p.carry = { good: 'bag', kg: Math.max(.3, kg), kind: 'basket' }; } },
+  teaStock: { done(w, p) { const m = w.market, b = m.stock['bag:' + p.id] ??= {}; let left = 0; for (const g in b) { left += b[g] * m.worth[g]; put(m, 'store', g, b[g]); b[g] = 0; } for (const [g, goal] of [['milk', 4], ['goods', 2]]) { const kg = take(m, 'store', g, Math.min(Math.max(0, goal - has(m, 'tea', g)), has(m, 'store', g) * .5)); b[g] = kg; left -= kg * m.worth[g]; } notch(m, p.home, left); p.carry = { good: 'bag', kg: 5, kind: 'churn' }; } },
+  // Soybeans from the storehouse become tofu and miso for the family's mat. Half the worth of the beans is notched, the other half is for the work.
+  press: { done(w, p) { const m = w.market, c = p.carry; if (c?.good !== 'soy') return; put(m, p.home, 'soy', c.kg); notch(m, p.home, -c.kg * m.worth.soy * .5); p.carry = null; m.made.tofu = (m.made.tofu ?? 0) + c.kg; } },
+  setOut: { done(w, p, s) { unpackTo(w, p, s.at); } },
+  // Baskets from split bamboo, garlands from the marigold bed.
+  bamboo: { done(w, p) { p.strips = 1; } },
+  weave: { each(w, p, s, dt) { if (!(p.strips > 0)) return true; p.strips -= dt * .0042; const kg = dt * .0019; put(w.market, s.out ? s.at : p.home, 'craft', kg); w.market.made.craft = (w.market.made.craft ?? 0) + kg; } },
+  marigold: { done(w, p) { const kg = 1.1 * clamp(1 - w.climate.snow * 2) * (w.now.season === 3 ? .35 : 1); put(w.market, p.home, 'flower', kg); w.market.made.flower = (w.market.made.flower ?? 0) + kg; w.picked = w.now.day; } },
+  larder: { done(w, p) { const m = w.market; for (const g of ['rice', 'veg', 'soy', 'goods', 'egg', 'fish', 'fruit']) { const want = { rice: 3.2, veg: 5, soy: 1.2, goods: 4, egg: .8, fish: 1, fruit: 1.5 }[g] * 2.2 - has(m, 'hall', g); if (want > 0) { const kg = take(m, 'store', g, Math.min(want, has(m, 'store', g) * .4)); put(m, 'bag:' + p.id, g, kg); } } p.carry = { good: 'bag', kg: 8, kind: 'crate' }; } },
   unpack: { done(w, p, s) { const m = w.market, bag = m.stock['bag:' + p.id]; if (bag) { for (const g in bag) put(m, s.arg ?? s.at, g, bag[g]); delete m.stock['bag:' + p.id]; } p.carry = null; } },
   cook: { each(w, p, s, dt) { const m = w.market, n = Math.min(dt * .24, has(m, 'hall', 'rice') / .05, has(m, 'hall', 'veg') / .08 + 2); if (n <= 0) return true; for (const [g, kg] of [['rice', .05], ['veg', .1], ['goods', .06], ['soy', .02], ['fish', .02], ['egg', .012], ['fruit', .02]]) { const got = take(m, 'hall', g, kg * n); m.eaten[g] = (m.eaten[g] ?? 0) + got; } w.meals += n; return w.meals > 34; } },
   teach: { each(w) { w.lessons = w.t; } }, learn: { each(w, p, s, dt) { if (w.t - w.lessons < 6) { p.learned = (p.learned ?? 0) + dt / 60; p.needs.fun = clamp(p.needs.fun + dt * .0006); } } },
   care: { each(w, p, s, dt) { w.carers[p.id] = w.t; } },
-  treat: { each(w, p, s, dt) { const with_ = Object.values(w.carers).some(t => w.t - t < 6); if (!with_) return; const dose = take(w.market, 'clinic', 'medicine', dt * .012); p.sick = clamp(p.sick - dt * (dose ? .009 : .002)); p.health = clamp(p.health + dt * .003); }, done(w, p) { w.treated++; pay(w.market, p.home, 'village', 600, 'a visit to the clinic'); p.told = w.now.day; } },
-  visit: { done(w, p, s) { const q = w.people.find(q => q.id === s.who); if (q) { q.sick = clamp(q.sick - .4); q.health = clamp(q.health + .15); q.needs.company = clamp(q.needs.company + .3); w.treated++; w.note(q, `${p.name.split(' ')[0]} came to the house to see how I was.`); } } },
+  treat: { each(w, p, s, dt) { const with_ = Object.values(w.carers).some(t => w.t - t < 6); if (!with_) return; const dose = take(w.market, 'clinic', 'medicine', dt * .012); p.sick = clamp(p.sick - dt * (dose ? .009 : .002)); p.health = clamp(p.health + dt * .003); }, done(w, p) { w.treated++; const by = w.people.find(q => w.carers[q.id] && w.t - w.carers[q.id] < 8); if (by && by.home !== p.home) { const g = thank(w, w.homeOf(p), by.home, 1); if (g) put(w.market, by.home, g.good, g.kg); } p.told = w.now.day; } },
+  visit: { done(w, p, s) { const q = w.people.find(q => q.id === s.who); if (q) { q.sick = clamp(q.sick - .4); q.health = clamp(q.health + .15); q.needs.company = clamp(q.needs.company + .3); w.treated++; w.note(q, `${p.name.split(' ')[0]} came to the house to see how I was.`); const g = thank(w, w.homeOf(q), p.home, 1); if (g) p.carry = { ...g, kind: 'basket', own: true }; } } },
   // Common things
   scraps: { done(w, p, s) { const b = w.works.bins, kg = Math.min(b.food, 16); b.food -= kg; p.carry = { good: 'scraps', kg: load(p) + kg, kind: 'cart' }; } },
   papers: { done(w, p, s) { const b = w.works.bins, kg = Math.min(b.dry, 22); b.dry -= kg; p.carry = { good: 'dry', kg, kind: 'cart' }; } },
@@ -97,6 +123,8 @@ export const ACTS = {
   board: { done(w, p) { w.bus.call = p.id; w.bus.trip = w.now.day * 2 + (w.now.hour < 12 ? 1 : 2); } },
 };
 
+/** The stretch of water where the fish are feeding, that is not too far and not too crowded. */
+export function whereToFish(w, p) { let best = null; for (const id of ['pier', 'bankBend', 'bankRun', 'bankPool', 'pond']) { const place = places()[id], go = prospect(w.wild, place.reach, w.now, w.climate), there = w.people.filter(q => q !== p && q.plan?.steps.some(s => s.at === id && s.act === 'fish')).length; if (there >= 2) continue; const s = go - there * .15 - Math.hypot(place.gate.x - p.x, place.gate.z - p.z) * .003 - (id === 'pond' && p.job === 'fisher' ? .2 : 0); if (go > .06 && (!best || s > best.s)) best = { id, go, s }; } return best; }
 const nearest = (list, w, p, places) => list.reduce((a, b) => { const d = id => Math.hypot(places[id].gate.x - p.x, places[id].gate.z - p.z); return d(a) <= d(b) ? a : b; });
 const early = w => w.now.hour < 9;
 
@@ -120,7 +148,7 @@ export const WORK = {
     return out;
   },
   veg(w, p, crowd) {
-    const { land, now } = w, y = now.yearDay, out = [], o = land.orchard;
+    const { land, now } = w, y = now.yearDay, out = [], o = land.orchard; if (p.home === 'adhikari' && w.picked !== now.day && now.hour < 10) out.push(task(6.2, 'picking marigolds', step(w.homeOf(p).place, 'garden', 26, { act: 'marigold', pose: 'pick' })));
     for (const { id } of plots) {
       const f = land.fields[id], less = crowd(id) * .8 + (crowd(id) > 2 ? 9 : 0), crop = nextCrop(id, y, now.year);
       if (f.stage === 'ripe') out.push(task(7 - less, `picking ${CROPS[f.crop].name}`, step(id, 'row', 40, { act: 'pick', pose: 'pick' }), step('kura', 'load', 5, { act: 'deliver' })));
@@ -146,19 +174,28 @@ export const WORK = {
     out.push(task(1.6 - crowd('pasture') * .5, 'checking the animals', step('pasture', 'feed', 26, { pose: 'stand' }))); return out;
   },
   fisher(w, p, crowd) {
-    const out = [], x = w.wild; if (x.fish > 72 && (w.now.hour < 10.5 || w.now.hour > 15) && has(w.market, 'store', 'fish') < 6) out.push(task(5.6, 'fishing', step('pier', 'fish', 120, { act: 'fish' }), step('store', 'buyer', 5, { act: 'toShop' })));
+    const out = [], x = w.wild, m = w.market, H = w.homeOf(p).place, held = has(m, 'store', 'fish') + has(m, p.home, 'fish'), at = whereToFish(w, p); if (x.fish > 76 && held < 8 && at) out.push(task(4.7 + at.go * 1.8, 'fishing', step(at.id, 'fish', 110, { act: 'fish' }), step('store', 'buyer', 5, { act: 'toShop' })));
+    if (has(m, p.home, 'fish') > 1.1 && !crowd('racks')) out.push(task(5.6, 'hanging fish to dry at the power station', step(H, 'door', 4, { act: 'packFish' }), step('racks', 'rack', 16, { act: 'hangFish' })));
+    if (has(m, 'racks', 'dried') > .25 && has(m, 'racks', 'fish') < 1.5) out.push(task(5.1, 'taking down the dried fish', step('racks', 'rack', 12, { act: 'takeDried' }), step('store', 'buyer', 4, { act: 'toShop' })));
     if (x.litter > .08) out.push(task(3 + x.litter * 6, 'clearing the banks', step(w.dice.pick(['pier', 'bridge', 'torii', 'mill']), 'any', 40, { act: 'litter', pose: 'pick' })));
-    if (x.debris > .35) out.push(task(5, 'raking the mill race', step('mill', 'work', 30, { act: 'rack' })));
+    if (x.debris > .35) out.push(task(5, 'raking the rack at the weir', step('intake', 'rack', 30, { act: 'rack', pose: 'hoe' })));
     out.push(task(1.5, 'counting fish', step('bridge', 'look', 24)), task(1.4, 'mending nets', step('pier', 'fish', 40, { pose: 'floor' }))); return out;
   },
   forest(w, p, crowd) {
     const { land, market: m, now } = w, out = [], cold = now.season === 3 || now.yearDay > 21, cords = has(m, 'woodyard', 'wood');
-    const needy = w.homes.filter(h => has(m, h.id, 'wood') < 9); if (cords > 30 && needy.length && (cold || now.season === 0)) { const h = needy[(p.age + now.day) % needy.length]; out.push(task(6, 'bringing firewood round', step('woodyard', 'load', 8, { act: 'logs' }), step(h.place, 'door', 6, { act: 'stack', arg: h.id }))); }
+    const needy = [...w.homes, { id: 'tea', place: 'tea' }].filter(h => has(m, h.id, 'wood') < (h.id === 'tea' ? 4 : 9)); if (cords > 30 && needy.length && (cold || now.season === 0)) { const h = needy[(p.age + now.day) % needy.length]; out.push(task(6, 'bringing firewood round', step('woodyard', 'load', 8, { act: 'logs' }), step(h.place, 'door', 6, { act: 'stack', arg: h.id }))); }
     if (Math.max(...land.coppice) >= 14 && (now.season === 3 || cords < 60)) out.push(task(5.4, 'cutting coppice', step('woodyard', 'work', 90, { act: 'cut' })));
     if (cords > 34 && has(m, 'workshop', 'wood') < 420) out.push(task(4.4, 'hauling timber to the workshop', step('woodyard', 'load', 8, { act: 'logs' }), step('workshop', 'buyer', 6, { act: 'stack' })));
     if (land.leaves > 28) out.push(task(4.2 + land.leaves / 120, 'raking leaves for compost', step('woodyard', 'any', 34, { act: 'leaves', pose: 'sweep' }), step('compost', 'work', 6, { act: 'tip', pose: 'fork' })));
     out.push(task(2, 'thinning the slope', step('woodyard', 'work', 70, { act: 'thin' }))); return out;
   },
+  // Behind the counter, at the loom of bamboo strips, and before the gods.
+  tea(w, p, crowd) {
+    const m = w.market, h = w.now.hour, out = [], low = has(m, 'tea', 'milk') < 1 || has(m, 'tea', 'goods') < .5; if (low && has(m, 'store', 'milk') > 1.5) out.push(task(6.6, 'fetching milk for the tea stall', step('tea', 'keeper', 3, { act: 'takings' }), step('store', 'buyer', 6, { act: 'teaStock' }), step('tea', 'keeper', 3, { act: 'setOut' })));
+    if (h > 17.2 && w.cups >= 0 && Object.keys(m.stock.tea).some(g => !['milk', 'goods', 'wood'].includes(g) && m.stock.tea[g] > .2)) out.push(task(6.4, 'closing the tea stall', step('tea', 'keeper', 8, { act: 'takings' }))); out.push(task(5.8, 'making tea', step('tea', 'keeper', 60, { act: 'brew', pose: 'cook' }))); return out;
+  },
+  weaver(w, p) { const H = w.homeOf(p).place; return [(p.strips ?? 0) > .05 ? task(4.6, 'weaving baskets', step(H, 'step', 70, { act: 'weave', pose: 'sit' })) : task(5.4, 'cutting bamboo behind the reed bed', step('reedbed', 'work', 34, { act: 'bamboo' })), task(2, 'splitting bamboo', step(H, 'door', 30, { pose: 'floor' }))]; },
+  priest(w, p) { return [task(3, 'at the shrine', step('torii', 'pray', 16)), task(2, 'sweeping the pagoda steps', step('temple', 'pray', 24, { act: 'sweep', pose: 'sweep' }))]; },
   carpenter(w, p) {
     const out = [], m = w.market, worst = Object.keys(w.build).reduce((a, b) => w.build[a] < w.build[b] ? a : b);
     if (w.build[worst] < .82 && has(m, 'workshop', 'wood') > 10) out.push(task(5 + (1 - w.build[worst]) * 6, `repairing ${sites[worst].name.toLowerCase()}`, step('workshop', 'work', 10, { act: 'logs', arg: 'workshop', kg: 12 }), step(worst, 'door', 110, { act: 'mend', pose: 'hammer' })));
@@ -202,7 +239,7 @@ export const WORK = {
     if (w.land.reeds > .92 && w.now.season > 1) out.push(task(3.6, 'cutting reeds', step('reedbed', 'work', 60, { act: 'reeds' }))); out.push(task(2.4, 'testing the water', step(w.dice.pick(['tapE', 'tapW', 'reedbed', 'tank']), 'any', 16, { pose: 'reach' })), task(1.8, 'walking the channel', step('pond', 'look', 20))); return out;
   },
   hall(w, p) { return [task(3, 'village paperwork', step('hall', 'table', 50)), task(4 - w.swept * 4, 'sweeping the square', step('plaza', 'chat', 34, { act: 'sweep', pose: 'sweep' })), task(2, 'looking in on people', step('hall', 'veranda', 30)), task(1.8, 'checking the hoses', step('firehouse', 'crew', 24))]; },
-  elder(w, p) { const dry = w.climate.rain < .3 && w.climate.temperature > 4; return [task(dry ? 3.6 : 0, 'in the garden', step(w.homeOf(p).place, 'garden', 50, { act: 'grow' })), ...(p.id === 'genzohara' ? [task(w.now.hour < 9.5 ? 5 : 1, 'sweeping the pagoda steps', step('temple', 'pray', 40, { act: 'sweep', pose: 'sweep' }))] : []), ...(p.wheels ? [] : [task(2.4, 'telling the children how it was', step('school', 'teacher', 40, { act: 'teach', pose: 'stand' }))]), task(2.8, 'tea on the veranda', step('hall', 'veranda', 50))]; },
+  elder(w, p) { const dry = w.climate.rain < .3 && w.climate.temperature > 4; return [task(dry ? 3.6 : 0, 'in the garden', step(w.homeOf(p).place, 'garden', 50, { act: 'grow' })), ...(p.id === 'genzohara' ? [task(w.now.hour < 9.5 ? 5 : 1, 'sweeping the pagoda steps', step('temple', 'pray', 40, { act: 'sweep', pose: 'sweep' }))] : []), ...(p.id === 'sachihara' && w.now.day % 4 > 0 && has(w.market, 'hara', 'soy') < 5.5 && has(w.market, 'kura', 'soy') > 6 ? [task(5.4, 'making tofu and miso', step('kura', 'load', 6, { act: 'fetch', good: 'soy', kg: 5, kind: 'basket' }), step(w.homeOf(p).place, 'hearth', 70, { act: 'press', pose: 'cook' }))] : []), ...(p.wheels ? [] : [task(2.4, 'telling the children how it was', step('school', 'teacher', 40, { act: 'teach', pose: 'stand' }))]), task(2.8, 'tea on the veranda', step('hall', 'veranda', 50))]; },
   pupil(w, p) { return [task(7, 'at school', step('school', 'desk', 45, { act: 'learn' }))]; },
   student(w, p) { return w.bus.at === 'home' && w.now.hour < 8.2 ? [task(8, 'waiting for the bus', step('busstop', 'wait', 40, { act: 'ride' }))] : [task(1, 'homework', step(w.homeOf(p).place, 'hearth', 50))]; },
 };

@@ -4,11 +4,15 @@ import { places } from '../src/village/spots.js';
 import { findPath, pathLength } from '../src/village/paths.js';
 import { canWalk, onBridge, onPier } from '../src/navigation.js';
 import { createWorld, startFire } from '../src/village/world.js';
-import { GOODS, take, put, pay, totalMoney } from '../src/village/market.js';
+import { GOODS, take, put, buy, sold, has, totalPurse, worthOf } from '../src/village/market.js';
+import { haggle, swap, pack, spare, wants, owe, repay, thank, debtOf, bondBetween, warm, amount, listed } from '../src/village/barter.js';
+import { newShoals, whoBites, prospect, caught, SPECIES, RIVER } from '../src/village/shoals.js';
+import { counters, judge, strike, settle, onShow, guestOf, LOTS } from '../src/village/guest.js';
 import { PEOPLE, HOMES, HOURS } from '../src/village/people.js';
 import { WORK } from '../src/village/jobs.js';
 import { seasonSigns, moment, sunTimes } from '../src/village/calendar.js';
-import { sites, siteAt, paddies, taps } from '../src/village/plan.js';
+import { sites, siteAt, paddies, taps, stalls, pond, pondReach } from '../src/village/plan.js';
+import { PONDSIDE, RIVERSIDE } from '../src/waters.js';
 import { riverX, riverWidth } from '../src/landscape.js';
 
 // ── The map ──────────────────────────────────────────────────────────────────
@@ -25,11 +29,27 @@ console.log(`Village map: ${Object.keys(all).length} places, all reachable; the 
 // ── The calendar ─────────────────────────────────────────────────────────────
 assert(seasonSigns(0).blossom > .95 && seasonSigns(.4).blossom === 0 && seasonSigns(.87).snow > .8 && seasonSigns(.4).snow === 0); const summer = sunTimes(.22), winter = sunTimes(.72); assert(summer.set - summer.rise > 14 && winter.set - winter.rise < 10); assert.equal(moment(1440 * 33).year, 1);
 
-// ── Money only changes hands ─────────────────────────────────────────────────
-{ const w = createWorld(5), m = w.market, before = totalMoney(m); assert.equal(take(m, 'store', 'rice', 1e6), 60); put(m, 'store', 'rice', 60); pay(m, 'mori', 'shop', 500, ''); assert.equal(totalMoney(m), before); assert(pay(m, 'coop', 'mori', 1e9, '') <= 700000, 'a till cannot pay what it does not hold'); }
+// ── Things only change hands ─────────────────────────────────────────────────
+const everything = m => { const sum = {}; for (const place in m.stock) for (const g in m.stock[place]) sum[g] = (sum[g] ?? 0) + m.stock[place][g]; return sum; }, same = (a, b, why) => { for (const g of new Set([...Object.keys(a), ...Object.keys(b)])) assert(Math.abs((a[g] ?? 0) - (b[g] ?? 0)) < 1e-6, `${why}: ${g}`); };
+{ const w = createWorld(5), m = w.market, before = totalPurse(m); assert.equal(take(m, 'store', 'rice', 1e6), 60); put(m, 'store', 'rice', 60); sold(m, 700); assert.equal(totalPurse(m), before); assert(buy(m, 1e9) <= 420700, 'the purse cannot pay what it does not hold'); assert.equal(totalPurse(m), before); assert.equal(m.purse.village, 0); }
+{ // Two families at a stall: goods go both ways, none appear, and what cannot be paid at once becomes a favour that can be made good.
+  const w = createWorld(5), m = w.market, p = w.people.find(q => q.id === 'yukimori'), q = w.people.find(x => x.id === 'shunkato'), kato = w.homes.find(h => h.id === 'kato'); put(m, 'mori', 'veg', 30); put(m, 'stall2', 'fish', 3); m.stock.mori.fish = m.stock.mori.dried = 0; const all = everything(m);
+  assert(spare(w, w.homeOf(p))[0].good === 'veg' && wants(w, w.homeOf(p)).some(x => x.good === 'fish')); assert(pack(w, p, 13) > 3 && p.carry.kg <= 13.001, 'a basket holds what one person can carry'); same(all, everything(m), 'packing');
+  const deal = haggle(w, p, q), r = swap(w, p, 'stall2', kato, deal.rate); assert(r.got.fish > .1 && r.gave.veg > 1, 'vegetables for fish'); same(all, everything(m), 'swapping'); assert(Math.abs(r.paid + r.owed - r.took * deal.rate) < r.took * .35, `an even enough swap (${r.paid.toFixed(2)} for ${r.took.toFixed(2)})`); assert.equal(m.swaps, 1);
+  const stranger = haggle(w, p, q); w.bonds[[p.id, q.id].sort().join('+')] = .95; const friend = haggle(w, p, q), hungry = haggle(w, p, q, { hungry: 1, late: 1 }); assert(friend.rate < stranger.rate && hungry.ask < friend.ask && friend.rounds <= stranger.rounds, 'friends, the hungry and the last customer get a kinder rate');
+  owe(w, 'mori', 'kato', 2); owe(w, 'kato', 'mori', .5); assert(Math.abs(debtOf(w, w.homeOf(p)).rice - 1.5) < .1 || r.owed > 0, 'favours both ways cancel out'); const was = bondBetween(w, w.homeOf(p), kato), other = kato.members[1], bond = w.bonds[[p.id, other].sort().join('+')] ?? .3; put(m, 'mori', 'veg', 20); const now = everything(m); pack(w, p, 13); repay(w, p, 'kato'); same(now, everything(m), 'repaying'); assert(!debtOf(w, w.homeOf(p)) && (w.bonds[[p.id, other].sort().join('+')] ?? 0) > bond && was > .9, 'a favour made good warms both houses');
+  assert.equal(amount('egg', .36), 'six eggs'); assert.equal(listed({ rice: 2, egg: .06 }), 'two kilos of rice and an egg'); const g = thank(w, w.homeOf(p), 'okafor', 1); assert(g ? g.kg > 0 : debtOf(w, w.homeOf(p))); }
+{ // The visitor: fish for vegetables, a fair keeper, trust that has to be earned, and nothing out of thin air.
+  const w = createWorld(7); w.climate.pinned = 'clear'; w.advance(1440 * 3 + 60 * 10 - w.t); const m = w.market, open = counters(w); assert(open.length >= 6, `most stalls are open on market day (${open.length})`); assert(open.some(c => c.id === 'tea'), 'and there is tea'); const c = open.find(x => x.place.stall && onShow(w, x.id).some(o => !['fish', 'dried'].includes(o.good))), o = onShow(w, c.id).find(x => !['fish', 'dried'].includes(x.good)), want = { [o.good]: LOTS[o.good] };
+  assert.equal(judge(w, c, {}, {}).answer, 'none'); assert.equal(judge(w, c, want, {}).answer, 'more'); assert.equal(strike(w, c, want, {}), null, 'nothing for nothing'); assert.equal(judge(w, c, want, { fish: 1.5 }).answer, 'yes'); const all = everything(m), said = strike(w, c, want, { fish: 1.5 }), bag = guestOf(w).bag; assert(said && bag[o.good] >= want[o.good] - 1e-6); const after = everything(m); after.fish -= 1.5; for (const g in bag) after[g] = (after[g] ?? 0) + bag[g]; same(all, after, 'trading with the visitor');
+  const met = guestOf(w).met; met[c.keeper.id] = 1; const trust = judge(w, c, want, {}); assert(['trust', 'more'].includes(trust.answer)); if (trust.answer === 'trust') { strike(w, c, want, {}); assert(guestOf(w).owes[c.home] > 0, 'a promise is remembered'); assert.match(settle(w, c, { fish: 5 }), /knew you would/); assert(!guestOf(w).owes[c.home]); } assert.equal(judge(w, c, {}, { fish: .3 }).answer, 'gift'); }
+{ // Fish: schools have their places and their hours, an angler thins them out, and the pond is water one can fish in.
+  const w = createWorld(3), x = w.wild; w.climate.pinned = 'clear'; w.advance(1440 * 9); assert(RIVER.includes(x.shoals.ayu.at) && x.shoals.carp.at === 'pond'); const at = h => ({ ...w.now, hour: h }); assert(SPECIES.yamame.eats(18.3, 15, .8) > SPECIES.yamame.eats(13, 15, .8) * 1.8, 'trout rise at dusk'); assert(SPECIES.ayu.eats(12.5, 18) > SPECIES.ayu.eats(20, 18) * 2, 'sweetfish graze by day'); const home = x.shoals.ayu.at, away = RIVER.find(r => Object.values(x.shoals).every(s => s.at !== r)); if (away) assert(prospect(x, home, at(12), w.climate) > prospect(x, away, at(12), w.climate) * 1.5, 'one has to find them');
+  const n = x.shoals.ayu.n; caught(x, 'ayu', 1, home); assert(Math.abs(x.shoals.ayu.n - n + 1) < 1e-9 && x.pressure[home] > 0); for (const r of [...RIVER, 'pond']) assert(SPECIES[whoBites(x, r, at(12), w.climate, .4)], `something can bite at ${r}`); assert.equal(Object.keys(newShoals()).length, 4);
+  PONDSIDE.fill = 80; assert(PONDSIDE.edge(pond.x, pond.z) < -3 && PONDSIDE.bed(pond.x, pond.z) < PONDSIDE.level() - .9 && pondReach(pond.x, pond.z) < .01); const p = PONDSIDE.inside({ x: pond.x + 20, z: pond.z }); assert(PONDSIDE.edge(p.x, p.z) < 0, 'carp stay in the pond'); const full = PONDSIDE.shore(); PONDSIDE.fill = 20; assert(PONDSIDE.shore() < full, 'a low pond draws in from its banks'); PONDSIDE.fill = 80; assert(RIVERSIDE.edge(riverX(0), 0) < -3); }
 
 // ── A year, a minute at a time ───────────────────────────────────────────────
-const w = createWorld(7), cash = totalMoney(w.market), done = new Set(), stages = new Set(); let lowest = 1, trips = 0, was = 'home', wet = 0, onWater = 0, steps = 0;
+const w = createWorld(7), cash = totalPurse(w.market), done = new Set(), stages = new Set(); let lowest = 1, trips = 0, was = 'home', wet = 0, onWater = 0, steps = 0;
 const kilos = g => Object.values(w.market.stock).reduce((a, s) => a + (s[g] ?? 0), 0) + w.people.reduce((a, p) => a + (p.carry?.good === g ? p.carry.kg : 0), 0); let paddyBefore = kilos('paddy'), drift = 0;
 for (let i = 0; i < 1440 * 32; i++) {
   const made = w.market.made.paddy ?? 0, racks = paddies.reduce((a, p) => a + w.land.fields[p.id].rack, 0), out = w.market.exported; w.advance(1);
@@ -37,13 +57,13 @@ for (let i = 0; i < 1440 * 32; i++) {
   if (i % 60 === 0) for (const p of paddies) stages.add(w.land.fields[p.id].stage); if (w.bus.at !== was) { if (w.bus.at === 'out') trips++; was = w.bus.at; }
 }
 const s = w.sums();
-assert(Math.abs(totalMoney(w.market) - cash) < 1, 'money is neither made nor lost'); for (const place in w.market.stock) for (const g in w.market.stock[place]) assert(w.market.stock[place][g] > -1e-6, `${place} never owes ${g}`);
+assert(Math.abs(totalPurse(w.market) - cash) < 1, 'the purse and the town have what they had between them'); assert(w.market.swaps > 250, `people trade with each other (${w.market.swaps})`); assert(!('money' in w.market)); assert(w.market.made.dried > .5 && w.market.made.craft > .3 && w.market.made.flower > 5 && w.market.made.tofu > 5, 'fish are dried, baskets woven, garlands strung, tofu pressed'); assert(w.market.eaten.fish > 25 && w.market.eaten.fish < 150, 'the river feeds the houses'); for (const place in w.market.stock) for (const g in w.market.stock[place]) assert(w.market.stock[place][g] > -1e-6, `${place} never owes ${g}`);
 assert.equal(onWater, 0, 'nobody walks on the river'); assert(steps > 5000);
 assert(lowest > .4, 'nobody is left to starve'); assert(s.foodDays > 8, 'there is food in store'); assert(s.homegrown > .4 && s.homegrown < .9, 'over half the food is grown here'); assert(s.mood > .6);
 for (const stage of ['fallow', 'ploughed', 'flooding', 'flooded', 'growing', 'ripe', 'racked', 'stubble']) assert(stages.has(stage), `the paddies went through ${stage}`); assert(w.market.made.paddy > 250, 'there was a rice harvest');
-for (const work of ['milking', 'planting out rice', 'cutting rice', 'threshing and carrying in the rice', 'milling rice', 'cooking lunch', 'at school', 'seeing patients', 'driving to town', 'joinery', 'collecting kitchen scraps', 'raking the sand filter', 'playing', 'planting rice with everyone (yui)', 'raking the rack at the weir', 'clearing the canal with everyone (parma)', 'reading the meters at the power station']) assert(done.has(work), `somebody was ${work}`);
+for (const work of ['milking', 'planting out rice', 'cutting rice', 'threshing and carrying in the rice', 'milling rice', 'cooking lunch', 'at school', 'seeing patients', 'driving to town', 'joinery', 'collecting kitchen scraps', 'raking the sand filter', 'playing', 'planting rice with everyone (yui)', 'raking the rack at the weir', 'clearing the canal with everyone (parma)', 'reading the meters at the power station', 'selling at the market', 'shopping', 'making good a favour', 'making tea', 'tea and talk at Maya’s stall', 'weaving baskets', 'hanging fish to dry at the power station', 'fishing for fun', 'making tofu and miso', 'bringing a snack to the field']) assert(done.has(work), `somebody was ${work}`);
 assert(trips > 30, 'the bus ran most days'); assert(w.wild.variety > .7 && w.wild.fish > 60 && w.wild.river > .7, 'the river and its lives are well'); assert(Object.values(w.build).every(b => b > .5), 'buildings are kept up');
-console.log(`Village year: ${done.size} kinds of activity, ${w.market.made.paddy.toFixed(0)} kg of rice, ${trips} bus trips, ${(s.homegrown * 100).toFixed(0)}% of food homegrown, money conserved.`);
+console.log(`Village year: ${done.size} kinds of activity, ${w.market.made.paddy.toFixed(0)} kg of rice, ${trips} bus trips, ${(s.homegrown * 100).toFixed(0)}% of food homegrown, ${w.market.swaps} swaps.`);
 
 // ── Cause and effect ─────────────────────────────────────────────────────────
 { // With the sluice shut the paddies stay dry, and no rice is planted.
