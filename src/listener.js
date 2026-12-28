@@ -23,7 +23,7 @@ export function makeListener(bench, look = {}) {
     const cup = new THREE.CylinderGeometry(.037, .041, .026, 26).rotateZ(Math.PI / 2).scale(1, 1.18, 1), ring = new THREE.TorusGeometry(.030, .0125, 8, 22).rotateY(Math.PI / 2).scale(1, 1.18, 1), cap = new THREE.CylinderGeometry(.026, .026, .003, 22).rotateZ(Math.PI / 2).scale(1, 1.18, 1);
     add(cup, black, s * .117, -.004, 0); add(ring, pad, s * .100, -.004, 0); add(cap, trim, s * .1315, -.004, 0);
   }
-  if (build.lite) { fuse(headphones); body.castShadow = false; for (const part of headphones.children) part.castShadow = false; footShadow(root, .95); }
+  let shade = null; if (build.lite) { fuse(headphones); body.castShadow = false; for (const part of headphones.children) part.castShadow = false; shade = footShadow(root, .95); }
   const worn = V(0, 1.842, .0).sub(rest[HEAD]);
 
   const qA = new THREE.Quaternion(), qTorso = new THREE.Quaternion(), qHead = new THREE.Quaternion(), qPelvis = new THREE.Quaternion(), e = new THREE.Euler(), v1 = V(0, 0, 0), v2 = V(0, 0, 0), mid = V(0, 0, 0), aim = V(0, 0, 0), hip = V(0, 0, 0);
@@ -74,18 +74,20 @@ export function makeListener(bench, look = {}) {
     }
   }
   let stride = 0; const api = { root, update, walk, onStep: null, load: false, palm: V(0, 0, 0) };
-  function walk(seconds, moving) {
-    const count = Math.floor(seconds * 8.4 / Math.PI + .1); if (moving && count !== stride) api.onStep?.(); stride = count;
-    headphones.visible = false;
-    const phase = seconds * 8.4, pace = moving ? 1 : 0, swing = Math.sin(phase) * pace, idle = performance.now() * .001;
-    hip.set(Math.sin(phase) * .012 * pace, lerp(1.045, 1.012 - Math.abs(Math.sin(phase)) * .030 + .012, pace), 0); turn(qPelvis, 0, -swing * .10, Math.cos(phase) * .03 * pace);
-    turn(qTorso, .055 * pace, swing * .12, 0); turn(qHead, .01 + (moving ? 0 : Math.sin(idle * .6) * .02), moving ? 0 : Math.sin(idle * .37) * .16, 0); trunk(Math.sin(idle * 1.5) * .009, 0);
+  /** `moving` from 0, standing, to 1, a full stride; `run` from 0 to 1; `air`, metres above the ground in a jump. */
+  function walk(seconds, moving, run = 0, air = 0) {
+    const pace = Number(moving), count = Math.floor(seconds * 8.4 / Math.PI + .1); if (pace && !air && count !== stride) api.onStep?.(); stride = count;
+    headphones.visible = false; if (shade) shade.position.y = .05 - air;
+    const phase = seconds * 8.4, swing = Math.sin(phase) * pace, idle = performance.now() * .001, up = smooth(air / .30), still = 1 - pace, haste = run * pace;
+    hip.set(Math.sin(phase) * .012 * pace, lerp(1.045, 1.012 - Math.abs(Math.sin(phase)) * .030 + .012 - haste * .035, pace), 0); turn(qPelvis, 0, -swing * .10, Math.cos(phase) * .03 * pace);
+    turn(qTorso, .055 * pace + .12 * haste, swing * (.12 + .06 * haste), 0); turn(qHead, .01 + Math.sin(idle * .6) * .02 * still - .06 * haste, Math.sin(idle * .37) * .16 * still, 0); trunk(Math.sin(idle * 1.5) * .009, 0);
     for (const s of [-1, 1]) {
-      const a = phase + (s < 0 ? 0 : Math.PI), z = Math.sin(a) * .36 * pace, forward = Math.max(0, Math.cos(a)) * pace, back = Math.max(0, -Math.sin(a)) * pace;
-      leg(s, goal.set(s * lerp(.115, .085, pace), .128 + forward * .135 + back * .075, z - .02 * pace), (back * .62 - Math.max(0, Math.sin(a)) * .30 * pace) * (1 - .4 * forward));
+      const a = phase + (s < 0 ? 0 : Math.PI), z = Math.sin(a) * (.36 + .13 * haste) * pace, forward = Math.max(0, Math.cos(a)) * pace, back = Math.max(0, -Math.sin(a)) * pace;
+      // In the air the feet come up under the body, one a little before the other.
+      leg(s, goal.set(s * lerp(.115, .085, pace), .128 + forward * (.135 + .09 * haste) + back * (.075 + .12 * haste) + up * (s < 0 ? .20 : .13), z - .02 * pace + up * (s < 0 ? .10 : -.13)), (back * (.62 + .35 * haste) - Math.max(0, Math.sin(a)) * .30 * pace) * (1 - .4 * forward) + up * .38);
       const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s));       // A full pail hangs still at the side; only the free arm swings.
       if (s > 0 && api.load) { api.palm.copy(arm(s, V(shoulder.x + .105, shoulder.y - .575 + Math.abs(swing) * .008, shoulder.z + .03 + w * .035), .30, turn(new THREE.Quaternion()))); continue; }
-      arm(s, V(shoulder.x + s * .062, shoulder.y - .60 + Math.max(0, w) * .10, shoulder.z + .055 + w * .27), .35, turn(new THREE.Quaternion(), -w * .55 - .1 * pace, 0, 0));
+      arm(s, V(shoulder.x + s * (.062 + up * .16), shoulder.y - .60 + Math.max(0, w) * .10 + haste * .20 + up * .13, shoulder.z + .055 + w * (.27 + .06 * haste) + haste * .10), .35, turn(new THREE.Quaternion(), -w * .55 - .1 * pace - .7 * haste, 0, 0));
     }
   }
   // ── With a fishing rod ──

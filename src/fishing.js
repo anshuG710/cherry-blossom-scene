@@ -33,7 +33,7 @@ export function fishingSpot(from, stones = []) {
   return found.sort((a, b) => a.cost - b.cost).find(({ stand }) => clearWalk(from, stand) || walkingPath(from, stand).length) ?? null;
 }
 
-export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill = () => {}, river, walking, camera, controls, stones = [], sound = () => {}, begin = () => {}, still = () => false }) {
+export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill = () => {}, river, walking, camera, controls, input, stones = [], sound = () => {}, begin = () => {}, still = () => false }) {
   const button = document.getElementById('fish-toggle'), { touch, say } = pad, buzz = pattern => { try { navigator.vibrate?.(pattern); } catch { /* not every browser */ } };
   const tackle = makeTackle(scene, avatar);
 
@@ -250,9 +250,7 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
     glide(eye.p, eye.v, a, near ? 2.6 : 1.9, dt); glide(eye.t, eye.w, b, near ? 2.6 : 1.9, dt); camera.position.copy(eye.p); controls.target.copy(eye.t); camera.lookAt(controls.target);
   }
   // Clicking on the water does the same as the button: at a bite, and with a mouse also while reeling.
-  let touched = null; const water = controls.domElement;
-  water.addEventListener('pointerdown', e => { touched = e.isPrimary && !e.button ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : null; });
-  water.addEventListener('pointerup', e => { const from = touched; touched = null; if (!from || Math.hypot(e.clientX - from.x, e.clientY - from.y) > 7 || e.timeStamp - from.at > 600) return; if (phase === 'fight' && e.pointerType === 'mouse' || phase === 'wait' && plan && fishingPhase(plan, bait) === 'bite') pad.tap(); });
+  input.when('tap', ({ ms, type }) => { if (ms > 600 || !(phase === 'fight' && type === 'mouse' || phase === 'wait' && koi && plan && fishingPhase(bait, plan) === 'bite')) return false; pad.tap(); return true; }, 20);
   controls.addEventListener('start', () => { steer = false; });
 
   // ── Buttons and keys ──
@@ -260,6 +258,8 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
 
   return {
     get active() { return phase !== 'idle'; }, get busy() { return !['idle', 'ready'].includes(phase); }, get phase() { return phase; }, get state() { return { phase, t, bait, plan, duel, koi, steer, now, hands, S, E, out }; }, tackle, cancel, start, press,
+    /** Close enough to the water, and clear enough of the bridge, to think of fishing. */
+    near: ({ x, z }) => edge(x, z) > -.2 && edge(x, z) < 2.4 && Math.abs(z - bridge.z) > 4.2 && z > -34 && z < 30,
     /** `scenery`: wind in metres a second, ambient and sun colours, night 0 to 1, and how eagerly the koi feed. */
     update(dt, scenery) {
       if (!dt) return; away.eager = scenery.eager;

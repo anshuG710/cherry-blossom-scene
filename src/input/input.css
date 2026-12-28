@@ -1,0 +1,39 @@
+/* The canvas and the joystick handle every finger themselves; the browser is not to scroll, zoom or select with them. */
+#scene,#joystick,#jump-button,#act-button{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#scene:focus{outline:none}
+.captured #scene{cursor:none}
+#reticle{position:fixed;z-index:3;left:50%;top:50%;width:6px;height:6px;margin:-3px 0 0 -3px;border-radius:50%;background:#fff8ecd9;box-shadow:0 0 0 1px #14202066;pointer-events:none;display:none}.captured #reticle{display:block}
+
+/* ── What is close by, and jumping ── */
+#act-button{position:fixed;z-index:4;left:50%;bottom:158px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;min-height:44px;padding:0 20px 0 12px;border:1px solid var(--line);border-radius:23px;background:var(--sheet);color:var(--cream);font-size:14px;white-space:nowrap;box-shadow:0 8px 30px #0b161640}
+#act-button kbd:not([hidden])+span{padding-left:0}#act-button kbd[hidden]+span{padding-left:8px}
+#act-button kbd{display:grid;place-items:center;min-width:26px;height:26px;padding:0 6px;border-radius:7px;background:#fff4e0eb;color:var(--ink);font:600 12.5px/1 'DM Sans',system-ui,sans-serif}
+#jump-button{display:none;position:fixed;z-index:4;right:16px;bottom:104px;width:72px;height:72px;border:1px solid #fff4e04d;border-radius:50%;background:var(--glass);color:var(--cream);font-size:13px;font-weight:500}
+#jump-button:active,#act-button:active{background:#fff4e0eb;color:var(--ink)}
+#joystick{border-width:1px;transition:border-color .2s,box-shadow .2s}#joystick.running{border-color:var(--petal);box-shadow:0 0 0 5px #f7c6cf40}
+.photo :is(#act-button,#jump-button,.controls-card,.c-hint),.angling #act-button,.listening #act-button{display:none!important}
+@media(any-pointer:coarse){.walking #jump-button{display:block}.angling #jump-button,.photo #jump-button{display:none!important}}
+#look-toggle{display:none}@media(any-pointer:fine){.walking #look-toggle{display:inline-flex}}
+@media(max-width:760px){
+  #controls-open,#look-toggle{display:none!important}
+  #act-button{left:auto;right:16px;bottom:190px;transform:none}
+  /* The player sits beside the joystick: these two move up out of its way. */
+  .walking:has(.music-card:not([hidden])) #jump-button{bottom:206px}.walking:has(.music-card:not([hidden])) #act-button{bottom:290px}
+}
+
+/* ── The card ── */
+.controls-card{position:fixed;z-index:7;right:var(--edge);top:92px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 200px);overflow:auto;overscroll-behavior:contain;padding:20px 22px 22px;scrollbar-width:thin;scrollbar-color:#fff4e040 transparent;line-height:1.5}
+.controls-card :is(h3,summary){margin:22px 0 10px;font-size:13px;font-weight:600;color:var(--cream)}.controls-card summary{cursor:pointer;min-height:24px}.controls-card details:not([open]) summary{margin-bottom:0}
+.controls-card .c-note{margin:8px 0 0;font-size:13px;color:var(--soft)}.controls-card .c-note:empty{display:none}
+.c-ways{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:23px;background:#0f1a1a73}
+.c-ways button{min-height:40px;padding:0 6px;border:0;border-radius:20px;background:transparent;color:var(--soft);font-size:13px}.c-ways button[aria-pressed=true]{background:#fff4e0eb;color:var(--ink)}
+.c-slides{display:grid;gap:12px}.c-slides label{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:13px}.c-slides output{color:var(--soft);font-variant-numeric:tabular-nums}.c-slides input{grid-column:1/-1}
+.c-switch{display:flex;align-items:center;gap:10px;min-height:44px;margin-top:6px;padding:0;border:0;background:none;font-size:13px;text-align:left}
+.c-keys{display:grid;gap:4px;margin-top:10px}.c-key{display:grid;grid-template-columns:1fr 74px 74px;align-items:center;gap:6px;font-size:13px}
+.c-key button{min-height:36px;padding:0 4px;border:1px solid var(--line);border-radius:9px;background:#0f1a1a73;color:var(--cream);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.c-key button:hover{border-color:#fff4e066}.c-key button.waiting{border-color:var(--petal);color:var(--petal)}
+.c-button{min-height:42px;margin-top:12px;padding:0 18px;border:0;border-radius:21px;background:#f3e2cb;color:var(--ink);font-size:13px}
+.c-help{margin:10px 0 0;padding-left:18px;font-size:13px;color:var(--soft)}.c-help li+li{margin-top:6px}
+.c-reset{min-height:42px;margin-top:20px;padding:0;border:0;background:none;color:var(--soft);font-size:13px;text-decoration:underline;text-underline-offset:4px}
+.c-hint{position:fixed;z-index:6;left:50%;bottom:112px;transform:translateX(-50%);display:flex;align-items:center;gap:14px;width:max-content;max-width:min(620px,calc(100vw - 32px));padding:12px 12px 12px 20px;border:1px solid var(--line);border-radius:22px;background:var(--sheet);font-size:13.5px;line-height:1.5}.c-hint[hidden]{display:none}
+.c-hint p{margin:0}.c-hint .c-button{flex:none;margin:0}.c-hint .icon-button{flex:none}
+@media(max-width:700px){.controls-card{left:12px;right:12px;width:auto;top:auto;bottom:calc(max(22px,env(safe-area-inset-bottom)) + 74px);max-height:62dvh;border-radius:22px}}
