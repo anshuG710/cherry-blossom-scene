@@ -43,7 +43,9 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
 | Walk | Press **Listen** first; once the visitor is seated, **Walk around** appears. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
-| Fish, Benches | Appear next to **Walk around**: cast a line in the river, or choose a bench and listen with someone else |
+| Fish | Appears next to **Walk around**. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
+| Fire | The visitor carries the bucket to the fire ring by the gate, lights it and grills the catch on skewers. **Turn** the fish when one side is golden, **Eat** when both are, **Add wood** when the fire burns low. How fast a fish browns depends on the fire, the wind and the rain |
+| Benches | Choose a bench and listen with someone else |
 | Review, Chat | The buttons at the top of the page |
 
 **Photo mode** hides the page, and adds zoom, soft focus (tap what should be sharp) and a thirds grid. It saves a PNG up to 3200 pixels wide, or opens the share sheet on a phone.
@@ -70,11 +72,16 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | `src/river.js` | Water that mirrors the valley, a visible bed, ripples and rain rings |
 | `src/weather.js` | Rain, mist, petal storm and wet surfaces |
 | `src/creatures.js`, `src/ecosystem.js` | Deer, koi and cranes |
+| `src/herd.js`, `src/shelter.js` | Where the deer go: they graze by day, and at night and in the rain they walk to a thatched shelter on their bank and stay until it is over |
 | `src/listener.js` | The visitor who walks, sits and listens |
 | `src/house.js`, `src/farmhouse.js`, `src/japan.js`, `src/bridge.js`, `src/bench.js`, `src/joinery.js` | Buildings, gate, pagoda, bridge and benches, built from jointed timber |
 | `src/lanterns.js`, `src/haloes.js`, `src/night.js` | Lantern light, painted into one map so it costs almost nothing, the soft glow around each lantern, moon and stars, and fireflies along the river |
 | `src/fire.js` | The two burning torches beside the gate: lit after dark only, flames that lean with the wind, sparks and their glow |
-| `src/ambience.js` | Nature sounds |
+| `src/combustion.js`, `src/gas.js` | The campfire in numbers: logs that dry, char, glow and fall to ash, and the hot gas they give off, simulated thirty times a second on a small grid. It rises, swirls, splits, leans with the wind and shrinks in the rain |
+| `src/flames.js`, `src/plume.js`, `src/hearth.js` | The campfire to look at: the gas drawn as thin layers in the colours of glowing soot, smoke, steam, sparks and ash, burning wood and embers, and the light all of this sheds |
+| `src/cookout.js`, `src/roast.js` | Supper by the fire: the visitor's movements, and how the heat that reaches each side of a fish dries, browns or burns it |
+| `src/ambience.js` | Nature sounds, made in code. The campfire is heard from where it stands, and each crack belongs to a log that bursts |
+| `src/fishing.js`, `src/angling.js`, `src/tackle.js`, `src/koi.js`, `src/trout.js`, `src/pail.js`, `src/pad.js` | Fishing: the visitor's movements and the camera, the rules of a catch, rod, reel, line and float, the koi and the river fish seen up close, the bucket, and the round button |
 | `src/village/` | The village: its plan, its simulation, its buildings, people, animals and sounds. See [docs/VILLAGE.md](docs/VILLAGE.md) |
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
 | `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |

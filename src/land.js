@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ground, earth, riverX, riverWidth } from './landscape.js';
-import { hutPlaces, benchPlaces, torii, torches, pagoda, secondTree } from './places.js';
+import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { build } from './performance.js';
 import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken, PADDY_BLOCK } from './village/plan.js';
@@ -59,9 +59,9 @@ export function groundPlan() {
     c.globalAlpha = .62; pad(playground.x + 1.6, playground.z + 1, 6.4, 9, 0); c.globalAlpha = 1; disc(sites.barn.x + 5, sites.barn.z, 2.6, .8); disc(pasture.x + 8, pasture.z - 4.4, 2.2, .7); disc(sites.coop.x + .4, sites.coop.z + 2.6, 2.4, .8);
   };
   const built = () => {
-    pad(-18, -18, 9.4, 7.4, .3); for (const h of hutPlaces) pad(h.x, h.z, 6.6, 6.6, h.angle); pad(pagoda.x, pagoda.z, 7.6, 7.6, 0);
+    pad(-18, -18, 9.4, 7.4, .3); for (const h of hutPlaces) pad(h.x, h.z, 6.6, 6.6, h.angle); pad(pagoda.x, pagoda.z, 7.6, 7.6, 0); for (const s of shelterPlaces) pad(s.x, s.z, 5.2, 3.4, s.angle);
     for (const b of benchPlaces) pad(b.x + Math.sin(b.angle) * .35, b.z + Math.cos(b.angle) * .35, 3.1, 1.7, b.angle);
-    disc(-2, -3, 1.5); disc(secondTree.x, secondTree.z, 1.15); for (const s of [-1, 1]) disc(torii.x + s * torii.span, torii.z, .5); for (const t of torches) disc(t.x, t.z, .5);
+    disc(-2, -3, 1.5); disc(secondTree.x, secondTree.z, 1.15); for (const s of [-1, 1]) disc(torii.x + s * torii.span, torii.z, .5); for (const t of torches) disc(t.x, t.z, .5); disc(hearth.x, hearth.z, 1.7);
   };
   const worn = layer(() => { roads(); built(); village(); }, 2.2);
   const kept = layer(() => { roads(); built(); village(); pad(garden[0], garden[1] + .5, 8.2, 4.2, 0); disc(-2, -3, 3, .6); disc(-2, -3, 6.5, .35); disc(secondTree.x, secondTree.z, 4.5, .35); }, 1.4);

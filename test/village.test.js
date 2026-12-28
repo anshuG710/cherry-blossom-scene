@@ -41,7 +41,7 @@ assert(Math.abs(totalMoney(w.market) - cash) < 1, 'money is neither made nor los
 assert.equal(onWater, 0, 'nobody walks on the river'); assert(steps > 5000);
 assert(lowest > .4, 'nobody is left to starve'); assert(s.foodDays > 8, 'there is food in store'); assert(s.homegrown > .4 && s.homegrown < .9, 'over half the food is grown here'); assert(s.mood > .6);
 for (const stage of ['fallow', 'ploughed', 'flooding', 'flooded', 'growing', 'ripe', 'racked', 'stubble']) assert(stages.has(stage), `the paddies went through ${stage}`); assert(w.market.made.paddy > 250, 'there was a rice harvest');
-for (const work of ['milking', 'planting out rice', 'cutting rice', 'threshing and carrying in the rice', 'milling rice', 'cooking lunch', 'at school', 'seeing patients', 'driving to town', 'joinery', 'collecting kitchen scraps', 'raking the sand filter', 'playing', 'dancing for Obon', 'planting rice with everyone (yui)']) assert(done.has(work), `somebody was ${work}`);
+for (const work of ['milking', 'planting out rice', 'cutting rice', 'threshing and carrying in the rice', 'milling rice', 'cooking lunch', 'at school', 'seeing patients', 'driving to town', 'joinery', 'collecting kitchen scraps', 'raking the sand filter', 'playing', 'planting rice with everyone (yui)']) assert(done.has(work), `somebody was ${work}`);
 assert(trips > 30, 'the bus ran most days'); assert(w.wild.variety > .7 && w.wild.fish > 60 && w.wild.river > .7, 'the river and its lives are well'); assert(Object.values(w.build).every(b => b > .5), 'buildings are kept up');
 console.log(`Village year: ${done.size} kinds of activity, ${w.market.made.paddy.toFixed(0)} kg of rice, ${trips} bus trips, ${(s.homegrown * 100).toFixed(0)}% of food homegrown, money conserved.`);
 
@@ -52,6 +52,9 @@ console.log(`Village year: ${done.size} kinds of activity, ${w.market.made.paddy
   const count = front => { const v = createWorld(11); v.climate.pinned = front; v.advance(1440 + 60 * 8); let outside = 0; for (let i = 0; i < 300; i++) { v.advance(1); outside += v.people.filter(p => !p.away && !p.inside && !p.hidden && p.doing).length; } return outside / 300; }; const fine = count('clear'), foul = count('storm'); assert(foul < fine * .5, `storms send people indoors (${foul.toFixed(1)} against ${fine.toFixed(1)})`);
   // Clouded panels leave less in the battery, and the least needed lamps go first.
   const gloom = createWorld(3); gloom.climate.pinned = 'rain'; gloom.works.battery = 2; gloom.wild.debris = 1; gloom.t = 1440 + 20 * 60; gloom.minuteAt = gloom.t; gloom.advance(150); assert(gloom.works.on.clinic > gloom.works.on.store + .2, 'the clinic keeps its light longest'); }
+{ // The summer dance fills the square on a dry evening, and is called off in the rain.
+  const dancers = sky => { const v = createWorld(12); v.advance(1440 * 13 + 60 * 8); assert.equal(v.now.yearDay, 13); v.climate.pinned = sky; let most = 0; for (let i = 0; i < 60 * 15; i++) { v.advance(1); if (v.now.hour > 19 && v.now.hour < 21) most = Math.max(most, v.people.filter(p => p.pose === 'dance').length); } return most; };
+  assert(dancers('clear') > 5, 'they dance when it is dry'); assert.equal(dancers('rain'), 0, 'nobody dances in the rain'); }
 { // The brigade puts out a fire with water that has to come from the tank.
   const v = createWorld(4); v.advance(1440 + 60 * 10); const tank = v.works.tank; startFire(v, 'workshop', false); v.advance(300); assert.equal(v.fire, null, 'the fire is out'); assert(v.works.tank < tank, 'the hoses drew on the tank'); }
 { // Yesterday's village is there today.

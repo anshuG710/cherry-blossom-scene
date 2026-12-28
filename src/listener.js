@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { creature, personMaterial } from './creatures.js';
 import { build } from './performance.js';
 import { fuse, footShadow } from './lite.js';
+import { tube, hand } from './tackle.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -45,12 +46,12 @@ export function makeListener(bench, look = {}) {
     v2.subVectors(rest[HEAD], rest[NECK]).applyQuaternion(bones[NECK].quaternion); bones[HEAD].position.copy(bones[NECK].position).add(v2); bones[HEAD].quaternion.copy(qHead).multiply(turn(qA, nod, 0, tilt));
   }
   const pole = V(0, 0, 0), goal = V(0, 0, 0), start = V(0, 0, 0);
-  function leg(s, ankle, pitch, open = 0) {
+  function leg(s, ankle, pitch, open = 0, up = .15) {
     const i = side(s); start.subVectors(rest[4 + i], rest[PELVIS]).applyQuaternion(qPelvis).add(hip);
-    const end = reach(start, ankle, thigh, shin, pole.set(s * open, .15, 1), 4 + i, 6 + i, legDirs[i]); bones[8 + i].position.copy(end); turn(bones[8 + i].quaternion, pitch, s * .10, 0);
+    const end = reach(start, ankle, thigh, shin, pole.set(s * open, up, 1), 4 + i, 6 + i, legDirs[i]); bones[8 + i].position.copy(end); turn(bones[8 + i].quaternion, pitch, s * .10, 0);
   }
   function arm(s, wrist, out, hand) {
-    const i = side(s), end = reach(onTorso(10 + i), wrist, upper, fore, pole.set(s * out, -.35, -1), 10 + i, 12 + i, armDirs[i]); bones[14 + i].position.copy(end); bones[14 + i].quaternion.copy(hand);
+    const i = side(s), end = reach(onTorso(10 + i), wrist, upper, fore, pole.set(s * out, -.35, -1), 10 + i, 12 + i, armDirs[i]); bones[14 + i].position.copy(end); bones[14 + i].quaternion.copy(hand); return end;
   }
 
   function update(seconds, playing = false) {
@@ -72,7 +73,7 @@ export function makeListener(bench, look = {}) {
       arm(s, wrist, lerp(1.1, .75, lower), hand);
     }
   }
-  let stride = 0; const api = { root, update, walk, onStep: null };
+  let stride = 0; const api = { root, update, walk, onStep: null, load: false, palm: V(0, 0, 0) };
   function walk(seconds, moving) {
     const count = Math.floor(seconds * 8.4 / Math.PI + .1); if (moving && count !== stride) api.onStep?.(); stride = count;
     headphones.visible = false;
@@ -82,9 +83,37 @@ export function makeListener(bench, look = {}) {
     for (const s of [-1, 1]) {
       const a = phase + (s < 0 ? 0 : Math.PI), z = Math.sin(a) * .36 * pace, forward = Math.max(0, Math.cos(a)) * pace, back = Math.max(0, -Math.sin(a)) * pace;
       leg(s, goal.set(s * lerp(.115, .085, pace), .128 + forward * .135 + back * .075, z - .02 * pace), (back * .62 - Math.max(0, Math.sin(a)) * .30 * pace) * (1 - .4 * forward));
-      const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s)); arm(s, V(shoulder.x + s * .062, shoulder.y - .60 + Math.max(0, w) * .10, shoulder.z + .055 + w * .27), .35, turn(new THREE.Quaternion(), -w * .55 - .1 * pace, 0, 0));
+      const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s));       // A full pail hangs still at the side; only the free arm swings.
+      if (s > 0 && api.load) { api.palm.copy(arm(s, V(shoulder.x + .105, shoulder.y - .575 + Math.abs(swing) * .008, shoulder.z + .03 + w * .035), .30, turn(new THREE.Quaternion()))); continue; }
+      arm(s, V(shoulder.x + s * .062, shoulder.y - .60 + Math.max(0, w) * .10, shoulder.z + .055 + w * .27), .35, turn(new THREE.Quaternion(), -w * .55 - .1 * pace, 0, 0));
     }
   }
+  // ── With a fishing rod ──
+  // Modelled closed hands belong to the rod (tackle.js); while they show, the open ones shrink into these bare wrists.
+  const skin = personMaterial(look.shirt), wrists = [-1, 1].map(s => { const mesh = new THREE.Mesh(hand(tube([.10, .05, 0].map(d => armDirs[side(s)][1].clone().multiplyScalar(-d).toArray()), [.026, .0255, .0245], 12)), skin); mesh.visible = false; mesh.castShadow = !build.lite; mesh.position.subVectors(rest[14 + side(s)], rest[12 + side(s)]); bones[12 + side(s)].add(mesh); return mesh; });
+  const gap = [V(0, 0, 0), V(0, 0, 0)], flat = [-1, 1].map(s => new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, -s, 0), V(0, 0, -1), V(s, 0, 0))));
+  /** Which hands are closed around something: both, neither, or [right, left]. */
+  function grip(on) { wrists.forEach((mesh, i) => { const closed = Array.isArray(on) ? on[i] : on; mesh.visible = closed; bones[14 + i].scale.setScalar(closed ? .001 : 1); }); }
+  /** Where the lips are, in the valley. */
+  const mouth = into => root.localToWorld(into.set(0, -.062, .118).applyQuaternion(bones[HEAD].quaternion).add(bones[HEAD].position).add(v2.copy(worn).applyQuaternion(bones[HEAD].quaternion)));
+  /**
+   * The angler. `p` says how far they kneel, lean, twist and look; `wrists` are two points in the visitor's own space, right
+   * hand first; `floor(x, z)` is the height of the bank under each foot. From 0 to 1 `p.step` carries them `stride` metres
+   * forward, left foot first, while the root glides along evenly. Returns how far each hand fell short of its goal.
+   */
+  function angle(p, wristGoals, floor, open, stride = .4) {
+    headphones.visible = false; const k = smooth(p.kneel), idle = performance.now() * .001, breath = Math.sin(idle * 1.5) * .009;
+    hip.set(p.sway, lerp(1.022 - p.brace * .07, .44 - p.brace * .07, k), lerp(-.03 - p.brace * .05, .02 + p.brace * .10, k)); turn(qPelvis, .10 * p.lean + .30 * k, p.twist * .35, 0);
+    turn(qTorso, p.lean, p.twist, p.tilt); turn(qHead, p.nod, p.look + Math.sin(idle * .37) * .03, 0); trunk(breath, 0);
+    // Right foot half a step back; kneeling, that knee goes to the ground.
+    const walk = [smooth(p.step * 1.8 - .8), smooth(p.step * 1.8)], [zR, zL] = walk.map(w => (w - p.step) * stride), [upR, upL] = walk.map(w => Math.sin(w * Math.PI) * .07);
+    const near = floor(.14, .20 + .12 * k + zL), far = floor(-.15, -.16 - .15 * k + zR), ground = Math.min(near, far) * (1 - k) * .5 + floor(-.1, .05) * k; hip.y += ground; trunk(breath, 0);
+    leg(1, goal.set(lerp(.14, .15, k), .128 + near + upL, lerp(.17, .30, k) + p.brace * .05 * (1 - k) + zL), 0, .2 + .2 * k);
+    leg(-1, goal.set(-.15, .128 + far - .02 * k + upR, lerp(-.17, -.31, k) - p.brace * .09 * (1 - k) + zR), .22 * p.brace * (1 - k) + 1.05 * k, .3, lerp(.15, -1.6, k));
+    for (const s of [-1, 1]) { const i = side(s), end = arm(s, wristGoals[i], lerp(.55, .8, k), (Array.isArray(open) ? open[i] : open) ? flat[i] : qTorso); gap[i].subVectors(end, wristGoals[i]); }
+    return gap;
+  }
+  Object.assign(api, { angle, grip, skin, mouth });
   update(0);
   return api;
 }

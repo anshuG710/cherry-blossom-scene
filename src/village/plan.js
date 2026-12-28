@@ -48,7 +48,7 @@ export const sites = {
   coop: { name: 'Hen house', kind: 'coop', x: -29.6, z: 37.6, angle: S, w: 3, d: 2.2, floor: .5, load: .02, spots: [spot(0, 2, N, 'pick', 'eggs'), spot(1.6, 2.4, W, 'sow', 'feed')] },
   tank: { name: 'Spring, sand filter and water tank', kind: 'water', x: 50, z: -46, angle: S, w: 5, d: 5, floor: .3, load: .3, vital: true, spots: [spot(0, 3.4, N, 'reach', 'check')] },
   tower: { name: 'Fire watchtower and radio mast', kind: 'tower', x: 47.6, z: 40.6, angle: W, w: 2.6, d: 2.6, floor: .2, load: .3, vital: true, spots: [spot(0, 2, N, 'stand', 'check')] },
-  homeE1: { name: 'House by the lane', kind: 'home', gap: [-2.7, 2.1], x: 34.2, z: -11.4, angle: S, w: 8.4, d: 6.4, floor: .5, open: true, load: .3, spots: [] },
+  homeE1: { name: 'House by the lane', kind: 'home', gap: [-2.7, 2.1], x: 34.5, z: -15, angle: S, w: 8.4, d: 6.4, floor: .5, open: true, load: .3, spots: [] },
   homeE2: { name: 'House under the hill', kind: 'home', gap: [-2.7, 2.1], x: 46.5, z: -31, angle: -.45, w: 8, d: 6.2, floor: .5, open: true, load: .3, spots: [] },
   house: { name: 'The old inn', kind: 'home', x: -18, z: -18, angle: .3, w: 9.4, d: 7.4, floor: .56, load: .32, front: 5.4, gate: { x: -17.4, z: -8.7 }, spots: [] },
   temple: { name: 'Pagoda', kind: 'temple', x: pagoda.x, z: pagoda.z, angle: S, w: 7.6, d: 7.6, floor: 1.1, load: .05, front: 5.6, spots: [spot(0, 5.6, N, 'pray', 'pray'), spot(1.3, 6, N, 'pray', 'pray')] },
@@ -86,7 +86,7 @@ export const playground = { x: 43.9, z: -10.6, angle: 0, w: 7.6, d: 14 };
 export const plaza = { x: 43, z: 12, r: 7.6, tree: { x: 43.4, z: 12.2 } };
 export const stalls = [{ x: 40.1, z: 3.9, angle: .1 }, { x: 43.1, z: 3.5, angle: 0 }, { x: 46.1, z: 3.9, angle: -.12 }];
 export const taps = [{ id: 'tapE', x: 37.4, z: 14.6, angle: E }, { id: 'tapW', x: -21.6, z: 9.4, angle: W }];
-export const hydrants = [{ x: 47.6, z: 16.4 }, { x: 37.6, z: 8 }, { x: 30.6, z: -16.8 }, { x: 26.5, z: -46 }, { x: -24.4, z: -24.6 }, { x: -33.6, z: -36.8 }, { x: -18.8, z: -48.6 }];
+export const hydrants = [{ x: 47.6, z: 16.4 }, { x: 37.6, z: 8 }, { x: 28, z: -13.6 }, { x: 26.5, z: -46 }, { x: -24.4, z: -24.6 }, { x: -33.6, z: -36.8 }, { x: -18.8, z: -48.6 }];
 export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2 };
 /** Handcarts, left where the last load came off. */
 export const carts = [{ x: 40.2, z: 6.6, angle: .7 }, { x: -30.8, z: 33.6, angle: 2.2 }, { x: -36.2, z: 45.6, angle: 1.1 }];
@@ -100,7 +100,7 @@ export const roadX = z => 41.6 - 5.5 * Math.sin((z - 50) * .035);
 export const ways = [
   { width: 2.5, line: jog([[23.4, 8.6], [30, 9.2], [37, 10.4]], .3) },                                   // main street
   { width: 3.1, line: jog([[43, 18.5], [40.6, 27], [40, 38], [41.6, 50]], .4) },                         // bus road
-  { width: 1.7, line: jog([[42.4, 6], [41.8, -2.6], [37, -5], [34.2, -7]]) }, { width: 1.5, line: jog([[41.8, -2.6], [43.8, -3.4]]) }, { width: 1.3, line: jog([[41.8, -2.6], [39.4, -10], [39.6, -18], [40.8, -22], [44.6, -26.2]], .3) },
+  { width: 1.7, line: jog([[42.4, 6], [41.8, -2.6]]) }, { width: 1.2, line: jog([[39.4, -10], [36.8, -10.4], [34.4, -10.6]], .2) }, { width: 1.5, line: jog([[41.8, -2.6], [43.8, -3.4]]) }, { width: 1.3, line: jog([[41.8, -2.6], [39.4, -10], [39.6, -18], [40.8, -22], [44.6, -26.2]], .3) },
   { width: 1.8, line: [[48.6, 7], [50.6, 7]] }, { width: 1.8, line: jog([[46.6, 18], [50, 21.8]]) }, { width: 1.6, line: jog([[48, 1], [49.4, -4.4], [48.8, -8.4]]) },
   { width: 2.4, line: jog([[40.4, 33], [46, 34.5]], .2) }, { width: 1.4, line: jog([[40.2, 42], [36, 42]]) }, { width: .9, line: jog([[38.6, 45], [34, 47.6], [30.6, 45]]) }, { width: 1, line: jog([[46, 38], [45.6, 40.6]]) },
   { width: 1.1, line: jog([[24.4, 24], [27.4, 30], [33, 33], [40, 33]], .8) }, { width: 1.1, line: jog([[34.5, 14.8], [34.6, 10.4]]) },

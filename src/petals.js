@@ -3,6 +3,7 @@ import { ground, riverX, riverWidth, riverSlope } from './landscape.js';
 import { advancePetal } from './weather.js';
 import { shared, extend, translucent, matte, hashGLSL, windGLSL, valleyGLSL, terrain } from './shared.js';
 import { build } from './performance.js';
+import { shelterPlaces, shelterRoof } from './places.js';
 
 let seed = 41729;
 const rand = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 4294967296; };
@@ -78,6 +79,9 @@ function petalRaft(atlas, count, flow) {
   const mesh = new THREE.Mesh(g, material); mesh.name = 'petals on the river'; mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.layers.set(2); mesh.renderOrder = 3; mesh.userData.full = count; return mesh;
 }
 
+// The deer shelters keep the rain out: 1 beneath their roofs, 0 elsewhere.
+const f = v => v.toFixed(4), dryGLSL = `float dryAt(vec3 p){float dry=0.;vec2 q;${shelterPlaces.map(s => `q=p.xz-vec2(${f(s.x)},${f(s.z)});q=abs(vec2(q.x*${f(Math.cos(s.angle))}-q.y*${f(Math.sin(s.angle))},q.x*${f(Math.sin(s.angle))}+q.y*${f(Math.cos(s.angle))}));dry=max(dry,step(q.x,${f(shelterRoof.x)})*step(q.y,${f(shelterRoof.z)})*step(p.y,${f(ground(s.x, s.z) + 3.7)}-q.y*.76));`).join('')}return dry;}
+`;
 /** Weather you can see in the air: a wrapped volume of rain, splashes, and gusts thick with blossom. All motion is on the GPU. */
 export function makeWeatherAir(scene, assets, tier) {
   // Phones draw fewer drops and petals, but gather them ahead of the viewer, so the air looks just as full.
@@ -86,14 +90,14 @@ export function makeWeatherAir(scene, assets, tier) {
   const amounts = { rain: { value: 0 }, storm: { value: 0 }, snow: { value: 0 } }, eye = { value: new THREE.Vector3() }, light = { value: new THREE.Color(1, 1, 1) };
   const instanced = (base, count, ranked) => { const g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'uv', 'normal']) g.setAttribute(k, base.attributes[k]); const a = new Float32Array(count * 4); for (let i = 0; i < a.length; i++) a[i] = i % 4 === 3 && ranked ? (i >> 2) / count : rand(); g.setAttribute('seed4', new THREE.InstancedBufferAttribute(a, 4)); g.instanceCount = count; return g; };
   const base = { uTime: shared.uTime, uWind: shared.uWind, uDrift: shared.uDrift, uFallen: shared.uFallen, uView: shared.uView, eye, light };
-  const common = `attribute vec4 seed4;uniform vec3 eye,uDrift,uFallen;${windGLSL}
+  const common = `attribute vec4 seed4;uniform vec3 eye,uDrift,uFallen;${windGLSL}${dryGLSL}
     float inside(vec3 q,vec3 box){vec3 rim=smoothstep(.5,.36,abs(q)/box);return rim.x*rim.y*rim.z;}
 `;
   const rain = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1), [2600, 6500, 12000][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, amount: amounts.rain }, side: THREE.DoubleSide,
     vertexShader: `${common}uniform float amount,uView;varying vec2 vUv;varying float vFade;void main(){vUv=uv;
       vec3 box=${veil.box};vec3 fall=normalize(windAt(vec2(0.))*.34+vec3(0.,-1.,0.));float speed=15.+seed4.w*5.;
       vec3 p=seed4.xyz*box+uFallen*speed;p=mod(p-eye+box*.5,box)-box*.5+eye;
-      vec3 toEye=cameraPosition-p;float d=length(toEye);vec3 side=normalize(cross(fall,toEye));float on=step(seed4.w,amount);
+      vec3 toEye=cameraPosition-p;float d=length(toEye);vec3 side=normalize(cross(fall,toEye));float on=step(seed4.w,amount)*(1.-dryAt(p));
       float wide=.0045+.0009*d,drawn=max(wide,1.5*d/uView);                          // never thinner than a pixel, only fainter
       p+=side*position.x*drawn*on+fall*position.y*(.42+.35*seed4.w)*on;vFade=${veil.fade}*smoothstep(.6,2.2,d)*on*(.45+.55*wide/drawn);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vFade;void main(){float a=smoothstep(.5,.1,abs(vUv.x-.5))*smoothstep(0.,.25,vUv.y)*smoothstep(1.,.6,vUv.y);gl_FragColor=vec4(light*1.15,a*vFade*${veil.alpha});
@@ -111,7 +115,7 @@ export function makeWeatherAir(scene, assets, tier) {
       }` })); flakes.name = 'snowflakes';
   const splash = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), [500, 1400, 2600][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, ...terrain, amount: amounts.rain },
     vertexShader: `${common}${hashGLSL}${valleyGLSL}uniform float amount;varying vec2 vUv;varying float vLife;void main(){vUv=uv;float beat=uTime*(1.7+seed4.w)+seed4.z*9.;vLife=fract(beat);vec2 h=hash22(seed4.xy*91.+floor(beat)*.37);
-      vec2 p2=eye.xz+(h-.5)*${near ? '17.' : '30.'};float y=bankAt(p2)<0.?.20:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount);
+      vec2 p2=eye.xz+(h-.5)*${near ? '17.' : '30.'};float y=bankAt(p2)<0.?.20:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount)*(1.-dryAt(p));
       p+=side*position.x*s*1.5+vec3(0.,position.y*s,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vLife;void main(){vec2 q=vec2(abs(vUv.x-.5)*2.,vUv.y);float arc=smoothstep(.16,.0,abs(q.y-(.15+.85*q.x*(1.2-q.x*.5))*(.55+.45*vLife)))*step(.12,q.x);float drops=step(.55,fract(sin(floor(q.x*7.)*37.)*91.));gl_FragColor=vec4(light*1.2,arc*(.35+.65*drops)*(1.-vLife)*.42);
       #include <tonemapping_fragment>

@@ -75,6 +75,10 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
   loop('drips', () => brook(ctx, 9.4, 67), gain(.32, rainGain), 1.45);
   const nightGain = gain(0, master); loop('insects', () => insects(ctx, 13, 83), nightGain);
   const creatures = gain(1.35, master), sendHall = gain(1.25, hall);
+  // The open fire has a place of its own: louder when near, and heard from where it is, whichever way one looks.
+  const hearthAt = ctx.createPanner ? ctx.createPanner() : ctx.createGain(); if (ctx.createPanner) { hearthAt.panningModel = 'HRTF'; hearthAt.distanceModel = 'inverse'; hearthAt.refDistance = 1.6; hearthAt.rolloffFactor = 1.5; hearthAt.maxDistance = 60; } hearthAt.connect(master);
+  const fireGain = gain(0, hearthAt), roarTone = filter('lowpass', 190, .6, gain(1.5, fireGain)), flutter = gain(.16, fireGain), flutterTone = filter('bandpass', 760, .45, flutter), glowGain = gain(0, hearthAt), glowTone = filter('highpass', 3400, .4, glowGain);
+  loop('flames', () => noise(ctx, 6.9, true, 91), roarTone, .9); loop('tongues', () => noise(ctx, 5.9, false, 93), flutterTone); loop('embers', () => patter(ctx, 7.7, 97, { rate: 26, low: 1900, high: 8200, ring: 1500 }), glowTone);
 
   /** One whistled or cooed phrase: `points` are [seconds, hertz, loudness], glided through in order. */
   function voice(at, points, { pan = 0, far = .5, loud = .1, type = 'sine', overtone = 0, rough = 0, formant = 0 } = {}) {
@@ -121,6 +125,38 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     g.gain.setValueAtTime(0, at); g.gain.linearRampToValueAtTime(between(.16, .24), at + .025); g.gain.exponentialRampToValueAtTime(.02, at + .12); g.gain.linearRampToValueAtTime(.07, at + .15); g.gain.exponentialRampToValueAtTime(.0008, at + .30); s.connect(f); f.connect(g); g.connect(creatures); s.start(at, rand() * 5, .32); s.onended = () => g.disconnect();
     voice(at, [[0, 105, 0], [.012, 98, .8], [.07, 62, 0]], { far: 0, loud: .10 });
   }
+  /** A breath of noise through a moving filter: `points` are [seconds, hertz, loudness]. */
+  function hush(at, type, q, points, to = creatures) {
+    if (!loops.air) return; const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(), end = points[points.length - 1][0]; s.buffer = loops.air.buffer; f.type = type; f.Q.value = q;
+    f.frequency.setValueAtTime(points[0][1], at); g.gain.setValueAtTime(0, at); for (const [t, hz, a] of points) { f.frequency.linearRampToValueAtTime(hz, at + t + .001); g.gain.linearRampToValueAtTime(a, at + t + .001); }
+    s.connect(f); f.connect(g); g.connect(to); s.start(at, rand() * 5, end + .1); s.onended = () => g.disconnect();
+  }
+  // Rod, reel and fish. `much` runs from 0 to 1.
+  const tackle = {
+    swish(at, much) { hush(at, 'bandpass', 1.6, [[0, 420, 0], [.12, 900, .25 * much], [.24, 2300, .95 * much], [.34, 1300, .35 * much], [.52, 500, 0]]); },
+    plop(at, much) { songs.plop(at, { pan: 0 }); hush(at, 'highpass', .5, [[0, 1500, 0], [.008, 1500, .22 * much], [.10, 2600, .07 * much], [.26, 3200, 0]]); },
+    splash(at, much) { hush(at, 'bandpass', .35, [[0, 700, 0], [.012, 1300, 1.05 * much], [.09, 1900, .75 * much], [.30, 2600, .28 * much], [.75, 3400, 0]]); for (let i = whole(2, 5); i > 0; i--) { const f = between(420, 1100), t = at + between(.04, .5); voice(t, [[0, f, 0], [.005, f, .8], [.035, f * 1.7, .3], [.06, f * 2.1, 0]], { far: .1, loud: .05 * much }); } },
+    // The pawl of a wooden reel falling into its ratchet.
+    click(at, much) { const f = between(1500, 1700); voice(at, [[0, f, 0], [.001, f, 1], [.007, f * .7, .25], [.016, f * .5, 0]], { far: 0, loud: .05 * much, overtone: .5 }); hush(at, 'highpass', .7, [[0, 3600, 0], [.001, 3600, .16 * much], [.010, 3600, 0]]); },
+    snap(at) { hush(at, 'highpass', .7, [[0, 1800, 0], [.002, 1800, .75], [.03, 2600, .2], [.08, 3000, 0]]); voice(at, [[0, 1900, 0], [.002, 1700, 1], [.05, 620, .3], [.12, 340, 0]], { far: 0, loud: .09, overtone: .3 }); },
+    // By the fire: a match, fat on the embers, teeth through a crisp skin.
+    match(at) { hush(at, 'highpass', .6, [[0, 2600, 0], [.02, 3400, .30], [.16, 4200, .22], [.20, 1800, .55], [.45, 1200, .20], [.95, 800, 0]]); },
+    sizzle(at, much) { hush(at, 'highpass', .8, [[0, 5200, 0], [.03, 6400, .13 * much], [.22, 5600, .07 * much], [.60, 7000, 0]]); },
+    bite(at) { for (let i = 0, t = at; i < 3; i++, t += between(.03, .06)) hush(t, 'bandpass', .9, [[0, 1900, 0], [.003, 2300, .42 - i * .1], [.035, 1300, 0]]); },
+    wood(at, much) { voice(at, [[0, 260, 0], [.002, 240, 1], [.03, 170, .35], [.09, 130, 0]], { far: 0, loud: .12 * much, overtone: .4 }); hush(at, 'bandpass', 1.2, [[0, 900, 0], [.002, 900, .30 * much], [.05, 500, 0]]); },
+    flap(at, much) { for (let i = 0, t = at; i < 3; i++, t += between(.06, .10)) hush(t, 'lowpass', .8, [[0, 900, 0], [.006, 900, .8 * much], [.05, 380, 0]]); },
+  };
+  /** Wood bursting: a dry snap, now and then with a deep knock in the log and a patter of splinters after it. */
+  function crack(at, strength) {
+    const f = between(1100, 2600) * (1.25 - .5 * strength), a = .5 + 1.4 * strength; hush(at, 'bandpass', 1.3, [[0, f, 0], [.0008, f, a], [.007, f * .7, .30 * a], [.022, f * .45, 0]], hearthAt); hush(at, 'highpass', .7, [[0, 4200, 0], [.0006, 5200, .5 * a], [.004, 4200, 0]], hearthAt);
+    if (strength > .35) { hush(at, 'lowpass', 1.1, [[0, 420, 0], [.002, 360, 1.5 * strength], [.05, 170, .3 * strength], [.10, 120, 0]], hearthAt); for (let i = whole(2, 6), t = at + .03; i > 0; i--, t += between(.015, .11)) { const h = between(2600, 7000), b = between(.12, .5) * strength; hush(t, 'bandpass', 2.4, [[0, h, 0], [.0007, h, b], [.006, h * .8, 0]], hearthAt); } }
+  }
+  const place = (node, x, y, z, at) => { if (node.positionX) { set(node.positionX, x, at, .05); set(node.positionY, y, at, .05); set(node.positionZ, z, at, .05); } else node.setPosition?.(x, y, z); };
+  /** `flames` and `coals` 0 to about 1; the fire's place and the camera's position and axes. */
+  function hearthSound(at, { flames, coals, spot, camera, gust = 0 }) {
+    const quick = .06; set(fireGain.gain, Math.min(1.3, flames) * (.62 + .25 * Math.min(1, gust)), at, quick); set(roarTone.frequency, 120 + 120 * flames + 60 * gust, at, quick); set(flutter.gain, .05 + .16 * flames * flames, at, quick); set(glowGain.gain, .05 * coals + .045 * Math.min(1, flames), at, .5);
+    place(hearthAt, spot.x, spot.y, spot.z, at); const e = camera.matrixWorld.elements, l = ctx.listener, p = camera.position; if (l.positionX) { for (const [k, v] of [['positionX', p.x], ['positionY', p.y], ['positionZ', p.z], ['forwardX', -e[8]], ['forwardY', -e[9]], ['forwardZ', -e[10]], ['upX', e[4]], ['upY', e[5]], ['upZ', e[6]]]) set(l[k], v, at, .05); } else { l.setPosition?.(p.x, p.y, p.z); l.setOrientation?.(-e[8], -e[9], -e[10], e[4], e[5], e[6]); }
+  }
   // Who sings when, and how long they rest between songs.
   const due = {}, casts = {
     warbler: s => [s.light * (1 - s.rain), 11, 26], tit: s => [s.light * (1 - s.rain), 8, 21], whiteeye: s => [s.light * (1 - s.rain) * (1 - s.dusk), 13, 34], sparrow: s => [s.light * (1 - s.rain * .7), 5, 15], dove: s => [s.light * (1 - s.rain), 28, 60],
@@ -139,7 +175,7 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
       const pan = Math.sin(rand() * TAU - yaw) * .85; songs[name](at + .05, { pan: name === 'plop' ? bearing * .7 : pan, far: between(.25, .95) });
     }
   }
-  return { tick, songs, footstep, master, hall };
+  return { tick, songs, footstep, tackle, crack, hearthSound, master, hall };
 }
 
 /** The live soundscape: silent until the first touch, quiet under music, asleep in a hidden tab. */
@@ -169,8 +205,11 @@ export function makeAmbience() {
     footstep(soaked) { if (nature && on && ctx.state === 'running') nature.footstep(ctx.currentTime + .01, soaked); },
     /** Lightning's other half, once it has travelled here. */
     thunder(bolt) { if (people && on && ctx.state === 'running') people.thunder(bolt); },
+    tackle(kind, much = 1) { if (nature && on && ctx.state === 'running') nature.tackle[kind](ctx.currentTime + .005, much); },
+    crack(strength) { if (nature && on && ctx.state === 'running') nature.crack(ctx.currentTime + .005, strength); },
     update(dt, state) {
-      if (!nature || !on || ctx.state !== 'running' || (since += dt) < .125) return; since = 0;
+      if (!nature || !on || ctx.state !== 'running') return; if (state.fire) nature.hearthSound(ctx.currentTime, { ...state.fire, camera: state.camera, gust: state.gust });
+      if ((since += dt) < .125) return; since = 0;
       const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
       for (let k = -4; k <= 4; k++) { const z = clamp(p.z + k * 4, -70, 45), x = riverX(z), w = riverWidth(z), dx = Math.sign(x - p.x) * Math.max(0, Math.abs(x - p.x) - w), d = Math.hypot(dx, z - p.z); if (d < best) { best = d; bx = dx; bz = z - p.z; } }
       const length = Math.hypot(bx, bz) || 1, home = 1 / (1 + (Math.hypot(p.x + 18, p.z + 17) / 11) ** 2);

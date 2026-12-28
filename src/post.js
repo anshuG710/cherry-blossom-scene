@@ -16,7 +16,7 @@ export function makePost(renderer, scene, camera) {
   const main = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(1, 1, THREE.UnsignedIntType) });
   const shade = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }), rays = half(), beams = half(), blur = half(), mips = Array.from({ length: 6 }, () => half());
   const lens = { value: new THREE.Vector2() }, range2 = { value: new THREE.Vector2() }, texel = { value: new THREE.Vector2() }, depth = { value: main.depthTexture };
-  const settings = { bloom: .3, exposure: 1, saturation: 1, night: 0, rays: .5, ao: 1, murk: 0, blur: 0, focus: 20, grain: 1 };
+  const settings = { bloom: .3, exposure: 1, saturation: 1, night: 0, rays: .5, ao: 1, murk: 0, blur: 0, focus: 20, grain: 1, heat: null };        // heat: { x, y, z, tall, strength } of a fire whose hot air shimmers
 
   const occlusion = pass(`varying vec2 vUv;uniform float reach;${depthGLSL}${hashGLSL}
     void main(){vec3 p=viewAt(vUv);float z=-p.z;if(z>95.){gl_FragColor=vec4(1.);return;}
@@ -44,16 +44,19 @@ export function makePost(renderer, scene, camera) {
       float reach=z>z0?min(c,c0*1.6):c;float w=smoothstep(r-.12,r+.12,reach);vec3 s=min(texture2D(map,uv).rgb,vec3(30.));w*=1.+dot(s,vec3(.12));sum+=s*w;total+=w;}
      gl_FragColor=vec4(sum/total,1.);}`, { map: { value: main.texture }, depth, lens, range2, texel, aperture: { value: 0 }, focus: { value: 20 } });
   const finish = pass(`varying vec2 vUv;uniform sampler2D map;uniform sampler2D ao;uniform sampler2D glow;uniform sampler2D shafts;uniform vec2 texel;uniform float bloom,exposure,saturation,time,aoAmount,murk,shaftAmount,grain;${depthGLSL}${hashGLSL}
-    uniform float toneMappingExposure;
+    uniform float toneMappingExposure;uniform vec4 heat;uniform float heatFar;
     ${'${TONE}'}
     // Film grain from an integer hash: float hashes leave faint columns in clear sky.
     float grains(){uvec3 v=uvec3(uint(gl_FragCoord.x),uint(gl_FragCoord.y),uint(fract(time)*4096.))*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;return (float(v.x>>8u)+float(v.y>>8u))/16777216.-1.;}
     float softAO(){ // depth-aware upsample of the half-resolution occlusion
       float z=viewZ(texture2D(depth,vUv).r),sum=0.,w=0.;for(int x=-2;x<=2;x++)for(int y=-2;y<=2;y++){vec2 q=vUv+(vec2(float(x),float(y))+.0)*texel*2.;float k=exp(-abs(viewZ(texture2D(depth,q).r)-z)*(6./(1.+z*.12)))+1e-4;sum+=texture2D(ao,q).r*k;w+=k;}return sum/w;}
+    // Hot air is thinner and bends the light: what lies behind the fire wavers in rising streaks, what stands before it does not.
+    vec2 through(vec2 uv){if(heat.w<=0.)return uv;vec2 d=(uv-heat.xy)*vec2(lens.x/lens.y,1.)/heat.z;float near=exp(-d.x*d.x*(5.-1.5*d.y))*smoothstep(-1.,-.35,d.y)*smoothstep(1.35,.0,d.y);if(near<.02||viewZ(texture2D(depth,uv).r)<heatFar)return uv;
+     vec2 q=vec2(d.x*6.,d.y*2.6-time*2.4);vec2 off=vec2(vnoise(q)+.5*vnoise(q*2.3+7.)-.75,vnoise(q+vec2(31.,4.))+.5*vnoise(q*2.3+19.)-.75)*vec2(lens.y/lens.x,.7)*heat.w*heat.z*near;vec2 to=uv+off;return viewZ(texture2D(depth,to).r)<heatFar?uv:to;}
     void main(){
-      vec3 c=texture2D(map,vUv).rgb;
+      vec2 spot=through(vUv);vec3 c=texture2D(map,spot).rgb;
       #ifdef SHARPEN
-      vec3 a=texture2D(map,vUv+vec2(texel.x,0.)).rgb,b=texture2D(map,vUv-vec2(texel.x,0.)).rgb,d=texture2D(map,vUv+vec2(0.,texel.y)).rgb,e=texture2D(map,vUv-vec2(0.,texel.y)).rgb;
+      vec3 a=texture2D(map,spot+vec2(texel.x,0.)).rgb,b=texture2D(map,spot-vec2(texel.x,0.)).rgb,d=texture2D(map,spot+vec2(0.,texel.y)).rgb,e=texture2D(map,spot-vec2(0.,texel.y)).rgb;
       vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e)));c=clamp(c+(c-(a+b+d+e)*.25)*.32,lo,hi);
       #endif
       if(aoAmount>0.){float k=mix(1.,softAO(),exp(-viewZ(texture2D(depth,vUv).r)*murk));   // mist in front of a dark corner lights it up again
@@ -65,7 +68,7 @@ export function makePost(renderer, scene, camera) {
       c=pow(c,vec3(1./2.2));
       c+=grains()*.011*grain*(1.-.6*l);
       gl_FragColor=vec4(clamp(c,0.,1.),1.);}`.replace('${TONE}', filmCurve()),
-  { map: { value: main.texture }, ao: { value: shade.texture }, glow: { value: mips[0].texture }, shafts: { value: rays.texture }, depth, lens, range2, texel: { value: new THREE.Vector2() }, bloom: { value: .1 }, exposure: { value: 1 }, saturation: { value: 1 }, ...gradeUniforms, time: { value: 0 }, aoAmount: { value: 1 }, murk: { value: 0 }, shaftAmount: { value: 0 }, grain: { value: 1 }, toneMappingExposure: { value: 1 } });
+  { map: { value: main.texture }, ao: { value: shade.texture }, glow: { value: mips[0].texture }, shafts: { value: rays.texture }, depth, lens, range2, texel: { value: new THREE.Vector2() }, bloom: { value: .1 }, exposure: { value: 1 }, saturation: { value: 1 }, ...gradeUniforms, time: { value: 0 }, aoAmount: { value: 1 }, murk: { value: 0 }, shaftAmount: { value: 0 }, grain: { value: 1 }, heat: { value: new THREE.Vector4() }, heatFar: { value: 1 }, toneMappingExposure: { value: 1 } });
   finish.defines = { SHARPEN: 1 };
 
   // One pixel that answers "how far away is what I am pointing at?" for tap-to-focus.
@@ -96,6 +99,7 @@ export function makePost(renderer, scene, camera) {
     const visible = facing > 0 ? THREE.MathUtils.smoothstep(facing, .25, .7) : 0; finish.uniforms.shaftAmount.value = settings.rays * visible;
     if (visible * settings.rays > .001) { shaft.uniforms.sun.value.set(sun.x * .5 + .5, sun.y * .5 + .5, 1); draw(shaft, beams); comb.uniforms.map.value = beams.texture; draw(comb, rays); }
     const u = finish.uniforms; u.map.value = picture; u.bloom.value = settings.bloom; u.exposure.value = settings.exposure; u.saturation.value = settings.saturation; u.time.value = time; u.aoAmount.value = settings.ao; u.murk.value = settings.murk; u.grain.value = settings.grain;
+    u.heat.value.w = 0; if (settings.heat?.strength > .02) { const { x, y, z, tall, strength } = settings.heat; ahead.set(x, y, z); const far = ahead.distanceTo(camera.position); ahead.project(camera); if (ahead.z < 1 && far < 30) { u.heat.value.set(ahead.x * .5 + .5, ahead.y * .5 + .5, tall / (2 * t * far), .035 * Math.min(1, strength)); u.heatFar.value = Math.max(.2, far - .45); } }
     draw(finish, null); renderer.shadowMap.autoUpdate = shadows;
   }
   const spare = []; function scratch(i) { const m = mips[i]; spare[i] ||= half(); if (spare[i].width !== m.width || spare[i].height !== m.height) spare[i].setSize(m.width, m.height); return spare[i]; }
