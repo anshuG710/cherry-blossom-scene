@@ -12,7 +12,7 @@ import { makeSkewers, BITES, NEAR } from '../skewers.js';
 import { ANGLE, STRIDE, LINE, layRod, layLine, footing } from '../fishing.js';
 import { KNEEL } from '../cookout.js';
 import { isKoi } from '../angling.js';
-import { DEVOUT, PALMS } from '../village/devotee.js';
+import { DEVOUT, PALMS, MOMENT } from '../village/devotee.js';
 import { spring } from '../springs.js';
 import { ONTHEWAY, shirtOf } from './wire.js';
 
@@ -21,8 +21,6 @@ const LATE = .32;                                              // seconds behind
 const SPEED = 3.2;                                             // metres a second at which walking.js takes its steps
 const swing = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 /** Where the fish is held in these phases, and the rod lies on its rest. */
-/** When the bell sounds, the lamp burns, the leaf floats: seconds into it, as in village/devotee.js. */
-const MOMENT = { ring: .75, light: 1.7, offer: 1.6, pray: 3.4, float: 2 };
 const LAID = { take: [0, 1.15], land: [0, 99], hold: [0, 99], keep: [0, 99], free: [0, 2.35] };
 
 export function makeFriend(id, name, { scene, benches, stream, river, ecosystem, dress = () => {}, sound = () => {}, onFire = () => {}, onTemple = () => {} }) {

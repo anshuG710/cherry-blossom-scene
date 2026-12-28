@@ -2,11 +2,12 @@
 import assert from 'node:assert/strict';
 import { hangBell, verse, singingMouth, BAR, BEAT, DRUM, CYMBAL, SCALE } from '../src/village/bells.js';
 import { createWorld } from '../src/village/world.js';
-import { devote } from '../src/village/devotee.js';
+import { devote, MOMENT } from '../src/village/devotee.js';
+import { places } from '../src/village/spots.js';
 import { guestOf, known } from '../src/village/guest.js';
 import { keeper, faith, rounds, RACK } from '../src/village/puja.js';
-import { sites, shrineOpen, toLocal } from '../src/village/plan.js';
-import { canWalk } from '../src/navigation.js';
+import { sites, shrine, shrineOpen, toLocal, toWorld } from '../src/village/plan.js';
+import { canWalk, walkingPath } from '../src/navigation.js';
 
 { // Two pendulums on one hook.
   const run = (bell, seconds, wind = 0) => { const hits = []; let far = 0; for (let i = 0; i < seconds * 60; i++) { hits.push(...bell.swing(1 / 60, wind)); far = Math.max(far, Math.abs(bell.state.at)); } return { hits, far }; };
@@ -19,10 +20,16 @@ import { canWalk } from '../src/navigation.js';
 { // Going round keeps the god on the right, on ground one can walk.
   const way = rounds(1).map(p => toLocal(sites.mandir, p.x, p.z)); let sum = 0; for (let i = 0; i < 4; i++) { const a = way[i], b = way[(i + 1) % 4]; sum += Math.atan2(a.x * b.z - a.z * b.x, a.x * b.x + a.z * b.z); } assert(sum > 6 || sum < -6); for (const p of rounds(1)) assert(canWalk(p.x, p.z), 'the gallery is open all round'); assert(!shrineOpen(0, 0), 'nobody walks through the god'); }
 
+{ // Visitors pray and lay down flowers on their knees right before the door, not somewhere along the wall.
+  const spots = places().mandir.spots, kneel = spots.filter(s => s.tag === 'kneel'), at = s => toLocal(sites.mandir, s.x, s.z), [best] = kneel; assert(Math.abs(at(best).x) < .01 && at(best).z - shrine.room < .8, 'the first place is in the middle, at the door'); assert(Math.cos(best.turn - sites.mandir.angle - Math.PI) > .999, 'facing the god');
+  for (const s of kneel) { assert(s.kept && canWalk(s.x, s.z)); const p = at(s), a = s.turn - sites.mandir.angle, k = (p.z - shrine.room) / -Math.cos(a); assert(Math.abs(p.x + Math.sin(a) * k) < shrine.door, 'everyone who kneels looks in at the door'); }
+  for (const s of spots) if (!s.kept && s.tag !== 'kneel') assert(Math.hypot(s.x - best.x, s.z - best.z) > .75, `the village leaves the middle free (${s.tag})`);
+  for (const [x, z] of [[-1.85, 2.24], [1.85, 2.24], [-2.1, -2.1], [-4.2, 4.9], [0, 9]]) { const from = toWorld(sites.mandir, x, z); assert(walkingPath(from, best).length, `there is a way to the door from ${x}, ${z}`); } assert(MOMENT.offer > 2 && MOMENT.pray > 2, 'on their knees before the flowers lie there'); }
+
 // ── Eight days, a minute at a time ───────────────────────────────────────────
 const w = createWorld(7), k = w.mandir, m = w.market, seen = new Set(); let woken = 0, held = 0, most = 0, clapped = 0, sang = 0, alms = 0, early = 24, lowest = 1, atHome = null; w.climate.pinned = 'clear';
 for (let d = 0; d < 8; d++) { let up = false, lit = false; const was = k.alms?.day; for (let i = 0; i < 1440; i++) {
-  w.advance(1); for (const p of w.people) if (p.plan && p.doing) seen.add(p.plan.label); if (!up && k.woken === w.now.day) { up = true; woken++; early = Math.min(early, w.now.hour); } if (k.aarti && !lit) { lit = true; held++; assert(w.now.hour >= 17.9 && w.now.hour < 18.6, `the lamps are swung at dusk (${w.now.hour.toFixed(1)})`); assert(k.lamp > .9 && k.incense > .9); }
+  w.advance(1); for (const p of w.people) if (p.plan && p.doing) { seen.add(p.plan.label); assert(p.at !== 'mandir' || places().mandir.spots[p.spot]?.tag !== 'kneel', 'nobody from the village kneels in the visitor’s place'); } if (!up && k.woken === w.now.day) { up = true; woken++; early = Math.min(early, w.now.hour); } if (k.aarti && !lit) { lit = true; held++; assert(w.now.hour >= 17.9 && w.now.hour < 18.6, `the lamps are swung at dusk (${w.now.hour.toFixed(1)})`); assert(k.lamp > .9 && k.incense > .9); }
   most = Math.max(most, w.people.filter(p => p.at === 'mandir' && p.doing && !p.moving).length); clapped = Math.max(clapped, w.people.filter(p => p.pose === 'clapping').length); sang = Math.max(sang, w.people.filter(p => ['singing', 'madal', 'jhyali'].includes(p.pose) && p.doing).length); assert(k.rack <= RACK && k.flowers <= 1 && k.lamp <= 1); }
   if (k.alms && k.alms.day !== was) { alms++; atHome = k.alms; } }
 assert(woken >= 7 && early > 4.5 && early < 7.5, `the god is woken before the village (${woken} days, ${early.toFixed(1)} h)`); assert(held >= 7, `there is aarti every evening (${held})`); assert(most >= 5, `people come (${most})`); assert(clapped >= 2 && sang >= 3, `and sing (${clapped}, ${sang})`); assert(k.rung > 60 && k.came > 40);

@@ -151,20 +151,23 @@ export function makeListener(bench, look = {}) {
   /** Where the lips are, in the valley. */
   const mouth = into => root.localToWorld(into.set(0, -.062, .118).applyQuaternion(bones[HEAD].quaternion).add(bones[HEAD].position).add(v2.copy(worn).applyQuaternion(bones[HEAD].quaternion)));
   /**
-   * The angler. `p` says how far they kneel, lean, twist and look; `wrists` are two points in the visitor's own space, right
+   * The angler. `p` says how far they kneel, lean, twist and look, and with `both` whether the second knee follows and they sit on their heels; `wrists` are two points in the visitor's own space, right
    * hand first; `floor(x, z)` is the height of the bank under each foot. From 0 to 1 `p.step` carries them `stride` metres
    * forward, left foot first, while the root glides along evenly. Returns how far each hand fell short of its goal.
    */
+  const HEELS = [.33, -.15, -.24];                             // sitting on them: height and place of the hips, and of the ankles
   const posed = (o, i) => o?.isQuaternion ? qHand.copy(qTorso).multiply(o) : o ? flat[i] : qTorso, qHand = new THREE.Quaternion();
   function angle(p, wristGoals, floor, open, stride = .4) {
-    headphones.visible = false; const k = smooth(p.kneel), idle = performance.now() * .001, breath = Math.sin(idle * 1.5) * .009;
-    hip.set(p.sway, lerp(1.022 - p.brace * .07, .44 - p.brace * .07, k), lerp(-.03 - p.brace * .05, .02 + p.brace * .10, k)); turn(qPelvis, .10 * p.lean + .30 * k, p.twist * .35, 0);
+    headphones.visible = false; const k = smooth(p.kneel), low = smooth(p.both ?? 0) * k, idle = performance.now() * .001, breath = Math.sin(idle * 1.5) * .009;
+    hip.set(p.sway, lerp(1.022 - p.brace * .07, .44 - p.brace * .07, k), lerp(-.03 - p.brace * .05, .02 + p.brace * .10, k)); hip.y = lerp(hip.y, HEELS[0], low); hip.z = lerp(hip.z, HEELS[1], low); turn(qPelvis, .10 * p.lean + .30 * k * (1 - low), p.twist * .35, 0);
     turn(qTorso, p.lean, p.twist, p.tilt); turn(qHead, p.nod, p.look + Math.sin(idle * .37) * .03, 0); busy = true; manners(); trunk(breath, 0);
     // Right foot half a step back; kneeling, that knee goes to the ground.
     const walk = [smooth(p.step * 1.8 - .8), smooth(p.step * 1.8)], [zR, zL] = walk.map(w => (w - p.step) * stride), [upR, upL] = walk.map(w => Math.sin(w * Math.PI) * .07);
     const near = floor(.14, .20 + .12 * k + zL), far = floor(-.15, -.16 - .15 * k + zR), ground = Math.min(near, far) * (1 - k) * .5 + floor(-.1, .05) * k; hip.y += ground; trunk(breath, 0);
-    leg(1, goal.set(lerp(.14, .15, k), .128 + near + upL, lerp(.17, .30, k) + p.brace * .05 * (1 - k) + zL), 0, .2 + .2 * k);
-    leg(-1, goal.set(-.15, .128 + far - .02 * k + upR, lerp(-.17, -.31, k) - p.brace * .09 * (1 - k) + zR), .22 * p.brace * (1 - k) + 1.05 * k, .3, lerp(.15, -1.6, k));
+    // On both knees the shins lie flat behind, soles up; while a foot turns over it is lifted clear of the floor.
+    const over = Math.sin(low * Math.PI), sole = floor(0, -.3) + .075;
+    leg(1, goal.set(lerp(lerp(.14, .15, k), .09, low), lerp(.128 + near + upL, sole, low) + over * .10, lerp(lerp(.17, .30, k) + p.brace * .05 * (1 - k) + zL, HEELS[2], low)), 2.8 * low, .2 + .2 * k - .15 * low, lerp(.15, -.75, low));
+    leg(-1, goal.set(lerp(-.15, -.09, low), lerp(.128 + far - .02 * k + upR, sole, low) + over * .06, lerp(lerp(-.17, -.31, k) - p.brace * .09 * (1 - k) + zR, HEELS[2], low)), lerp(.22 * p.brace * (1 - k) + 1.05 * k, 2.8, low), lerp(.3, .25, low), lerp(lerp(.15, -1.6, k), -.75, low));
     for (const s of [-1, 1]) { const i = side(s), end = arm(s, wristGoals[i], lerp(.55, .8, k), posed(Array.isArray(open) ? open[i] : open, i)); gap[i].subVectors(end, wristGoals[i]); }
     busy = false; return gap;
   }
