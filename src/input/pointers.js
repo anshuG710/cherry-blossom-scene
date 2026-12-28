@@ -4,6 +4,7 @@
 // The listeners only add up what happened. What it means – turning, zooming, picking what lies under a tap – is worked out
 // once per frame (`take`), so a mouse that reports a thousand times a second costs no more than one that reports sixty.
 import { makeLock } from './lock.js';
+import { notched } from './touchpad.js';
 
 const TAP = 7, QUICK = 350, EDGE = 26, GLIDE = 420;             // pixels a tap may wander; ms a click may last while captured; the rim that keeps turning, and how fast
 
@@ -34,7 +35,8 @@ export function watchPointers({ canvas, win, doc, settings, ask, heard = () => {
   /** No button down: the camera turns if whoever is walking has asked for that. */
   function hovering(event) {
     const { clientX: x, clientY: y } = event, last = at, mouse = (event.pointerType || 'mouse') === 'mouse'; if (!mouse) return; at = { x, y }; hover.over = event.target === canvas; hover.x = x; hover.y = y; hover.moved = true;
-    steering = hover.over && !event.buttons && roams(); if (!last || !steering) return; look.x += (x - last.x) * settings.pointer; look.y += (y - last.y) * settings.pointer;
+    // Somebody who walks steers wherever the pointer lies: it still rests on the Walk button they have just clicked.
+    steering = (hover.over || ask.striding()) && !event.buttons && roams(); if (!last || !steering) return; look.x += (x - last.x) * settings.pointer; look.y += (y - last.y) * settings.pointer;
   }
   const freely = () => settings.look === 'free' && ask.onFoot() && !lock.on && lock.refused, roams = () => settings.look !== 'drag' && ask.striding() || freely();
   // Only this event is sure to carry the movement of a captured pointer in every browser.
@@ -56,8 +58,14 @@ export function watchPointers({ canvas, win, doc, settings, ask, heard = () => {
   win.addEventListener('pointercancel', event => lift(event, true)); canvas.addEventListener('lostpointercapture', event => lift(event, true));
   doc.addEventListener('pointerout', event => { if (!event.relatedTarget && (event.pointerType || 'mouse') === 'mouse') { at = null; hover.over = false; hover.moved = true; } });
   canvas.addEventListener('contextmenu', event => event.preventDefault());
-  canvas.addEventListener('wheel', event => {
-    event.preventDefault(); heard(event, false); const step = event.deltaY * (event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 400 : 1) * (event.ctrlKey ? 5 : 1), here = lock.on ? centre() : { x: event.clientX, y: event.clientY };
+  /** A list under the pointer keeps its wheel. */
+  const scrolls = e => { for (; e?.parentElement; e = e.parentElement) if ((e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && /auto|scroll/.test(win.getComputedStyle(e).overflow)) return true; return false; };
+  // Up and down brings things closer. Two fingers sideways on a touchpad turn whoever is on foot.
+  win.addEventListener('wheel', event => {
+    if (event.target !== canvas && (!ask.striding() || scrolls(event.target))) return; event.preventDefault(); heard(event, false);
+    let { deltaX: x = 0, deltaY: y = 0 } = event; const unit = event.deltaMode === 1 ? 18 : event.deltaMode === 2 ? 400 : 1; if (event.shiftKey && !y && notched(event)) { y = x; x = 0; }       // Shift, for running, lays a mouse wheel on its side
+    if (Math.abs(x) > Math.abs(y) && ask.onFoot()) { look.x -= x * unit * settings.pointer; return; }
+    const step = y * unit * (event.ctrlKey ? 5 : 1), here = lock.on ? centre() : { x: event.clientX, y: event.clientY };
     wheel = { ...here, step: (wheel?.step ?? 0) + Math.min(.7, Math.max(-.7, -step * .0024)) };
   }, { passive: false });
   if (canvas.style) canvas.style.touchAction = 'none';

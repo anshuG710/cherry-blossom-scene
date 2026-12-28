@@ -32,7 +32,7 @@ export function makeWalking({ scene, camera, controls, input, avatar, onStart, o
     const { settings, device } = input, key = action => keyName(settings.keys(action)[0]);
     if (device === 'gamepad') return 'Left stick to walk · right stick to look · A to jump · RB to run';
     if (device === 'touch') return 'Joystick to walk, push it further to run · drag to look · tap the ground to go there';
-    const look = settings.look === 'drag' ? 'drag to look' : settings.look === 'free' ? 'click the scene to look around freely, Esc to stop' : 'move the pointer to look';
+    const look = settings.look === 'drag' ? 'drag to look' : settings.look === 'free' ? 'click the scene to look around freely, Esc to stop' : 'move the pointer to look · W twice to walk on without holding it';
     return `${['forward', 'left', 'back', 'right'].map(key).join('')} or arrows to walk · ${key('run')} to run · ${key('jump')} to jump · ${look}`;
   }
 
