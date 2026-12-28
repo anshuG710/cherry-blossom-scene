@@ -1,5 +1,5 @@
 import { ground, riverX, riverWidth } from './landscape.js';
-import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter } from './places.js';
+import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
 
 export const bridge = { z: 9, x: riverX(9), halfLength: riverWidth(9) + 4, halfWidth: 1.65 };
@@ -13,6 +13,8 @@ export function onBridge(x, z) {
   return Math.abs(x - bridge.x) <= bridge.halfLength && Math.abs(z - bridge.z) <= bridge.halfWidth;
 }
 export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : ground(x, z);
+/** Logs to sit on around the fire: where, seen from it, and which way they lie. */
+export const logs = [{ at: [0, -1.85], along: 0 }, { at: [-1.75, .1], along: Math.PI / 2 }];
 export function canWalk(x, z) {
   if (!Number.isFinite(x + z) || x < -42 || x > 44 || z < -48 || z > 40) return false;
   if (onBridge(x, z)) return Math.abs(z - bridge.z) < bridge.halfWidth - .3;
@@ -30,6 +32,8 @@ export function canWalk(x, z) {
   const gardenX=-18+Math.sin(.3)*5.8,gardenZ=-18+Math.cos(.3)*5.8;
   if(Math.abs(x-gardenX)<4.35&&z>gardenZ-1.85&&z<gardenZ+2.85)return false;
   for(const bench of benchPlaces){const dx=x-bench.x,dz=z-bench.z;const bx=dx*Math.cos(bench.angle)-dz*Math.sin(bench.angle),bz=dx*Math.sin(bench.angle)+dz*Math.cos(bench.angle);if(Math.abs(bx)<1.95&&Math.abs(bz)<.95)return false;}
+  if (Math.hypot(x - hearth.x, z - hearth.z) < .62) return false;
+  for (const { at: [left, front], along } of logs) { const p = byHearth(left, front), dx = Math.abs(x - p.x), dz = Math.abs(z - p.z), turned = Math.abs(Math.sin(hearth.yaw + along)) > .7; if ((turned ? dz : dx) < .82 && (turned ? dx : dz) < .34) return false; }
   // The deer shelters are open: only their posts and the back wall stand in the way.
   for(const shelter of shelterPlaces){const p=intoShelter(shelter,x,z);if(Math.abs(p.x)<shelterPosts.x+.3&&Math.abs(p.z+shelterPosts.z)<.3)return false;
     if(Math.hypot(Math.abs(p.x)-shelterPosts.x,Math.abs(p.z)-shelterPosts.z)<.3)return false;}

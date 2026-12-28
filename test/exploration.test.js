@@ -13,7 +13,10 @@ import { assetGeometry } from '../src/materials.js';
 import { visit, fishingPhase, hooks, newFight, fight, weigh, VARIETIES } from '../src/angling.js';
 import { fishingSpot } from '../src/fishing.js';
 import { koiGeometry } from '../src/koi.js';
-import { hutPlaces, benchPlaces, secondTree, torii, torches } from '../src/places.js';
+import { hutPlaces, benchPlaces, secondTree, torii, torches, hearth, byHearth } from '../src/places.js';
+import { makeGas, swirlBytes, BANDS } from '../src/gas.js';
+import { makeCombustion, onLog, FIREWOOD } from '../src/combustion.js';
+import { newRoast, roast, turnOver, advice, verdict, GOLDEN, DARK } from '../src/roast.js';
 import { riverX, riverWidth } from '../src/landscape.js';
 import { afterDark } from '../src/weather.js';
 
@@ -33,12 +36,29 @@ for(let seed=1;seed<=200;seed++){const plan=visit(dice(seed*97)),{bite,hold,arri
   assert.ok(arrive>1&&bite<20&&nibbles.every((t,i)=>t>arrive&&t<bite-.5&&(!i||t>nibbles[i-1]+.5)),'It arrives, nibbles now and then, and bites.');
   assert.equal(fishingPhase(arrive,plan),'waiting');assert.equal(fishingPhase(bite+.01,plan),'bite');assert.equal(fishingPhase(bite+hold,plan),'missed');if(nibbles.length)assert.equal(fishingPhase(nibbles[0]+.1,plan),'nibble');
   assert.ok(!hooks(bite-.5,plan)&&hooks(bite+.1,plan)&&!hooks(bite+hold+.1,plan));}
-assert.equal(VARIETIES.length,4);assert.ok(weigh(60)>3&&weigh(60)<4&&weigh(90)>11&&weigh(90)<13);
+assert.equal(VARIETIES.length, 7);assert.ok(weigh(60)>3&&weigh(60)<4&&weigh(90)>11&&weigh(90)<13);
 for(let x=-40;x<=42;x+=8)for(let z=-46;z<=38;z+=8){const from={x,z};if(!canWalk(x,z))continue;
   const spot=fishingSpot(from,[]);assert.ok(spot,'There is always somewhere to fish.');const {stand,out}=spot,at=reach=>Math.abs(stand.x+out.x*reach-riverX(stand.z+out.z*reach))-riverWidth(stand.z+out.z*reach);
   assert.ok(canWalk(stand.x,stand.z)&&at(0)>.5&&at(.4)>-.1&&at(4.5)<-2.5,'From dry ground the float lands well out in the water.');assert.equal(Math.sign(stand.x-riverX(stand.z)),Math.sign(from.x-riverX(from.z)),'Nobody has to cross the bridge for it.');
 }
 {const g=koiGeometry(),p=g.attributes.position;assert.ok(p.array.every(Number.isFinite)&&g.attributes.normal.array.every(Number.isFinite)&&g.index.array.every(i=>i<p.count)&&g.index.count/3<9000);g.computeBoundingBox();const size=g.boundingBox.getSize(new THREE.Vector3());assert.ok(size.z>1&&size.z<1.1&&size.x<.45&&size.y<.36,'The koi has the build of a koi.');}
+
+// The campfire: hot gas that rises and leans, wood that burns down, rain that puts it out, and a supper that needs patience.
+{const flame=(wind=0,flow=1,seconds=2.5)=>{const gas=makeGas({nx:18,ny:31,nz:18,h:1.12/18}),port=gas.port(0,.1,0),bytes=new Uint8Array(18*31*18*4);let x=0,power=0,tall=0,n=0;for(let t=0;t<seconds;t+=1/30){gas.release(port,flow,1/30,.6);gas.step(1/30,wind,0);if(t>1){x+=gas.state.x;power+=gas.state.power;tall=Math.max(tall,gas.state.tall);n++;}}gas.pack(bytes);return {gas,x:x/n,power:power/n,tall};};
+  const calm=flame(),windy=flame(1.4),strong=flame(0,1.8);assert.ok([calm,windy,strong].every(({gas})=>gas.fuel.every(Number.isFinite)&&gas.heat.every(Number.isFinite)&&gas.v.every(Number.isFinite)),'The gas stays finite.');
+  assert.ok(calm.power>0&&calm.tall>.25,'A lit port makes a flame that stands well above the wood.');assert.ok(Math.abs(calm.x)<.08&&windy.x>calm.x+.04,'Wind bends the flames its own way.');assert.ok(strong.power>calm.power,'More gas, more fire.');
+  const {low,high,bands}=calm.gas.state;assert.ok(low.every((v,i)=>v<high[i])&&bands.length===BANDS*4&&bands.every(Number.isFinite)&&bands.some((v,i)=>i%4===2&&v>0),'The outline encloses the flames.');const f=calm.gas.fuel,seen=calm.gas.heat;let outside=0;for(let j=0;j<31;j++)for(let k=0;k<18;k++)for(let i=0;i<18;i++){const c=i+18*(j+31*k);if(f[c]<.05||seen[c]<.25)continue;const h=1.12/18,y=(j-.5)*h,g=Math.max(0,Math.min(1,(y-low[1])/(high[1]-low[1])))*(BANDS-1),[a,b]=[Math.floor(g),Math.ceil(g)].map(q=>Math.hypot((i-8.5)*h-bands[q*4],(k-8.5)*h-bands[q*4+1])-bands[q*4+2]);if(Math.max(a,b)>h*.1)outside++;}assert.equal(outside,0,'No visible gas is cut off.');
+  for(let t=0;t<4;t+=1/30)calm.gas.step(1/30,0,0);assert.ok(calm.gas.state.power<calm.power*.02,'Without gas the flames die at once.');const {data,size}=swirlBytes();assert.equal(data.length,size**3*4);}
+{const burn=(seconds,air={},care=false,fire=makeCombustion(dice(11)))=>{fire.light();for(let t=0;t<seconds;t+=.05){if(care)fire.tend();fire.step(.05,air);}return fire;};
+  const early=burn(20),dry=burn(70),wet=burn(20);for(let t=0;t<50;t+=.05)wet.step(.05,{rain:1});assert.ok(early.power>.45,'It burns well after twenty seconds.');assert.ok(wet.power<dry.power*.85&&wet.steam>dry.steam,'Rain makes the fire smaller and lets it steam.');
+  assert.ok(dry.fuel<early.fuel&&dry.logs.every(({mass,char,heat,wet})=>[mass,char,heat/1.2,wet].every(v=>v>=0&&v<=1))&&dry.logs.some(log=>log.char>.2),'Wood chars and shrinks as it burns.');assert.ok(dry.coalHeat>.3&&dry.coals>early.coals,'It leaves glowing embers.');
+  const kept=burn(400,{},true);assert.ok(kept.burning&&kept.power>.2,'A fire that is looked after lasts for a long supper.');const cold=burn(1500);assert.ok(!cold.burning&&cold.power===0&&cold.ash>.1,'Left alone it burns out and leaves ash.');
+  const poor=burn(150),before=poor.fuel,i=poor.feed();assert.ok(poor.fuel>before&&poor.logs[i].mass===1,'A new log feeds it.');cold.light();for(let t=0;t<20;t+=.05)cold.step(.05,{});assert.ok(cold.burning&&cold.power>.4,'It can be lit again.');
+  for(const log of FIREWOOD)for(const mass of [1,.5,.1])for(const t of [0,.5,1])assert.ok(onLog(log,mass,t).every(Number.isFinite)&&onLog(log,mass,t)[1]>0&&Math.hypot(...onLog(log,mass,t))<.5,'Every log lies inside the ring, above the ground.');}
+{const cook=(heat,seconds,f=newRoast(30))=>{for(let t=0;t<seconds;t+=.05)roast(f,.05,heat);return f;},time=heat=>{const f=newRoast(30);let t=0;for(;t<200&&advice(f)==='wait';t+=.05)roast(f,.05,heat);return t;};
+  const usual=time(1.3);assert.ok(usual>8&&usual<18,`One side takes a while, but not an evening (${usual.toFixed(1)} s).`);assert.ok(time(.6)>usual*1.4,'By a small fire it takes longer.');assert.ok(cook(1.3,3).skin.left<=130&&cook(1.3,3).left===0,'A wet skin only steams at first.');assert.ok(cook(0,60).left===0,'No fire, no supper.');
+  const f=newRoast(30);cook(1.3,usual+1,f);assert.equal(advice(f),'turn');turnOver(f);cook(1.3,usual+2,f);assert.equal(advice(f),'ready');assert.match(verdict(f),/golden on both sides/);const slack=f.right;cook(1.3,4,f);assert.ok(f.right<DARK&&f.right>=slack,'Golden skin leaves some seconds before it is too dark.');cook(1.3,40,f);assert.equal(advice(f),'late');assert.match(verdict(f),/black|charcoal/);assert.ok(GOLDEN<DARK);}
+for(const [left,front] of [[0,-.98],[-.6,-.98]]){const p=byHearth(left,front);assert.ok(canWalk(p.x,p.z),'There is room to kneel by the fire.');}assert.ok(!canWalk(hearth.x,hearth.z),'Nobody walks through the fire.');
 for(const hut of hutPlaces){assert.equal(canWalk(hut.x,hut.z),false);assert.ok(Math.abs(hut.x-riverX(hut.z))>riverWidth(hut.z)+4);}
 assert.ok(Math.hypot(benchPlaces[1].x-secondTree.x,benchPlaces[1].z-secondTree.z)<3,'Far bench is under its tree.');
 

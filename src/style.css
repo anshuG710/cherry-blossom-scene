@@ -73,7 +73,7 @@ input[type=range]:disabled{opacity:.5}
 button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .toggle i{transform:translateX(11px)}
 
 /* ── Photo mode ── */
-.photo header,.photo .intro,.photo footer,.photo .dock,.photo .explore-tools,.photo #walk-pad,.photo .feature-card,.photo #activity-status,.photo .fishing-feedback{opacity:0!important;pointer-events:none!important;visibility:hidden}
+.photo header,.photo .intro,.photo footer,.photo .dock,.photo .explore-tools,.photo #walk-pad,.photo .feature-card,.photo #activity-status,.photo .fishing-pad{opacity:0!important;pointer-events:none!important;visibility:hidden}
 .photo #scene{cursor:crosshair}
 #photo-bar{position:fixed;z-index:8;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:10px 14px 10px 24px;border:1px solid var(--line);border-radius:42px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);animation:sheet .32s ease both}
 #photo-bar label{display:flex;flex-direction:column;gap:1px;width:138px;font-size:11.5px;color:var(--soft)}
@@ -145,20 +145,24 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 /* The ring around the button is the line: it fills and turns from green to red as the line tightens. */
 #fish-action{--ring:hsl(calc(128 - 128*var(--strain)) 62% 60%);position:relative;width:108px;height:108px;padding:0;border:0;border-radius:50%;color:var(--ink);background:conic-gradient(var(--ring) calc(var(--strain)*360deg),#fff4e03d 0);box-shadow:0 8px 30px #0b161666;font-family:inherit;font-size:14.5px;font-weight:500;line-height:1.15;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
 #fish-action span{position:absolute;inset:8px;display:grid;place-items:center;padding:0 12px;border-radius:50%;background:#fff4e0f0;transition:transform .12s,background .2s;pointer-events:none}
+#fish-other{min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:20px;background:var(--sheet);color:var(--cream);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font:500 13px/1 inherit;font-family:inherit;white-space:nowrap;cursor:pointer}#fish-other[hidden]{display:none}
+/* By the fire the ring browns with the fish: pale, golden, then black. */
+.cooking #fish-action{--ring:color-mix(in oklab,#f3dfb0,#d98a1f calc(min(var(--done,0),.8)*125%));}
 #fish-action:active span{transform:scale(.94)}#fish-action.busy{cursor:default}#fish-action.busy span{background:#fff4e066;color:#fff4e0b0}
 .bite #fish-action span{background:#ff9fb0;animation:bite .32s ease-in-out infinite alternate}.danger #fish-action span{background:#ffb09a}@keyframes bite{to{transform:scale(1.07)}}
 .fishing-pad meter{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.bite #fish-action span{animation:none}}
 @media(max-width:1180px){#walk-pad{bottom:92px}}
 @media(max-width:760px){
-  .explore-tools{top:72px;gap:6px}#walk-status{flex-basis:100%;font-size:11px;max-width:270px}
-  #walk-pad{bottom:96px;left:8px}#walk-pad small{display:none}
+  .explore-tools{top:72px;gap:6px}.explore-tools button{padding-inline:12px}#walk-status{flex-basis:100%;font-size:11px;max-width:270px}
+  #walk-pad{bottom:96px;left:8px;transition:opacity .4s,transform .4s}#walk-pad small{display:none}.angling:not(.walking) #walk-pad{opacity:.42;transform:scale(.62);transform-origin:left bottom}
   #bench-panel{left:12px;right:12px;top:124px;width:auto;max-height:calc(100dvh - 200px)}
   #activity-status{bottom:232px;font-size:12px}.angling #activity-status{top:128px;bottom:auto}.fishing-pad{right:16px;bottom:96px}
   .listening #walk-pad{bottom:266px;transform:scale(.66);transform-origin:left bottom}
   .walking .music-card{left:152px;right:10px;top:auto;bottom:96px;width:auto;padding:12px 14px 8px}.angling:not(.walking) .music-card{left:12px;right:12px;top:auto;bottom:218px;width:auto;padding:12px 14px 8px}:is(.walking,.angling) .music-card :is(#music-seek,.song-times,.volume-row,.feature-note){display:none}:is(.walking,.angling) .music-card .player-heading{margin:0}:is(.walking,.angling) .music-card h2{font-size:14px}:is(.walking,.angling) .music-card .transport{grid-template-columns:repeat(4,1fr);gap:0;margin:4px 0 0}:is(.walking,.angling) .music-card .transport>span{display:none}
  .listening .music-card{bottom:16px!important;top:auto!important;max-height:40dvh!important}
 }
+@media(max-width:345px){header{gap:6px}.top-right{gap:4px}.top-right .round{width:36px}.top-right .feature-button:not(.round):not(#music-open){padding:0 9px}#music-open{padding:0 11px 0 9px!important}.explore-tools{gap:5px}.explore-tools button{padding-inline:9px;font-size:12px}}
 @media(max-height:500px){.explore-tools{top:72px}#walk-pad{bottom:16px}}
 
 /* ── Phones and slow machines ──

@@ -29,31 +29,35 @@ function makePoles(scene, ember) {
   k.build(scene, { ...buildingMaterials(), ember });
 }
 
-const vertexShader = `attribute vec2 corner;attribute vec2 kind;varying vec2 at;varying vec2 what;varying float clear;varying float beat;
+const vertexShader = `attribute vec2 corner;attribute vec3 kind;varying vec2 at;varying vec2 what;varying float clear;varying float beat;
 #define QUICK_FOG
 ${hazeGLSL}${windGLSL}
 uniform sampler2D uNoise;uniform float burn;float grain(vec2 p){return textureLod(uNoise,p/64.,0.).r;}
 void main(){
- at=corner;what=kind;float seed=kind.y;vec3 p=position,wind=windAt(p.xz)*vec3(1.,0.,1.);
+ at=corner;what=kind.xy;float seed=kind.y,big=kind.z;vec3 p=position,wind=windAt(p.xz)*vec3(1.,0.,1.);
  vec3 right=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]),top=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
  clear=hazeAt(p-cameraPosition).a;beat=.74+.52*grain(vec2(uTime*3.1+seed*9.,seed*5.))+.18*(grain(vec2(uTime*9.7,seed*17.))-.5);
  if(kind.x<.5){                                                 // the flame: upright, but never edge-on when seen from above
   vec3 up=normalize(mix(vec3(0.,1.,0.),top,.35));
-  p+=right*corner.x*.36*mix(.45,1.,burn)+(up*corner.y*1.02*(.86+.16*beat)+wind*.30*pow(corner.y,1.6))*mix(.2,1.,burn);
- }else if(kind.x<1.5)p+=vec3(0.,.34,0.)+wind*.08+(right*corner.x+top*corner.y)*1.9;   // the glow around it
- else{                                                          // sparks: each rises, swirls, shrinks and goes out
+  p+=big*(right*corner.x*.36*mix(.45,1.,burn)+(up*corner.y*1.02*(.86+.16*beat)+wind*.30*pow(corner.y,1.6))*mix(.2,1.,burn));
+ }else if(kind.x<1.5)p+=vec3(0.,.34,0.)+wind*.08+(right*corner.x+top*corner.y)*1.9*big;   // the glow around it
+ else if(kind.x<2.5){                                           // sparks: each rises, swirls, shrinks and goes out
   float life=fract(uTime*(.30+.22*fract(seed*7.3))+seed*3.7),a=seed*40.+life*5.;at.y=life;
-  p+=vec3(cos(a),0.,sin(a))*(.05+.16*life)+vec3(0.,.25+life*1.55,0.)+wind*.75*pow(life,1.4)+(right*corner.x+top*corner.y)*.011*(1.-life*.7);
+  p+=vec3(cos(a),0.,sin(a))*(.05+.16*life)*big+vec3(0.,.25+life*1.55*big,0.)+wind*.75*pow(life,1.4)+(right*corner.x+top*corner.y)*.011*big*(1.-life*.7);
   beat=smoothstep(0.,.08,life)*pow(1.-life,1.5)*smoothstep(.4,1.,burn);
+ }else{                                                         // smoke: thin veils that widen as they climb and drift off
+  float life=fract(uTime*.085+seed),a=seed*50.+life*2.2;beat=smoothstep(0.,.16,life)*pow(1.-life,1.4);
+  p+=vec3(cos(a),0.,sin(a))*(.06+.30*life)+vec3(0.,.45+life*3.6,0.)+wind*1.9*pow(life,1.3)+(right*corner.x+top*corner.y)*(.16+.80*life);
  }
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
 }`;
-const fragmentShader = `varying vec2 at;varying vec2 what;varying float clear;varying float beat;uniform float uTime,burn,heat,glow;
+const fragmentShader = `varying vec2 at;varying vec2 what;varying float clear;varying float beat;uniform float uTime,burn,heat,glow;uniform vec4 smoke;
 uniform sampler2D uNoise;float grain(vec2 p){return textureLod(uNoise,p/64.,0.).r;}
 void main(){
  if(what.x>.5&&what.x<1.5){float r=length(at);gl_FragColor=vec4(vec3(1.,.47,.17)*glow*beat*clear*exp(-r*r*7.)*pow(max(0.,1.-r),2.),0.);return;}
  vec3 c;float cover=0.;
- if(what.x>1.5)c=vec3(1.,.42,.10)*heat*1.5*beat;
+ if(what.x>2.5){float r=length(at),veil=grain(at*1.3+vec2(what.y*37.,uTime*-.12))*.65+grain(at*3.4-vec2(what.y*11.,uTime*.2))*.35;cover=beat*smoke.a*smoothstep(1.,.0,r)*smoothstep(.20,.95,veil);c=smoke.rgb*cover;}
+ else if(what.x>1.5)c=vec3(1.,.42,.10)*heat*1.5*beat;
  else{
   // Hot gas climbs and tears: slow broad swings at the bottom, quick small ones towards the tip.
   float y=at.y,seed=what.y*31.,rise=uTime*1.55+seed;
@@ -71,30 +75,31 @@ void main(){
  gl_FragColor.a=cover;
 }`;
 
-function makeFlames(scene) {
-  const position = [], corner = [], kind = [], index = [], sparks = build.lite ? 9 : 18, rows = 8;
-  const quad = (root, type, seed, low, steps) => {
+/** `roots`: where flames stand: x y z, a seed, how `big`, and which of flame, glow, sparks and smoke rise there. */
+export function makeFlames(scene, roots, name = 'torch fire') {
+  const position = [], corner = [], kind = [], index = [], rows = 8;
+  const quad = (root, type, seed, low, steps, big) => {
     const first = position.length / 3;
-    for (let i = 0; i <= steps; i++) for (const side of [-1, 1]) { position.push(...root); corner.push(side, low + (1 - low) * i / steps); kind.push(type, seed); }
+    for (let i = 0; i <= steps; i++) for (const side of [-1, 1]) { position.push(...root); corner.push(side, low + (1 - low) * i / steps); kind.push(type, seed, big); }
     for (let i = 0; i < steps; i++) { const a = first + i * 2; index.push(a, a + 1, a + 3, a, a + 3, a + 2); }
   };
-  torches.forEach(({ x, z }, n) => {
-    const root = [x, ground(x, z) + HEARTH, z], seed = .19 + n * .43;
-    quad(root, 1, seed, -1, 1); quad(root, 0, seed, 0, rows);
-    for (let i = 0; i < sparks; i++) quad(root, 2, (i * .618 + seed) % 1, -1, 1);
-  });
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2)); g.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 2)); g.setIndex(index);
+  for (const { at, seed, big = 1, glow = true, flame = true, sparks = 0, smoke = 0 } of roots) {
+    for (let i = 0; i < smoke; i++) quad(at, 3, (i / smoke + seed) % 1, -1, 1, big);
+    if (glow) quad(at, 1, seed, -1, 1, big); if (flame) quad(at, 0, seed, 0, rows, big);
+    for (let i = 0; i < sparks; i++) quad(at, 2, (i * .618 + seed) % 1, -1, 1, big);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('corner', new THREE.Float32BufferAttribute(corner, 2)); g.setAttribute('kind', new THREE.Float32BufferAttribute(kind, 3)); g.setIndex(index);
   g.computeBoundingSphere(); g.boundingSphere.radius += 3;
   // Bright gas adds its light and hides a little of what is behind it, so a flame still shows against an evening sky.
   const material = new THREE.ShaderMaterial({ name: 'torch fire', vertexShader, fragmentShader, transparent: true, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide,
-    uniforms: { ...hazeFor(), uTime: shared.uTime, uWind: shared.uWind, uNoise: shared.uNoise, burn: { value: 0 }, heat: { value: 1.9 }, glow: { value: 0 } } });
-  const mesh = new THREE.Mesh(g, material); mesh.name = 'torch fire'; mesh.layers.set(2); mesh.renderOrder = 4; mesh.visible = false; scene.add(mesh);
+    uniforms: { ...hazeFor(), uTime: shared.uTime, uWind: shared.uWind, uNoise: shared.uNoise, burn: { value: 0 }, heat: { value: 1.9 }, glow: { value: 0 }, smoke: { value: new THREE.Vector4() } } });
+  const mesh = new THREE.Mesh(g, material); mesh.name = name; mesh.layers.set(2); mesh.renderOrder = 4; mesh.visible = false; scene.add(mesh);
   return mesh;
 }
 
 export function makeTorches(scene) {
   const ember = new THREE.MeshStandardMaterial({ color: '#1c1512', emissive: '#ff3c0a', emissiveIntensity: 0, roughness: 1, vertexColors: true });
-  makePoles(scene, ember); const flames = makeFlames(scene), { burn, glow } = flames.material.uniforms;
+  makePoles(scene, ember); const flames = makeFlames(scene, torches.map(({ x, z }, n) => ({ at: [x, ground(x, z) + HEARTH, z], seed: .19 + n * .43, sparks: build.lite ? 9 : 18 }))), { burn, glow } = flames.material.uniforms;
   return {
     lamps: torches.map(({ x, z }) => ({ x, y: ground(x, z) + HEARTH + .3, z, afterDark: true, power: .85, reach: 9, tall: 2.6, color: [1, .50, .19] })),
     /** `dark`: 0 by day, 1 at night. */
