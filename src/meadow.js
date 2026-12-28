@@ -15,7 +15,9 @@ const range = (a, b) => a + (b - a) * rand();
 // ── Grass ────────────────────────────────────────────────────────────────────
 // Blades live on a tile that wraps around the viewer: the meadow is endless, the cost is fixed.
 const bladeGLSL = `
-        vec2 root=(fract(spot.xy-focus/tile+.5)-.5)*tile+focus;
+        // Whole tiles from its own spot, never measured from the viewer: the last digits would change with every turn of the
+        // head, and the hashes below would make a new blade of them each frame.
+        vec2 root=(spot.xy-floor(spot.xy-focus/tile+.5))*tile;
         float bank=bankAt(root);vec4 plan=layoutAt(root);
         float outside=smoothstep(60.,64.,abs(root.x))+smoothstep(-72.,-76.,root.y)+smoothstep(48.,52.,root.y);plan=mix(plan,beyondPlan(root),clamp(outside,0.,1.));
         vec2 cellId=floor(root*1.35);vec2 lean=hash22(cellId)-.5;                          // tussocks share a lean and a height
