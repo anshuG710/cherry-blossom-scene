@@ -25,9 +25,24 @@ export function createWorld(seed = 20250404, saved = null) {
   };
   w.market.stock.woodyard = { wood: 260 }; for (const h of homes) w.market.stock[h.id].wood = 24;
   w.tell = (text, tone = '') => { w.news.unshift({ t: w.t, text, tone }); w.news.length = Math.min(w.news.length, 24); }; w.note = (p, text) => { p.log.unshift({ t: w.t, text }); p.log.length = Math.min(p.log.length, 6); }; w.earn = (to, yen, why) => pay(w.market, 'outside', to, yen, why);
-  if (saved?.v === SAVE) { for (const k of KEPT) if (k in saved) w[k] = saved[k]; chance.state.seed = saved.seed; for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); } }
+  const born = new Map(w.people.map(p => [p, new Set(Object.keys(p))])); if (saved?.v === SAVE) takeUp(w, saved);
   w.now = moment(w.t, w.lead, w.era); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); w.minuteAt = Math.floor(w.t); if (!saved) w.tell('The first cherries are open. There is frost some nights still, and nine paddies to turn.');
-  w.advance = minutes => advance(w, minutes); w.jump = minutes => { w.t += minutes; w.minuteAt = Math.floor(w.t); if (w.bus.next) w.bus.next += minutes; }; w.save = () => save(w); w.sums = () => sums(w); return w;
+  w.advance = minutes => advance(w, minutes); w.jump = minutes => { w.t += minutes; w.minuteAt = Math.floor(w.t); if (w.bus.next) w.bus.next += minutes; }; w.become = saved => become(w, saved, born); w.save = () => save(w); w.sums = () => sums(w); return w;
+}
+function takeUp(w, saved) {
+  for (const k of KEPT) if (k in saved) { if (w[k] && saved[k] && typeof w[k] === 'object') settle(w[k], saved[k]); else w[k] = saved[k]; } w.dice.state.seed = saved.seed;
+  for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); }
+  const { at, riders = [], left } = w.bus; for (const p of w.people) if (left?.includes(p.id) || (at !== 'home' && riders.includes(p.id))) Object.assign(p, { away: true, hidden: true });
+}
+/** Make `into` say what `from` says without replacing it, so that whoever holds a cow or a field goes on holding the right one. */
+function settle(into, from) {
+  if (Array.isArray(from)) into.length = Math.min(into.length, from.length); else for (const k in into) if (!(k in from)) delete into[k];
+  for (const k in from) { const a = into[k], b = from[k]; if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) settle(a, b); else into[k] = b; }
+}
+/** The same village on another day of its year. Whatever people were in the middle of is over. */
+function become(w, saved, born) {
+  if (saved?.v !== SAVE) return false; for (const p of w.people) { for (const k in p) if (!born.get(p).has(k)) delete p[k]; Object.assign(p, { pose: 'stand', talk: null, moving: false, pause: w.dice.next() * 14 }); }
+  takeUp(w, saved); Object.assign(w, { hold: null, carers: {}, drill: false, present: {}, minuteAt: Math.floor(w.t) }); w.now = moment(w.t, w.lead, w.era); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); return true;
 }
 function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden }) => ({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden })) }; }
 

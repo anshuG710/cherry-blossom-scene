@@ -121,6 +121,9 @@ async function texture(url, { srgb = false, repeat = false, mips = true, anisotr
 }
 const binary = async url => (await fetch(url)).arrayBuffer();
 
+/** The village as it stands on one morning of its year: see src/village/opening.js. */
+export const loadMorning = day => fetch(mornings[day]).then(r => { if (!r.ok) throw new Error(`morning ${day}: ${r.status}`); return r.json(); });
+
 /** Load what the first frame needs. `skyNames` picks the skies to wait for; the rest arrive through `sky()`. `morning`: the
  *  day of the village's year to open on, if any. */
 export async function loadAssets(skyNames, anisotropy, onProgress, morning = null) {
@@ -139,7 +142,7 @@ export async function loadAssets(skyNames, anisotropy, onProgress, morning = nul
   job(out.data, 'landNormal', texture(build.lite ? smallLandNormal : landNormal, { anisotropy })); job(out.data, 'landMask', texture(build.lite ? smallLandMask : landMask));
   job(out.data, 'open', texture(open, { mips: false }));
   job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin)); job(out.data, 'bodies', binary(villageBin)); job(out.data, 'props', binary(propsBin)); job(out.data, 'objects', texture(build.lite ? smallObjectsC : objectsC, { srgb: true, anisotropy: Math.min(4, anisotropy) })); job(out.data, 'objectSurface', texture(build.lite ? smallObjectsS : objectsS, { anisotropy: Math.min(4, anisotropy) }));
-  if (morning !== null) job(out.data, 'morning', fetch(mornings[morning]).then(r => r.json()).catch(() => null));                 // without it the village opens in April
+  if (morning !== null) job(out.data, 'morning', loadMorning(morning).catch(() => null));                 // without it the village opens in April
   await Promise.all(jobs);
   return out;
 }

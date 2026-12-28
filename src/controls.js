@@ -4,7 +4,7 @@ const $ = id => document.getElementById(id), clamp = THREE.MathUtils.clamp;
 const hourNow = day => day < .33 ? 'golden' : day < .57 ? 'noon' : day < .77 ? 'sunset' : day < .9 ? 'dusk' : 'night';
 
 /** The dock (hours, weather, finer controls), nature volume, and photo mode. */
-export function makeControls({ hours: clock, settings, weather, camera, controls, canvas, post, ambience, mobile, walking, snapshot, full }) {
+export function makeControls({ hours: clock, seasons, settings, weather, camera, controls, canvas, post, ambience, mobile, walking, snapshot, full }) {
   const dock = document.querySelector('.dock'), dayInput = $('day'), touch = matchMedia('(pointer: coarse)').matches;
   const glyph = (button, name) => button.querySelector('use').setAttribute('href', `#i-${name}`);
 
@@ -23,6 +23,11 @@ export function makeControls({ hours: clock, settings, weather, camera, controls
   for (const button of hours) button.addEventListener('click', () => { closePicks(); clock.travel(+button.dataset.day); show(); });
   const flow = document.querySelector('[data-flow]'); flow?.addEventListener('click', () => { closePicks(); clock.flow(); show(); }); clock.onChange(() => { flow?.setAttribute('aria-pressed', String(clock.state.flowing && !clock.state.travelling)); show(); }); flow?.setAttribute('aria-pressed', String(clock.state.flowing)); setInterval(() => { if (clock.state.flowing) show(); }, 1500);
   dayInput.addEventListener('input', show); show();
+
+  // ── Season: the whole valley goes there, and keeps its hour ──
+  const times = [...document.querySelectorAll('[data-season]')], showSeason = (now = seasons.chosen) => { for (const button of times) button.setAttribute('aria-pressed', String(button.dataset.season === now)); glyph(document.querySelector('#pick-season .pick-open'), now); };
+  for (const button of times) button.addEventListener('click', async () => { closePicks(); showSeason(button.dataset.season); const failed = !await seasons.choose(button.dataset.season) && !seasons.busy; showSeason(); if (failed) $('activity-status').textContent = 'That season could not be fetched. Please try again.'; });
+  setInterval(() => { if (!seasons.busy) showSeason(); }, 1500);
 
   // ── Weather ──
   const skies = [...document.querySelectorAll('[data-weather]')];
