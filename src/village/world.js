@@ -11,7 +11,8 @@ import { newMarket, pay, put, take, has, reprice, spoil, totalMoney, GOODS, DIET
 import { HOMES, PEOPLE, WAGES, isChild } from './people.js';
 import { places } from './spots.js';
 import { sites, hydrants, roadX } from './plan.js';
-import { newNeeds, movePerson, livePerson, mingle, larderDays } from './minds.js';
+import { newNeeds, movePerson, moveAll, livePerson, mingle, larderDays } from './minds.js';
+import { busPose } from './life-paths.js';
 
 export const SAVE = 3;
 const KEPT = ['t', 'climate', 'land', 'wild', 'herd', 'works', 'market', 'build', 'bonds', 'laundry', 'meals', 'toolkit', 'mended', 'treated', 'swept', 'news', 'bus', 'fire', 'fires', 'history', 'duckDay', 'lessons'];
@@ -36,11 +37,17 @@ function festivalOf(w) {
 }
 
 function advance(w, minutes) {
-  let left = minutes; while (left > 1e-9) {
-    const dt = Math.min(left, Math.max(1e-6, w.minuteAt + 1 - w.t)); left -= dt; w.t += dt;
-    for (const p of w.people) if (!p.away) movePerson(w, p, dt); moveBus(w, dt);
+  // Watched, people make room for each other a moment at a time; when time is skipped they take their paths by the minute.
+  const fine = minutes < .3; let left = minutes; while (left > 1e-9) {
+    const dt = Math.min(left, fine ? .05 : 1, Math.max(1e-6, w.minuteAt + 1 - w.t)); left -= dt; w.t += dt;
+    if (fine) moveAll(w, dt, guests(w, dt)); else for (const p of w.people) if (!p.away) movePerson(w, p, dt); moveBus(w, dt);
     if (w.t >= w.minuteAt + 1 - 1e-7) { w.minuteAt++; w.t = Math.max(w.t, w.minuteAt); minute(w); }
   }
+}
+const BUS = { long: 4.9 }, wheels = [0, 1, 2].map(() => ({ x: 0, z: 0, vx: 0, vz: 0, r: 1.12, guest: true, long: 1 }));
+/** Bodies nobody can tell what to do: the visitor, deer near the lanes, and the bus as three discs in a row. */
+function guests(w, dt) {
+  const list = [...(w.visitors ?? [])]; if (w.bus.at !== 'away' && w.bus.s < 60) { const p = busPose(w.bus); wheels.forEach((d, i) => { const x = p.x + Math.sin(p.yaw) * (i - 1) * BUS.long / 3, z = p.z + Math.cos(p.yaw) * (i - 1) * BUS.long / 3, near = Math.hypot(x - d.x, z - d.z) < 2 && dt > 1e-4; d.vx = near ? (x - d.x) / dt : 0; d.vz = near ? (z - d.z) / dt : 0; d.x = x; d.z = z; list.push(d); }); } return list;
 }
 function minute(w) {
   const before = w.now.day; w.now = moment(w.t); if (w.hold !== null) { w.now.hour = w.hold; w.now.minute = w.hold * 60; } w.signs = seasonSigns(w.now.turn); const m = w.minuteAt;
@@ -83,9 +90,11 @@ function burn(w) {
 
 // ── The bus: how things and people get in and out ────────────────────────────
 export const BUS_STOP = 26.4, busAt = s => ({ x: s < 23.6 ? 40.9 - .9 * smooth(0, 14, s) + (roadX(50) - 40) * smooth(14, 23.6, s) - .2 * Math.sin(s * .13) : roadX(BUS_STOP + s), z: BUS_STOP + s });
+/** Is anybody standing or walking just ahead of the bus? The driver waits for them, though not for ever. */
+function inTheWay(w, b, way) { const p = busPose(b), q = busPose({ ...b, s: Math.max(0, b.s + way * .6) }), l = Math.hypot(q.x - p.x, q.z - p.z) || 1, x = p.x + (q.x - p.x) / l * 3.3, z = p.z + (q.z - p.z) / l * 3.3, hit = o => Math.hypot(o.x - x, o.z - z) < 1.35; return w.people.some(o => !o.hidden && !o.away && hit(o)) || !!w.visitors?.some(hit); }
 function moveBus(w, dt) {
   const b = w.bus; if (b.at === 'home') { if (b.call) leave(w); return; } if (b.at === 'away') { b.wait -= dt; if (b.wait <= 0) { b.at = 'in'; b.s = 100; } return; }
-  const way = b.at === 'out' ? 1 : -1, slow = clamp(b.at === 'in' ? b.s / 18 : (b.s + 1) / 18, .12, 1); b.s += way * 9.5 * slow * dt; if (b.at === 'out' && b.s >= 100) { b.at = 'away'; b.wait = b.trip % 2 ? 62 : 40; trade(w); } else if (b.at === 'in' && b.s <= .05) arrive(w);
+  const way = b.at === 'out' ? 1 : -1, slow = clamp(b.at === 'in' ? b.s / 18 : (b.s + 1) / 18, .12, 1); const held = dt < .3 && b.s < 60 && inTheWay(w, b, way) && (b.held = (b.held ?? 0) + dt) < 3; if (!held && b.held > 0) b.held = b.held >= 3 ? 3 : 0; b.s += way * 9.5 * slow * dt * (held ? 0 : b.held >= 3 ? .25 : 1); if (b.at === 'out' && b.s >= 100) { b.at = 'away'; b.wait = b.trip % 2 ? 62 : 40; trade(w); } else if (b.at === 'in' && b.s <= .05) arrive(w);
 }
 function leave(w) {
   const b = w.bus, m = w.market, driver = w.people.find(p => p.id === b.call); b.call = null; if (w.works.bus < .25) { w.tell('The bus stayed home: not enough charge for the road.', 'bad'); return; } b.at = 'out'; b.s = 0; b.morning = w.now.hour < 12;

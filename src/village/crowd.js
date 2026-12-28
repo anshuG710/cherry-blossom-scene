@@ -96,6 +96,8 @@ export function makeCrowd(parent, world, tier) {
   }
   const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3();
   const api = { root, update, actors, onGreet: null, get shown() { return shown; }, mirror(on) { root.visible = !on; }, of: id => actors.find(a => a.p.id === id),
+    /** Would this step of the visitor's push into somebody? Stepping back from them is always possible. */
+    inTheWay: (from, to) => actors.some(a => { if (!a.seen || a.p.hidden || a.p.away) return false; const d = Math.hypot(a.x - to.x, a.z - to.z); return d < .46 && d < Math.hypot(a.x - from.x, a.z - from.z); }),
     /** The villager under a ray, if one is nearer than `limit`. */
     pick(raycaster, limit = 90) { let best = null, near = limit; for (const a of actors) { if (!a.seen || a.p.hidden || a.p.away) continue; const tall = a.size * 1.95; for (const f of [.25, .55, .85]) { hitSphere.set(ray.set(a.x, a.y + tall * f, a.z), Math.max(.30, a.near * .012)); if (raycaster.ray.intersectSphere(hitSphere, out)) { const d = out.distanceTo(raycaster.ray.origin); if (d < near) { near = d; best = a; } } } } return best; } };
   return api;

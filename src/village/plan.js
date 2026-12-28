@@ -23,7 +23,7 @@ const row = (n, from, to, make) => Array.from({ length: n }, (_, i) => make(from
 // w: width along the front, d: depth, floor: height of the floor over the ground, open: people are seen inside.
 // Public buildings keep a low floor and a ramp, so a wheelchair, a pram or a cane gets in as easily as anyone.
 export const sites = {
-  store: { name: 'Yorozuya general store', kind: 'shop', gap: [-4.1, 3.4], x: 33.8, z: .5, angle: S, w: 9, d: 7, floor: .2, open: true, load: .7,
+  store: { name: 'Yorozuya general store', kind: 'shop', gap: [-4.1, 3.4], door: 1.5, x: 33.8, z: .5, angle: S, w: 9, d: 7, floor: .2, open: true, load: .7,
     spots: [spot(2.6, .6, 0, 'stand', 'keeper'), spot(2.4, 2.3, N, 'stand', 'buyer'), spot(1.2, 2.5, N, 'stand', 'buyer'), spot(-1.4, 1.0, W, 'stand', 'buyer'), spot(-2.4, -1, 0, 'reach', 'stock')] },
   workshop: { name: 'Carpentry and smithy', kind: 'works', gap: [-3.4, 3.4], x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
     spots: [spot(-1.9, .5, N, 'hammer', 'work'), spot(1.7, .7, N, 'saw', 'work'), spot(0, 2.2, 0, 'stand', 'buyer')] },
@@ -61,10 +61,22 @@ for (const site of Object.values(sites)) if (site.kind === 'home') {
     spot(-f - .4, f + 1.5, .6, 'sit', 'step'), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
 }
 /** Where a building is entered, just outside the door. */
-const middle = s => s.gap ? (s.gap[0] + s.gap[1]) / 2 : 0;
+const middle = s => s.door ?? (s.gap ? (s.gap[0] + s.gap[1]) / 2 : 0);
 export const doorOf = id => { const s = sites[id]; return s.gate ?? toWorld(s, middle(s), (s.front ?? s.d / 2) + 1); };
 /** One step inside the door. */
 export const hallOf = id => { const s = sites[id]; return toWorld(s, middle(s), s.d / 2 - .7); };
+
+/** What stands in the way indoors, and by the shop's door outside it: x, z, width and depth in the building's own metres. */
+const HOUSEHOLD = [[-.2, -.2, 1.15, 1.15], [-2.9, -1.9, 1.2, .7], [-1.9, -2.75, 1.35, .6], [-3.9, 1.2, .3, 1.4], [2.95, -2.65, 2, .6]];
+export const furniture = {
+  store: [[-.7, -3.2, 7, .4], [-4.2, -.25, .4, 5.2], [-2.05, -.1, 1.95, 1.05], [2.6, 1.55, 2.4, .62], [3.65, .4, .5, 1.6], [-1.95, 4.12, 4.2, .6], [3, 4.05, .6, .6]],
+  workshop: [[-3, -2.2, 1.3, 1], [-1.9, -.35, .5, .5], [1.8, -.35, 2.6, .75], [3.4, .6, .6, 3], [-3.35, -.75, .5, .5], [-3.4, 1.2, .4, .4]],
+  hall: [[-4.2, -1.45, 2.9, .6], [-2.55, .1, .6, 2], [-.1, .35, 3.2, .74], [3.2, .35, 3, .74], [5.35, -.6, .5, 1], [-5.75, 1.4, .4, 1.8], [-4.3, 2.7, 3.4, .12], [5.7, 2.7, .6, .12]],
+  clinic: [[-3.6, -1.7, .95, 2], [-2.45, -1.75, 1.3, .6], [-4.05, .1, .5, .9], [2.7, .65, 2.7, .58], [2.75, -3.2, 3.2, .35], [4.25, -1.6, .35, 1.7], ...[-.6, .4, 1.4].map(x => [x, 1.75, .45, .45])],
+  school: [[-5.35, -1.5, .6, 1.1], ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => [x - .42, z, .52, .74])), [4.6, -3.2, 3, .35], [6.2, -2.2, .4, 1.9], [6.2, .1, .4, 1]],
+  firehouse: [[0, -.5, 1.6, 3.4], [2.4, -2.7, 1, .35]], mill: [[-1.2, -1.05, 1.5, 1.4], [.5, -1.4, .7, 2], [2.2, -1.3, .9, .6], [2.45, -2.2, .8, .3], [-1.9, 1.6, 1.5, .7]],
+  barn: [[-2.5, -2.2, 3.7, 2.5], [3.5, -2, 2.2, 2.7], [1.8, -1.4, 1.3, 1.3], [-1.8, 1, .8, .5], [3.8, 2.4, 1.4, .6]], recycling: [[0, -.95, 4.9, .75]], homeE1: HOUSEHOLD, homeE2: HOUSEHOLD,
+};
 
 // ── Working land ─────────────────────────────────────────────────────────────
 // Nine paddies step down from the western slope to the river. Each is a small basin behind a grassed bund.

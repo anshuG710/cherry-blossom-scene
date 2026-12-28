@@ -5,6 +5,9 @@ import { clamp, smooth } from './random.js';
 import { places } from './spots.js';
 import { findPath } from './paths.js';
 import { hallOf, sites, taps, parkBenches } from './plan.js';
+import { fromDoor, toDoor, throughRoom } from './indoors.js';
+import { walkTogether, setLeg } from './steer.js';
+import { canWalk, clearWalk } from '../navigation.js';
 import { ACTS, WORK } from './jobs.js';
 import { DIET, GOODS, has, take, put, pay } from './market.js';
 import { harsh } from './climate.js';
@@ -20,19 +23,20 @@ function road(a, b, wheels) {
   const key = `${a}>${b}${wheels ? 'w' : ''}`; if (roads.has(key)) return roads.get(key); const t = places(), A = t[a].gate, B = t[b].gate, path = findPath(A, B, { rough: wheels ? 5 : 1 }) ?? [B];
   roads.set(key, path); roads.set(`${b}>${a}${wheels ? 'w' : ''}`, [...path.slice(0, -1).reverse(), A]); return path;
 }
-/** All the points from where someone is to a spot: out through the door, along the ways, in through the next door. */
+/** From one point outdoors to another, round whatever stands between them. */
+const across = (a, b, wheels) => clearWalk(a, b) ? [{ x: b.x, z: b.z }] : [...(findPath(a, b, { rough: wheels ? 5 : 1 }) ?? []), { x: b.x, z: b.z }];
+/** All the points from where someone is to a spot: out through the door, along the ways, in through the next door. `exit` counts those up to the street. */
 export function route(p, at, spot) {
-  const t = places(), from = p.at && t[p.at], to = t[at], out = [], indoors = from && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !p.path?.length;
-  if (p.at === at && from && !(from.spots[p.spot]?.out || spot.out) && !p.path?.length) return [{ x: spot.x, z: spot.z }];
-  if (indoors) { if (!from.site.front) out.push(hallOf(p.at)); out.push(from.gate); } const free = !from || p.path?.length;
-  const start = free ? p : from.gate; if (!free && !indoors && p.at !== at) out.push(from.gate);
-  if (p.at !== at || free) out.push(...(free ? findPath(p, to.gate, { rough: p.wheels ? 5 : 1 }) ?? [to.gate] : road(p.at, at, p.wheels)));
-  if (to.indoor && !spot.out) { if (!to.site.front) out.push(hallOf(at)); out.push({ x: spot.x, z: spot.z }); }
-  else if (spot.out) { const way = findPath(p.at === at && !indoors ? p : to.gate, spot); out.push(...(way ?? []), { x: spot.x, z: spot.z }); }
-  else out.push({ x: spot.x, z: spot.z });
-  return out;
+  const t = places(), from = p.at && t[p.at], to = t[at], out = [], free = !from || !!p.path?.length, indoors = !free && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !(p.spot === -1 && !p.inside); let exit = 0;
+  if (p.at === at && !free) { if (indoors && !spot.out) return { path: throughRoom(at, p, spot), exit }; if (!to.indoor) return { path: to.field ? [{ x: spot.x, z: spot.z }] : across(p, spot, p.wheels), exit }; }
+  if (indoors) { if (from.site.open) out.push(...toDoor(p.at, p)); else if (!from.site.front) out.push(hallOf(p.at)); out.push(from.gate); exit = out.length; }
+  // Whoever is outdoors already sets off from where they stand; only fields and front steps are left by their gate.
+  const straight = !free && !indoors && !from.indoor && !from.field; if (!free && !indoors && !straight && p.at !== at) out.push(from.gate);
+  const start = out.length ? from.gate : p; if (p.at !== at || free) out.push(...(free || straight ? findPath(p, to.gate, { rough: p.wheels ? 5 : 1 }) ?? [to.gate] : road(p.at, at, p.wheels)));
+  const last = out.length ? out[out.length - 1] : start; if (to.indoor && !spot.out) { if (to.site.open) out.push(...fromDoor(at, spot)); else { if (!to.site.front) out.push(hallOf(at)); out.push({ x: spot.x, z: spot.z }); } }
+  else if (to.field) out.push({ x: spot.x, z: spot.z }); else out.push(...across(last, spot, p.wheels));
+  return { path: out, exit };
 }
-const lengthOf = (p, path) => { let l = 0, a = p; for (const b of path) { l += Math.hypot(b.x - a.x, b.z - a.z); a = b; } return l; };
 export function pace(w, p) {
   const urge = p.plan?.kind === 'alarm' ? 2.1 : p.plan?.kind === 'play' || (isChild(p) && p.age < 12 && p.needs.fun > .6 && !p.carry) ? 1.35 : 1, age = p.wheels ? .85 : p.age > 72 ? .62 : p.age > 60 ? .85 : p.age < 9 ? .85 : 1;
   return 2.7 * age * urge * (p.carry && p.carry.kg > 12 ? .82 : 1) * (1 - w.climate.snow * .3) * (w.climate.rain > .5 && !p.wheels ? 1.12 : 1) * (.8 + .2 * p.health);
@@ -40,32 +44,77 @@ export function pace(w, p) {
 
 // ── Finding a free spot ──────────────────────────────────────────────────────
 function findSpot(w, p, at, tag) {
-  const place = places()[at]; if (!place) return null; const busy = new Set(); for (const q of w.people) if (q !== p && (q.toAt ?? q.at) === at) busy.add(q.toSpot ?? q.spot);
-  if (tag === 'door') return { i: -1, spot: { ...place.gate, turn: (place.angle ?? 0) + Math.PI, pose: 'reach', out: true, door: true } };
-  let best = -1, least = Infinity; place.spots.forEach((s, i) => { if ((busy.has(i) && !s.hidden) || (tag !== 'any' && s.tag !== tag)) return; const d = tag === 'row' ? i : Math.hypot(s.x - p.x, s.z - p.z) + ((i * 7 + p.n * 3) % 5) * .4; if (d < least) { least = d; best = i; } });
+  const place = places()[at]; if (!place) return null; if (tag === 'door') return { i: -1, spot: doorway(w, p, place) };
+  const busy = new Set(); for (const q of w.people) if (q !== p && !q.queue && (q.toAt ?? q.at) === at) busy.add(q.toSpot ?? q.spot);
+  let best = -1, least = Infinity; place.spots.forEach((s, i) => { if ((busy.has(i) && !s.hidden) || (tag !== 'any' && s.tag !== tag) || (s.kept && tag === 'any')) return; const d = tag === 'row' ? i : Math.hypot(s.x - p.x, s.z - p.z) + ((i * 7 + p.n * 3) % 5) * .4; if (d < least) { least = d; best = i; } });
   return best < 0 ? null : { i: best, spot: place.spots[best] };
 }
+const ASIDE = [[0, 0], [.8, 0], [-.8, 0], [.4, .8], [-.45, .8], [1.55, .2], [-1.55, .2], [1.2, 1], [-1.25, 1], [0, 1.6], [.85, 1.75], [-.85, 1.75], [2.1, 1.2], [-2.1, 1.2]];
+/** Room in front of a door for one more: whoever is there first stands in the middle, the rest beside and behind. */
+function doorway(w, p, place) {
+  const a = place.angle ?? 0, c = Math.cos(a), s = Math.sin(a), g = place.gate, near = w.people.filter(q => q !== p && !q.away && !q.hidden && ((q.doing && Math.hypot(q.x - g.x, q.z - g.z) < 3) || (q.toAt === place.id && q.toSpot === -1))).map(q => q.doing ? q : { x: q.toX, z: q.toZ });
+  for (const [x, z] of ASIDE) { const X = g.x + c * x + s * z, Z = g.z - s * x + c * z; if ((x || z) && !clearWalk(g, { x: X, z: Z })) continue; if (near.some(q => Math.hypot(q.x - X, q.z - Z) < .66)) continue; return { x: X, z: Z, turn: Math.atan2(g.x - s * 1.4 - X, g.z - c * 1.4 - Z), pose: 'reach', out: true, door: true }; }
+  return { ...g, turn: a + Math.PI, pose: 'reach', out: true, door: true };
+}
+
+// ── Standing in line ─────────────────────────────────────────────────────────
+const files = new Map();
+/** Where people wait their turn: behind whoever is being served, or along the front wall from the door, a comfortable step apart. */
+export function fileAt(at, tag) {
+  const key = `${at}:${tag}`; if (files.has(key)) return files.get(key); const place = places()[at], first = place.spots.find(s => s.tag === tag), slots = []; let x, z, turn;
+  if (place.indoor && !first.out) { x = place.gate.x; z = place.gate.z; turn = place.angle + Math.PI / 2; } else { x = first.x; z = first.z; turn = first.turn + Math.PI; }
+  const others = Object.values(places()).flatMap(p => p.indoor ? [] : p.spots).filter(s => Math.hypot(s.x - x, s.z - z) < 12);
+  for (let i = 0; i < 9; i++) { let hit = null; for (const bend of [0, .35, -.35, .7, -.7, 1.1, -1.1, 1.6, -1.6]) { const a = turn + bend, q = { x: x + Math.sin(a) * .86, z: z + Math.cos(a) * .86 }; if (!canWalk(q.x, q.z) || !clearWalk({ x, z }, q) || slots.some(s => Math.hypot(s.x - q.x, s.z - q.z) < .8) || others.some(s => Math.hypot(s.x - q.x, s.z - q.z) < .55)) continue; hit = { ...q, turn: Math.atan2(x - q.x, z - q.z), out: true }; turn = a; break; } if (!hit) break; slots.push(hit); x = hit.x; z = hit.z; }
+  files.set(key, slots); return slots;
+}
+const SERVED = /:(buyer|drink|drop|patient|collect|bell|tea|lamp|mill)$/;
+export function leaveLine(p) { if (!p.queue) return; const i = p.queue.list.indexOf(p.id); if (i >= 0) p.queue.list.splice(i, 1); p.queue = null; }
+/** One look at the line: my turn yet, a step forward, or enough of waiting? Says whether they are on their feet. */
+function wait(w, p) {
+  const q = p.queue, i = q.list.indexOf(p.id), s = p.plan.steps[p.plan.i], slots = fileAt(q.at, q.tag); if (i < 0 || !slots.length) { leaveLine(p); return false; }
+  if (i === 0 && (q.i === 0 && !p.path.length || q.i > 0)) { const found = findSpot(w, p, q.at, q.tag); if (found) { leaveLine(p); goTo(w, p, s, found); return true; } }
+  if (w.t - q.since > 14 + (p.n % 5) * 2 && !p.carry && i > 1) { leaveLine(p); p.mood = clamp(p.mood - .015); finish(p); return false; }
+  if (q.i !== i) { q.i = i; const r = q.there ? { path: across(p, slots[i], p.wheels), exit: 0 } : route(p, q.at, slots[i]); if (!q.there) { p.exit = p.inside ? r.exit : 0; if (!p.exit) { p.at = null; p.inside = false; } } p.path = r.path; p.leg = null; }
+  if (p.path.length) return true; q.there = true; p.moving = false; p.pose = 'stand'; p.turn = slots[i].turn; return false;
+}
 function begin(w, p) {
-  const s = p.plan.steps[p.plan.i]; if (!s) return finish(p); const found = findSpot(w, p, s.at, s.tag) ?? (s.tag !== 'any' && !s.act ? findSpot(w, p, s.at, 'any') : null);
+  const s = p.plan.steps[p.plan.i]; if (!s) return finish(p); const key = `${s.at}:${s.tag}`, list = (w.lines ??= {})[key], served = SERVED.test(key); let found = served && list?.length ? null : findSpot(w, p, s.at, s.tag) ?? (s.tag !== 'any' && !s.act && !served ? findSpot(w, p, s.at, 'any') : null);
+  if (!found && served && places()[s.at]?.spots.some(x => x.tag === s.tag)) { const line = w.lines[key] ??= []; if (line.length < fileAt(s.at, s.tag).length) { line.push(p.id); p.queue = { list: line, at: s.at, tag: s.tag, i: -1, since: w.t }; return; } }
   if (!found) { p.plan.waited = (p.plan.waited ?? 0) + 1; if (p.plan.waited > 2 && !p.carry) return finish(p); if (p.plan.waited > 6) { p.plan.i++; return; } p.pause = 5; return; }
   // A brigade doesn't queue at the door: hoses side by side in front, helpers a few steps behind them.
-  if (found.spot.door && p.plan.kind === 'alarm') { const n = VOLUNTEERS.indexOf(p.id), a = found.spot.turn - Math.PI, side = (n % 4 - 1.5) * 1.5, back = n < 4 ? 1.6 : 3.4; found.spot = { ...found.spot, x: found.spot.x + Math.cos(a) * side + Math.sin(a) * back, z: found.spot.z - Math.sin(a) * side + Math.cos(a) * back }; }
-  const path = route(p, s.at, found.spot); p.exit = p.inside && p.at && p.at !== s.at ? places()[p.at].site?.front ? 1 : 2 : 0; if (!p.exit && p.at !== s.at) p.at = null; p.path = path; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
+  if (found.spot.door && p.plan.kind === 'alarm') { const place = places()[s.at], n = VOLUNTEERS.indexOf(p.id), a = place.angle ?? 0, side = (n % 4 - 1.5) * 1.5, back = n < 4 ? 1.6 : 3.4; found = { i: -1, spot: { ...found.spot, turn: a + Math.PI, x: place.gate.x + Math.cos(a) * side + Math.sin(a) * back, z: place.gate.z - Math.sin(a) * side + Math.cos(a) * back } }; }
+  goTo(w, p, s, found);
+}
+function goTo(w, p, s, found) {
+  const r = route(p, s.at, found.spot); p.exit = p.inside && p.at ? r.exit : 0; if (!p.exit && p.at !== s.at) { p.at = null; p.inside = false; } p.path = r.path; p.leg = null; p.stuck = 0; p.squeeze = 0; p.aside = null; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
   p.toPose = s.pose ?? found.spot.pose; p.toHidden = !!found.spot.hidden || (s.hide ?? false); p.row = found.spot.row ? { ...found.spot.row, x: found.spot.x, z: found.spot.z, s: p.row?.at === s.at ? p.row.s : (p.n * .37) % 1, dir: 1, at: s.at } : null;
 }
-function finish(p) { p.plan = null; p.path = []; p.doing = false; p.row = null; }
-export function give(p, plan) { p.plan = { ...plan, steps: plan.steps.map(s => ({ ...s })), i: 0 }; p.path = []; p.doing = false; p.toAt = null; p.toSpot = null; }
+function finish(p) { leaveLine(p); p.plan = null; p.path = []; p.leg = null; p.doing = false; p.row = null; }
+export function give(p, plan) { leaveLine(p); p.plan = { ...plan, steps: plan.steps.map(s => ({ ...s })), i: 0 }; p.path = []; p.leg = null; p.doing = false; p.toAt = null; p.toSpot = null; }
 
 // ── Moving and doing, every frame ────────────────────────────────────────────
-export function movePerson(w, p, minutes) {
-  if (p.pause > 0) { p.pause -= minutes; return; } if (!p.plan) return; if (!p.toAt && !p.doing) { begin(w, p); if (!p.toAt) return; }
-  if (!p.doing) {
-    let go = pace(w, p) * minutes; p.moving = true; p.hidden = false;
-    while (go > 0 && p.path.length) { const q = p.path[0], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > .02) p.turn = Math.atan2(dx, dz); if (d <= go) { p.x = q.x; p.z = q.z; go -= d; p.path.shift(); if (p.exit > 0 && !--p.exit) { p.at = null; p.inside = false; } } else { p.x += dx / d * go; p.z += dz / d * go; go = 0; } p.walked += Math.min(d, pace(w, p) * minutes); }
-    if (p.path.length) return;
-    p.moving = false; p.doing = true; p.at = p.toAt; p.spot = p.toSpot; p.turn = p.toTurn; p.pose = p.toPose; p.hidden = p.toHidden; const place = places()[p.at]; p.inside = !!place.indoor && !place.spots[p.spot]?.out && p.spot >= 0; if (p.toSpot === -1 && place.indoor) p.inside = false; return;
-  }
+/** Is this body on its way somewhere? Sets off on the next step of the plan if there is one. */
+function under(w, p, minutes) {
+  if (p.pause > 0) { p.pause -= minutes; return false; } if (!p.plan) return false; if (!p.toAt && !p.doing) { if (!p.queue) begin(w, p); if (p.queue) { p.hidden = false; return wait(w, p); } if (!p.toAt) return false; }
+  if (!p.doing) { p.hidden = false; return true; }
   if (p.row) { const r = p.row; r.s += r.dir * minutes * .16 / r.length; if (r.s > 1) { r.s = 1; r.dir = -1; } if (r.s < 0) { r.s = 0; r.dir = 1; } p.x = r.x + r.dx * r.s * r.length; p.z = r.z + r.dz * r.s * r.length; p.turn = Math.atan2(r.dx * r.dir, r.dz * r.dir); }
+  return false;
+}
+function passed(p) { if (p.exit > 0 && !--p.exit) { p.at = null; p.inside = false; } }
+function arrive(p) {
+  p.moving = false; p.vx = p.vz = 0; if (p.queue) return; p.doing = true; p.at = p.toAt; p.spot = p.toSpot; p.turn = p.toTurn; p.pose = p.toPose; p.hidden = p.toHidden; const place = places()[p.at]; p.inside = !!place.indoor && !place.spots[p.spot]?.out && p.spot >= 0;
+}
+/** By whole minutes, when time is skipped: along the path, and no manners. */
+export function movePerson(w, p, minutes) {
+  if (!under(w, p, minutes)) return; let go = pace(w, p) * minutes; p.moving = true;
+  while (go > 0 && p.path.length) { const q = p.path[0], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > .02) p.turn = Math.atan2(dx, dz); if (d <= go) { p.x = q.x; p.z = q.z; go -= d; p.walked += d; p.path.shift(); p.leg = null; passed(p); } else { p.x += dx / d * go; p.z += dz / d * go; p.walked += go; go = 0; } }
+  if (!p.path.length) arrive(p);
+}
+const STANDS = new Set(['stand', 'talk', 'reach', 'exercise', 'pray']);
+/** Everybody at once, a moment at a time, when somebody may be watching. */
+export function moveAll(w, minutes, guests) {
+  for (const p of w.people) { p.go = false; if (p.away) continue; p.go = under(w, p, minutes); if (!p.go) p.yields = STANDS.has(p.pose) && !p.wheels; }
+  walkTogether(w.people, guests, minutes, { paceOf: p => pace(w, p), arrive, passed });
 }
 /** The working half of a step, once a minute. */
 function work(w, p) {

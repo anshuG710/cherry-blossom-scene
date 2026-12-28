@@ -39,5 +39,5 @@ export function linesOf(w, p) {
 /** The next thing they say; `turn` counts how often this visitor has asked. */
 export function sayHello(w, p, turn = 0) { const lines = linesOf(w, p); return lines[turn % lines.length]; }
 /** One line about where somebody is and what they are at. */
-export function busyWith(w, p) { if (p.away) return p.job === 'driver' ? 'driving the bus to town' : 'away in town, back on the afternoon bus'; const label = p.plan?.label ?? (p.at && w.present && p.inside ? 'at home' : 'resting'); return p.plan && !p.doing ? `on the way: ${label}` : label; }
+export function busyWith(w, p) { if (p.away) return p.job === 'driver' ? 'driving the bus to town' : 'away in town, back on the afternoon bus'; const label = p.plan?.label ?? (p.at && w.present && p.inside ? 'at home' : 'resting'); return p.queue?.there ? `waiting in line: ${places()[p.queue.at]?.name.toLowerCase() ?? ""}` : p.plan && !p.doing ? `on the way: ${label}` : label; }
 export { JOBS };

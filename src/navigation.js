@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
 import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
-import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, carts, parkBenches, siteAt } from './village/plan.js';
+import { sites, furniture, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, carts, parkBenches, siteAt } from './village/plan.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
 
@@ -30,6 +30,7 @@ const within = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.
 function openGround(x, z) {
   for (const id in sites) {
     const s = sites[id], p = toLocal(s, x, z), ex = Math.abs(p.x) - s.w / 2, ez = Math.abs(p.z) - s.d / 2;
+    if (ex > 1.4 || ez > 1.4) continue; for (const [a, b, c, d] of furniture[id] ?? []) if (Math.abs(p.x - a) < c / 2 + .18 && Math.abs(p.z - b) < d / 2 + .18) return false;
     if (ex > .35 || ez > .35) continue;
     if (!s.gap) return false;
     const door = p.x > s.gap[0] + .25 && p.x < s.gap[1] - .25;

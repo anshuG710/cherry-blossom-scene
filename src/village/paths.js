@@ -20,11 +20,13 @@ function wayMap() {
   oldRoads.forEach(l => line(l, 0)); ways.forEach(w => line(w.line, w.width / 2 - .5)); line(Array.from({ length: 8 }, (_, i) => [roadX(44 + i), 44 + i]), .8);
   return near;
 }
+/** Where the bus stands most of the day. Nobody is stopped from crossing it when it is out, but no way leads through it. */
+const bay = (x, z) => Math.abs(x - 40.9) < 1.5 && Math.abs(z - 26.4) < 3.4;
 /** What a step costs in every cell; 0 means nobody can stand there. */
 export function costGrid() {
   if (cost) return cost; const grid = new Float32Array(W * H), near = wayMap();
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const x = X0 + i, z = Z0 + j; if (!canWalk(x, z)) continue;
+    const x = X0 + i, z = Z0 + j; if (!canWalk(x, z) || bay(x, z)) continue;
     if (onBridge(x, z)) { grid[at(i, j)] = 1; continue; }
     const d = Math.min(near[at(i, j)], Math.max(0, Math.hypot(x - plaza.x, z - plaza.z) - plaza.r + 1));
     let c = d < .9 ? 1 : d < 1.8 ? 1.35 : 2.1;
@@ -35,7 +37,7 @@ export function costGrid() {
 }
 // Walls are asked about every half metre, and each answer is kept.
 const known = new Uint8Array(W * H * 4);
-function free(x, z) { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2), n = j * W * 2 + i; if (i < 0 || j < 0 || i >= W * 2 || j >= H * 2) return false; if (!known[n]) known[n] = canWalk(X0 + i / 2, Z0 + j / 2) ? 1 : 2; return known[n] === 1; }
+function free(x, z) { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2), n = j * W * 2 + i; if (i < 0 || j < 0 || i >= W * 2 || j >= H * 2) return false; if (!known[n]) known[n] = canWalk(X0 + i / 2, Z0 + j / 2) && !bay(X0 + i / 2, Z0 + j / 2) ? 1 : 2; return known[n] === 1; }
 
 // Search state is kept between calls: a stamp says which entries belong to this search.
 const best = new Float32Array(W * H), from = new Int32Array(W * H), seen = new Uint32Array(W * H), done = new Uint32Array(W * H); let stamp = 0;
