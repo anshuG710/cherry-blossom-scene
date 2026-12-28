@@ -49,6 +49,8 @@ import { makeAmbience } from './ambience.js';
 import { createWorld, startFire } from './village/world.js';
 import { makeVillage } from './village/village.js';
 import { makeHours } from './village/hours.js';
+import { openingOn } from './village/calendar.js';
+import { openVillage, memoryOf } from './village/opening.js';
 import { makeStorm } from './village/storm.js';
 import { plaza } from './village/plan.js';
 import { feastLamps } from './village/feast.js';
@@ -79,7 +81,8 @@ try {renderer=new THREE.WebGLRenderer({canvas,context:canvas.getContext('webgl2'
 renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.shadowMap.autoUpdate=false;
 
 async function grow(){
-const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)));
+const today=new Date();
+const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)),capture?null:openingOn(today).day);
 installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);useBodies(assets.data.bodies,assets.data.creatures);useObjects(assets.data);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?62:46,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
@@ -105,9 +108,8 @@ const listener=makeListener(bench);
 const ecosystem=makeEcosystem(scene,bench,mobile);
 const nightSky=makeNight(scene);
 const house=makeHouse(scene,ground),shelters=makeShelters(scene);
-const world=createWorld(undefined,remembered());
-// Whoever comes back finds the village as it was left, on the next morning.
-if(world.now.day||world.now.hour>6.2)world.advance((((6.1-world.now.hour)%24+24)%24)*60);
+// Every visit opens on today's date, on a clear morning. Friendships and what people have learned last from visit to visit.
+const world=createWorld(undefined,assets.data.morning?openVillage(assets.data.morning,today,remembered()):null);
 const storm=makeStorm(scene),village=makeVillage(scene,tier,world);
 listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,bump:(from,to)=>bumps(from,to),onStart:()=>{stand();villagers.leave();walking.set(true);},onMove:dt=>zoom.follow(dt)});
@@ -435,7 +437,7 @@ function shadesOf(avatar){
  const q=pail.root;rods[4].w=0;if(q.visible)rod(2,{x:q.position.x,y:q.position.y+.13,z:q.position.z},{x:q.position.x,y:q.position.y+.17,z:q.position.z},.21);
 }
 let stepDue=false,warmth=0;
-const keep=()=>{if(capture)return;try{localStorage.setItem(KEEP,JSON.stringify(world.save()));}catch{/* a private window keeps nothing */}};window.addEventListener('pagehide',keep);
+const keep=()=>{if(capture)return;try{localStorage.setItem(KEEP,JSON.stringify(memoryOf(world)));}catch{/* a private window keeps nothing */}};window.addEventListener('pagehide',keep);
 function frame(now){requestAnimationFrame(frame);if(lite&&!due(now,pacer.goal))return;const rawDt=clock.getDelta();if(document.hidden)return;
  advance(rawDt);if(stepDue){stepDue=false;applyStep(pacer.step);}draw();
  if(elapsed-lastKept>45){lastKept=elapsed;keep();}

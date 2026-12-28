@@ -14,19 +14,19 @@ import { sites, hydrants, roadX } from './plan.js';
 import { newNeeds, movePerson, livePerson, mingle, larderDays } from './minds.js';
 
 export const SAVE = 3;
-const KEPT = ['t', 'climate', 'land', 'wild', 'herd', 'works', 'market', 'build', 'bonds', 'laundry', 'meals', 'toolkit', 'mended', 'treated', 'swept', 'news', 'bus', 'fire', 'fires', 'history', 'duckDay', 'lessons'];
+const KEPT = ['t', 'lead', 'era', 'climate', 'land', 'wild', 'herd', 'works', 'market', 'build', 'bonds', 'laundry', 'meals', 'toolkit', 'mended', 'treated', 'swept', 'news', 'bus', 'fire', 'fires', 'history', 'duckDay', 'lessons'];
 
 export function createWorld(seed = 20250404, saved = null) {
   const chance = roll({ seed }), t = places(), homes = HOMES.map((h, n) => ({ ...h, n, members: PEOPLE.filter(p => p.home === h.id).map(p => p.id) }));
   const w = {
-    dice: chance, hold: null, homes, homeOf: p => homes.find(h => h.id === p.home), t: 6.1 * 60, climate: newClimate(), land: newLand(), wild: newWild(), herd: newHerd(), works: newWorks(), market: newMarket(homes),
+    dice: chance, hold: null, homes, homeOf: p => homes.find(h => h.id === p.home), t: 6.1 * 60, lead: 0, era: 2025, climate: newClimate(), land: newLand(), wild: newWild(), herd: newHerd(), works: newWorks(), market: newMarket(homes),
     build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, fire: null, fires: 0, festival: null, history: [], present: {},
     bus: { at: 'home', s: 0, trip: -1, riders: [], cargo: {} }, people: PEOPLE.map((p, n) => { const home = homes.find(h => h.id === p.home), g = t[home.place].gate; return { ...p, n, x: g.x, z: g.z, turn: 0, at: home.place, spot: 0, path: [], plan: null, pose: 'stand', needs: newNeeds(chance), health: clamp(.92 - Math.max(0, p.age - 60) * .006 + chance.bell() * .04), sick: 0, mood: .68, diet: .7, carry: null, talk: null, hidden: true, inside: true, moving: false, doing: false, walked: 0, pause: chance.next() * 14, learned: 0, log: [] }; }),
   };
   w.market.stock.woodyard = { wood: 260 }; for (const h of homes) w.market.stock[h.id].wood = 24;
   w.tell = (text, tone = '') => { w.news.unshift({ t: w.t, text, tone }); w.news.length = Math.min(w.news.length, 24); }; w.note = (p, text) => { p.log.unshift({ t: w.t, text }); p.log.length = Math.min(p.log.length, 6); }; w.earn = (to, yen, why) => pay(w.market, 'outside', to, yen, why);
   if (saved?.v === SAVE) { for (const k of KEPT) if (k in saved) w[k] = saved[k]; chance.state.seed = saved.seed; for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); } }
-  w.now = moment(w.t); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); w.minuteAt = Math.floor(w.t); if (!saved) w.tell('The first cherries are open. There is frost some nights still, and nine paddies to turn.');
+  w.now = moment(w.t, w.lead, w.era); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); w.minuteAt = Math.floor(w.t); if (!saved) w.tell('The first cherries are open. There is frost some nights still, and nine paddies to turn.');
   w.advance = minutes => advance(w, minutes); w.jump = minutes => { w.t += minutes; w.minuteAt = Math.floor(w.t); if (w.bus.next) w.bus.next += minutes; }; w.save = () => save(w); w.sums = () => sums(w); return w;
 }
 function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden }) => ({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden })) }; }
@@ -43,7 +43,7 @@ function advance(w, minutes) {
   }
 }
 function minute(w) {
-  const before = w.now.day; w.now = moment(w.t); if (w.hold !== null) { w.now.hour = w.hold; w.now.minute = w.hold * 60; } w.signs = seasonSigns(w.now.turn); const m = w.minuteAt;
+  const before = w.now.day; w.now = moment(w.t, w.lead, w.era); if (w.hold !== null) { w.now.hour = w.hold; w.now.minute = w.hold * 60; } w.signs = seasonSigns(w.now.turn); const m = w.minuteAt;
   tickClimate(w.climate, w.now, 1, w.dice); for (const p of w.people) if (!p.away) livePerson(w, p); mingle(w); if (w.fire) burn(w);
   if (m % 10 === 0) { w.present = {}; const run = {}; for (const p of w.people) if (!p.away && p.inside && p.at) { w.present[p.at] = (w.present[p.at] ?? 0) + 1; if (p.plan?.kind === 'work' && p.doing) run[p.at] = true; } tickWorks(w.works, w, w.now, 10 / 60, w.present, run); }
   if (m % 60 === 0) hour(w); if (w.now.day !== before) day(w);
@@ -66,7 +66,7 @@ function day(w) {
   pay(m, 'shop', 'sato', clamp((m.money.shop - 280000) * .1, 1500, 9000), 'takings'); for (const h of w.homes) { pay(m, h.id, 'village', 260 + h.members.length * 60, 'water and power'); pay(m, h.id, 'outside', Math.max(0, m.money[h.id] - 40000 - h.members.length * 12000) * .03, 'clothes, books and tickets'); } if (m.money.coop < 300000) pay(m, 'village', 'coop', Math.max(0, m.money.village - 500000) * .3, 'support for the co-op'); if (m.money.hall < 20000) pay(m, 'village', 'hall', 20000, 'the hall'); if (m.money.workshop < 60000) pay(m, 'village', 'workshop', 40000, 'repairs to village buildings');
   for (const f of Object.values(land.fields)) if (f.stage === 'stubble' && y >= 26) f.stage = 'fallow';
   const s = sums(w); w.history.push({ day: now.day - 1, food: s.foodDays, mood: s.mood, water: w.works.tank, power: w.works.battery, treasury: m.money.village, variety: w.wild.variety, fish: w.wild.fish, river: w.wild.river, homegrown: s.homegrown, health: s.health }); if (w.history.length > 64) w.history.shift(); m.fed *= .8; m.homegrown *= .8; w.works.short = 0; w.works.used = 0; w.works.made = 0; w.works.drawn = 0;
-  const said = { 0: 'A new year in the fields. The cherries are open again.', 3: 'The sluice can be opened. Water is coming down the channel.', 5: 'Everyone who can bend is wanted in the paddies today: it is yui, shared planting.', 8: 'Plum rains. The swallows are feeding young under the eaves.', 13: 'Lanterns are up on the square. Obon dancing after dark.', 16: 'The heat has broken, and there are dragonflies over the rice.', 19: 'The rice is turning. Scythes to the workshop, please.', 21: 'Harvest festival this evening.', 24: 'First frost. The persimmons are sweet.', 28: 'New year. The path to the pagoda has been swept.' }[y]; if (said) w.tell(said); if (now.rest) w.tell('Market this morning on the square.');
+  const said = { 0: 'A new year in the fields. The cherries are open again.', 3: 'The sluice can be opened. Water is coming down the channel.', 5: 'Everyone who can bend is wanted in the paddies today: it is yui, shared planting.', 8: 'Plum rains. The swallows are feeding young under the eaves.', 13: 'Lanterns are up on the square. Obon dancing after dark.', 16: 'The heat has broken, and there are dragonflies over the rice.', 19: 'The rice is turning. Scythes to the workshop, please.', 21: 'Harvest festival this evening.', 24: 'First frost. The persimmons are sweet.', 26: 'New year. The path to the pagoda has been swept.' }[y]; if (said) w.tell(said); if (now.rest) w.tell('Market this morning on the square.');
   if (now.day % 16 === 10) w.drill = true;
 }
 

@@ -38,7 +38,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
 | Village | **Village** at the top opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
-| Seasons | Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
+| Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. From there time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
