@@ -1,4 +1,6 @@
 import { villageSounds } from './village/sounds.js';
+import { hourBell } from './bellsound.js';
+import { bellAt } from './bellhill.js';
 import { build } from './performance.js';
 import { riverX, riverWidth } from './landscape.js';
 
@@ -117,8 +119,6 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     plop(at, o) { const f = between(300, 420); voice(at, [[0, f, 0], [.006, f, 1], [.05, f * 1.7, .5], [.11, f * 2.5, 0]], { ...o, far: .2, loud: .10 }); voice(at + .07, [[0, f * 2.1, 0], [.005, f * 2.1, .6], [.04, f * 3.1, .2], [.06, f * 3.4, 0]], { ...o, far: .2, loud: .06 }); },
     // The glass wind bell under the eaves.
     chime(at, o) { const f = between(2350, 2450) * [1, 1.125, 1.26][whole(0, 2)]; for (const [k, a, l] of [[1, 1, 1.7], [2.76, .35, .7], [5.4, .12, .25]]) voice(at, [[0, f * k, 0], [.003, f * k, a], [l * .3, f * k, a * .28], [l, f * k, 0]], { ...o, loud: .030 }); },
-    // The temple's great bell: a low, slowly beating hum that outlasts the strike.
-    bell(at, o) { const f = 117; for (const [k, a, l] of [[1, 1, 11], [1.0072, .7, 11], [2.01, .42, 5.5], [2.57, .30, 3.4], [3.42, .20, 2.2], [4.62, .13, 1.3], [5.95, .08, .8]]) voice(at, [[0, f * k, 0], [.012, f * k, a], [l * .12, f * k, a * .52], [l * .4, f * k, a * .16], [l, f * k, 0]], { ...o, far: .8, loud: .16 }); },
   };
   function footstep(at, soaked = 0) {
     const s = ctx.createBufferSource(), g = ctx.createGain(), f = ctx.createBiquadFilter(); if (!loops.air) return; s.buffer = loops.air.buffer; f.type = 'bandpass'; f.frequency.value = between(900, 1700) * (1 - soaked * .4); f.Q.value = .5;
@@ -160,7 +160,7 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
   // Who sings when, and how long they rest between songs.
   const due = {}, casts = {
     warbler: s => [s.light * (1 - s.rain), 11, 26], tit: s => [s.light * (1 - s.rain), 8, 21], whiteeye: s => [s.light * (1 - s.rain) * (1 - s.dusk), 13, 34], sparrow: s => [s.light * (1 - s.rain * .7), 5, 15], dove: s => [s.light * (1 - s.rain), 28, 60],
-    crow: s => [s.dusk * (1 - s.rain), 15, 34], bell: s => [s.dusk, 38, 70], frog: s => [s.night * (1 - s.rain * .5), 7, 19], owl: s => [s.night * (1 - s.rain), 26, 62], plop: s => [s.near * .8, 9, 26], chime: s => [step(.45, 1.5, s.wind) * s.home, 1.1, 5],
+    crow: s => [s.dusk * (1 - s.rain), 15, 34], frog: s => [s.night * (1 - s.rain * .5), 7, 19], owl: s => [s.night * (1 - s.rain), 26, 62], plop: s => [s.near * .8, 9, 26], chime: s => [step(.45, 1.5, s.wind) * s.home, 1.1, 5],
   };
   const set = (param, value, at, ease = .5) => param.setTargetAtTime(value, at, ease);
   /** `state` holds day, night, rain, mist, wind, gust, river, distance and bearing to the water, bearing of the view. */
@@ -180,7 +180,7 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
 
 /** The live soundscape: silent until the first touch, quiet under music, asleep in a hidden tab. */
 export function makeAmbience() {
-  let ctx = null, nature = null, people = null, shell = null, output = null, music = false, since = 1, listeners = [];
+  let ctx = null, nature = null, people = null, bell = null, land = null, shell = null, output = null, music = false, since = 1, listeners = [];
   const saved = (() => { try { return JSON.parse(localStorage.getItem('safe-place-nature') || 'null'); } catch { return null; } })(), quiet = new URLSearchParams(location.search).has('capture');
   let volume = clamp(Number.isFinite(saved?.volume) ? saved.volume : .55), on = saved?.on !== false && !quiet;
   const loud = () => on ? volume * volume * 1.5 * (music ? .30 : 1) : 0, settle = (ease = .5) => { if (ctx) output.gain.setTargetAtTime(loud(), ctx.currentTime, ease); };
@@ -193,7 +193,7 @@ export function makeAmbience() {
     // The loops are computed a few milliseconds at a time, between frames, so nothing stutters.
     const queue = [], next = () => { const until = performance.now() + 5; while (queue.length && performance.now() < until) if (queue[0].next().done) queue.shift(); if (queue.length) setTimeout(next, 24); };
     // Walls: outdoors, wide open; under a roof the river, wind and rain come through dulled.
-    shell = ctx.createBiquadFilter(); shell.type = 'lowpass'; shell.frequency.value = 20000; shell.Q.value = .3; shell.connect(output); nature = natureSounds(ctx, shell, { later: work => queue.push(work) }); people = villageSounds(ctx, output, nature.hall, { fine: !build.lite, voices: build.lite ? 10 : 18 }); setTimeout(next, 60); settle(2.2);
+    shell = ctx.createBiquadFilter(); shell.type = 'lowpass'; shell.frequency.value = 20000; shell.Q.value = .3; shell.connect(output); bell = hourBell(ctx, output, { at: bellAt, fine: !build.lite, later: work => queue.push(work) }); bell.land = land; nature = natureSounds(ctx, shell, { later: work => queue.push(work) }); people = villageSounds(ctx, output, nature.hall, { fine: !build.lite, voices: build.lite ? 10 : 18 }); setTimeout(next, 60); settle(2.2);
   }
   for (const type of ['pointerup', 'touchend', 'keydown', 'click']) window.addEventListener(type, start, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on) ctx.resume(); });
@@ -206,6 +206,12 @@ export function makeAmbience() {
     footstep(soaked) { if (nature && on && ctx.state === 'running') nature.footstep(ctx.currentTime + .01, soaked); },
     /** Lightning's other half, once it has travelled here. */
     thunder(bolt) { if (people && on && ctx.state === 'running') people.thunder(bolt); },
+    /** The hills and roofs the hour bell has to come over: { height(x, z), roofs }. */
+    set land(v) { land = v; if (bell) bell.land = v; },
+    /** The hour bell is struck: `stroke` from hourbell.js. */
+    toll(stroke) { if (bell && on && ctx.state === 'running') bell.strike(stroke.soft); },
+    /** How the bell reaches the ear just now, for whoever wants to know. */
+    get bell() { return bell; },
     tackle(kind, much = 1) { if (nature && on && ctx.state === 'running') nature.tackle[kind](ctx.currentTime + .005, much); },
     crack(strength) { if (nature && on && ctx.state === 'running') nature.crack(ctx.currentTime + .005, strength); },
     update(dt, state) {
@@ -215,7 +221,7 @@ export function makeAmbience() {
       const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
       for (let k = -4; k <= 4; k++) { const z = clamp(p.z + k * 4, -70, 45), x = riverX(z), w = riverWidth(z), dx = Math.sign(x - p.x) * Math.max(0, Math.abs(x - p.x) - w), d = Math.hypot(dx, z - p.z); if (d < best) { best = d; bx = dx; bz = z - p.z; } }
       const length = Math.hypot(bx, bz) || 1, home = 1 / (1 + (Math.hypot(p.x + 18, p.z + 17) / 11) ** 2);
-      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) people.tick({ ...state, music }); nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
+      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) { people.tick({ ...state, music }); bell.hear(p, { volume: state.world.bell?.volume, indoor: state.indoor, snow: state.world.climate?.snow, gust: state.gust }); } nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
     },
   };
 }

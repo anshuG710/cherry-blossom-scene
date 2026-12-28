@@ -7,6 +7,7 @@ import { sites, plaza } from './plan.js';
 import { ground } from '../landscape.js';
 import { onBridge } from '../navigation.js';
 import { clamp, smooth } from './random.js';
+import { doneBy } from './hourbell.js';
 
 const TAU = Math.PI * 2, rand = Math.random, between = (a, b) => a + (b - a) * rand(), hypot = Math.hypot;
 export const BUILDINGS = Object.entries(sites).filter(([id]) => !['busstop', 'tower', 'temple', 'mandir'].includes(id)).map(([id, s]) => ({ id, x: s.x, z: s.z, c: Math.cos(s.angle), n: Math.sin(s.angle), w: s.w / 2, d: s.d / 2, r: hypot(s.w, s.d) / 2, open: s.open }));
@@ -18,6 +19,12 @@ export function wallsBetween(ax, az, bx, bz) {
     let t0 = 0, t1 = 1, hit = true; for (const [p, q, h] of [[px, qx, b.w], [pz, qz, b.d]]) { const d = q - p; if (Math.abs(d) < 1e-6) { if (Math.abs(p) > h) hit = false; continue; } let a = (-h - p) / d, e = (h - p) / d; if (a > e) [a, e] = [e, a]; t0 = Math.max(t0, a); t1 = Math.min(t1, e); }
     if (!hit || t0 >= t1) continue; const inP = Math.abs(px) < b.w && Math.abs(pz) < b.d, inQ = Math.abs(qx) < b.w && Math.abs(qz) < b.d; walls += inP && inQ ? 0 : inP || inQ ? b.open ? .5 : .8 : 1;
   } return Math.min(3, walls);
+}
+
+/** Which chime is due, if any: the school's three, and the evening tune from the watchtower. Each waits until the hour bell has had its say. */
+export function chimeAt(h, bell, rest) {
+  for (const [kind, from] of [['school', 8.2], ['school', 12], ['school', 15], ['evening', 17]]) { if (kind === 'school' && rest) continue; const at = bell ? Math.max(from, doneBy(Math.floor(from), bell) + .02) : from; if (h > at && h < at + .2) return kind === 'evening' ? kind : `school ${Math.floor(from)}`; }
+  return '';
 }
 
 /** `out` takes the dry sound, `hall` the echo. `fine` uses head-related panning; the light build pans plainly. */
@@ -147,7 +154,7 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
     if (light) B.hens.forEach((h, i) => { if (i % 3 === 0 && after(`hen ${i}`, 13)) play('cluck', h.x, h.y + .3, h.z, 26, 1.6); }); if (now.hour > 4.6 && now.hour < 7.4 && after('rooster', 24)) play('crow', sites.coop.x, ground(sites.coop.x, sites.coop.z) + 1.4, sites.coop.z, 190, 2);
     B.ducks.forEach((d, i) => { if (i % 2 === 0 && after(`duck ${i}`, 15)) play('quack', d.x, d.y + .3, d.z, 45, 1.4); }); { const d = B.dog, bark = world.bus.at === 'in' && world.bus.s < 30 || (B.fox && !B.fox.away && hypot(B.fox.x - d.x, B.fox.z - d.z) < 25); if (after('dog', bark ? 3 : 70)) play('bark', d.x, d.y + .5, d.z, 80, 1.3); } B.cats.forEach((c, i) => { if (after(`cat ${i}`, 80)) play('meow', c.x, c.y + .25, c.z, 14, 1); });
     // Bells and chimes, by the village clock.
-    const mast = [sites.tower.x, ground(sites.tower.x, sites.tower.z) + 8, sites.tower.z], school = [sites.school.x, ground(sites.school.x, sites.school.z) + 3.4, sites.school.z], h = now.hour, mark = !now.rest && ((h > 8.2 && h < 8.4) || (h > 12 && h < 12.2) || (h > 15 && h < 15.2)) ? `school ${Math.floor(h)}` : h > 17 && h < 17.2 ? 'evening' : ''; if (mark !== bell) { bell = mark; if (mark) { const [x, y, z] = mark === 'evening' ? mast : school, to = from(x, y, z, 260, 14); if (to) make[mark === 'evening' ? 'evening' : 'chime'](to, at); } }
+    const mast = [sites.tower.x, ground(sites.tower.x, sites.tower.z) + 8, sites.tower.z], school = [sites.school.x, ground(sites.school.x, sites.school.z) + 3.4, sites.school.z], h = now.hour, mark = chimeAt(h, world.bell, now.rest); if (mark !== bell) { bell = mark; if (mark) { const [x, y, z] = mark === 'evening' ? mast : school, to = from(x, y, z, 260, 14); if (to) make[mark === 'evening' ? 'evening' : 'chime'](to, at); } }
     if (world.fire?.known && now.t - world.fire.since < 40 && after('alarm', 2.6)) play('alarm', ...mast, 400, 2.4);
     // A dance on the square: drum, rim and flute, in the time the dancers keep.
     const feast = world.festival; if (feast?.kind === 'dance' && h > feast.from && h < feast.to && after('feast', 3.55)) { due.feast = ctx.currentTime + 3.6; const y = ground(plaza.x, plaza.z) + 1.4, to = from(plaza.x, y, plaza.z, 170, 3.6), pipe = from(plaza.x + 2, y, plaza.z + 1.5, 120, 3.6); if (to) { for (const [b, k] of [[0, 1], [1, 0], [1.5, 0], [2, 1], [3, 2], [3.5, 2], [4, 1], [5, 0], [5.5, 0], [6, 1], [7, 2]]) k === 2 ? make.stick(to, at + b * .45) : make.drum(to, at + b * .45, k === 1); } if (pipe) { const S = [880, 988, 1175, 1319, 1568]; let t = 0, i = 2; while (t < 3.2) { const l = [.45, .45, .9, .225][Math.floor(rand() * 4)]; i = clamp(i + Math.round(rand() * 3 - 1.5), 0, 4); make.flute(pipe, at + t, S[i], l * .95); t += l; } } }
