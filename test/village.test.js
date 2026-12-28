@@ -11,8 +11,10 @@ import { counters, judge, strike, settle, onShow, guestOf, LOTS } from '../src/v
 import { PEOPLE, HOMES, HOURS } from '../src/village/people.js';
 import { WORK } from '../src/village/jobs.js';
 import { readFileSync } from 'node:fs';
-import { seasonSigns, moment, sunTimes, openingOn, goldenHour } from '../src/village/calendar.js';
+import { seasonSigns, moment, sunTimes, openingOn, goldenHour, seasonDate } from '../src/village/calendar.js';
 import { openVillage, memoryOf } from '../src/village/opening.js';
+import { makeSeasons } from '../src/village/seasons.js';
+import { makeHours, hourOf } from '../src/village/hours.js';
 import { sites, siteAt, paddies, taps, stalls, pond, pondReach } from '../src/village/plan.js';
 import { PONDSIDE, RIVERSIDE } from '../src/waters.js';
 import { riverX, riverWidth } from '../src/landscape.js';
@@ -43,6 +45,24 @@ assert(Object.values(opened(2026, 12, 28).land.fields).every(f => f.crop !== 'ri
 { const w = opened(2026, 12, 28); w.guest.bag = { fish: .8, flower: .2 }; w.guest.met = { mayaadhikari: .6 }; w.guest.owes = { kato: .5 }; const again = opened(2026, 12, 29, JSON.parse(JSON.stringify(memoryOf(w)))); assert.deepEqual([again.guest.bag, again.guest.met, again.guest.owes], [w.guest.bag, w.guest.met, w.guest.owes]); assert.deepEqual(opened(2026, 12, 29, { guest: { bag: { fish: 'x' }, met: null } }).guest.bag, {}); }
 for (let day = 0; day < 32; day++) { const page = baked(day); assert.equal(page.people.length, PEOPLE.length, `day ${day}: everybody is there`); assert(PEOPLE.every(p => page.people.some(q => q.id === p.id)) && HOMES.every(h => page.market.stock[h.id]) && page.mandir && page.works.plant && page.market.worth, `day ${day}: run scripts/village/bake-year.mjs again`); }
 console.log('Village calendar: every date of two years opens on itself, in its own season.');
+// Whoever is out with the bus is nowhere else, and nobody else is missing.
+const onBus = (w, where) => { for (const p of w.people) assert.equal(!!p.away, !!w.bus.left?.includes(p.id) || (w.bus.at !== 'home' && w.bus.riders.includes(p.id)), `${p.id}, ${where}`); };
+// Picking a season moves the same village there: right date, right look, same hour, and whoever holds a cow or a neighbour still holds them.
+{ const real = new Date(2026, 11, 28), LOOK = { spring: ['10 April', 'blossom', 1], summer: ['20 July', 'leaf', 1], autumn: ['10 November', 'autumn', .8], winter: ['20 January', 'snow', .9], today: ['28 December', 'snow', .5] };
+  const w = opened(2026, 12, 28), hours = makeHours(w, () => {}), seasons = makeSeasons({ world: w, hours, load: async day => baked(day), veil: async change => change(), today: () => real }), cow = w.herd.cows[0], who = w.people[3], field = Object.values(w.land.fields)[0]; who.learned = 91;
+  for (const hour of [null, .6, 5.2, 13, 22.9]) for (const name of ['spring', 'winter', 'summer', 'today', 'autumn', 'spring']) {
+    if (hour !== null) w.advance((((hour - w.now.hour) % 24 + 24) % 24) * 60); const before = w.now.hour; assert(await seasons.choose(name)); const [date, sign, at] = LOOK[name], where = `${name} at ${before.toFixed(1)}`;
+    assert.equal(w.now.date, date, where); assert.equal(seasons.chosen, name); assert(w.signs[sign] >= at, `${sign} in ${where}`); assert(Math.abs(w.now.hour - before) < .06, `the hour stays: ${where}`); assert(w.climate.rain < .5, `dry: ${where}`); if (name === 'winter') assert(w.climate.snow >= .9, `snow lies: ${where}, ${w.climate.snow}`); if (name === 'summer') assert.equal(w.climate.snow, 0);
+    assert(w.herd.cows[0] === cow && w.people[3] === who && Object.values(w.land.fields)[0] === field, 'nobody was exchanged'); assert(who.learned >= 91); assert(w.people.every(p => Number.isFinite(p.x) && p.path)); onBus(w, where); w.advance(200); }
+  for (const at of ['out', 'away', 'in']) { const a = createWorld(5); for (let i = 0; i < 3000 && a.bus.at !== at; i++) a.advance(1); assert.equal(a.bus.at, at); const page = JSON.parse(JSON.stringify(a.save())), fresh = createWorld(5, page); onBus(fresh, `opened while the bus is ${at}`); fresh.advance(600); onBus(fresh, 'ten hours later'); const swapped = opened(2026, 12, 28); assert(swapped.become(JSON.parse(JSON.stringify(a.save())))); onBus(swapped, `moved there while the bus is ${at}`); }
+  // A light that was picked stays the light; the clock that was running goes on running.
+  for (const light of [.24, .68, 1]) { hours.travel(light); await seasons.choose('summer'); assert(!hours.state.flowing); assert(Math.abs(w.hold - hourOf(light, w.now.turn)) < .06); assert(Math.abs(w.now.hour - w.hold) < .06); } hours.flow(); await seasons.choose('winter'); assert(hours.state.flowing && w.hold === null);
+  // Living on into the next season is noticed, and a season that cannot be fetched changes nothing.
+  w.advance(1440 * 7); assert.equal(seasons.chosen, 'spring'); const lost = makeSeasons({ world: w, hours, load: async () => { throw new Error('offline'); }, veil: async change => change(), today: () => real }), was = w.now.date, quiet = console.error; console.error = () => {}; assert.equal(await lost.choose('summer'), false); console.error = quiet; assert.equal(w.now.date, was); assert.equal(lost.busy, false);
+  assert.equal(seasonDate('winter', real).getFullYear(), 2027); assert.equal(seasonDate('autumn', real).getFullYear(), 2026); }
+// Becoming a saved day leaves nothing of the day before: the same as opening on it.
+{ const page = () => openVillage(baked(12), new Date(2026, 6, 20)), a = createWorld(undefined, page()), b = opened(2026, 12, 28); b.advance(5000); b.become(page()); assert.deepEqual(JSON.parse(JSON.stringify({ ...b.save(), seed: 0 })), JSON.parse(JSON.stringify({ ...a.save(), seed: 0 }))); }
+console.log('Village seasons: picked at any hour, with the same people, cows and fields.');
 
 // ── Things only change hands ─────────────────────────────────────────────────
 const everything = m => { const sum = {}; for (const place in m.stock) for (const g in m.stock[place]) sum[g] = (sum[g] ?? 0) + m.stock[place][g]; return sum; }, same = (a, b, why) => { for (const g of new Set([...Object.keys(a), ...Object.keys(b)])) assert(Math.abs((a[g] ?? 0) - (b[g] ?? 0)) < 1e-6, `${why}: ${g}`); };

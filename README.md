@@ -43,11 +43,11 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Look closely | Scroll or pinch on anything: the camera travels there, close enough to count the stamens of a single blossom. Zoom out to return |
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
-| Village | **Village** at the top opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
+| Village | **Village** in the dock opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
 | Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. **Tune** has a switch for the subtitles |
 | Swap | On the square, every fourth day from the morning on, and at the tea stall, shop and stalls that are open: walk up and offer fish from your bucket for food, tea or flowers |
 | Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp |
-| Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. From there time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
+| Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. The Season button takes the valley to spring, summer, autumn or winter at the hour it has, and back to today. Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
@@ -142,13 +142,14 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 | `build-cherry.py` | The two old trees, grown branch by branch |
 | `build-mountains.py`, `erode.c` | Mountains and Mount Fuji, shaped by simulated rivers |
 | `build-creatures.py`, `build-village.py`, `sculpt.py` | The deer, the visitor, the villagers and the farm animals, sculpted in code; no real person or animal was scanned |
+| `../village/build-motion.py` | The villagers' movements, taken from motion capture and fitted to their bones |
 | `fetch-models.py`, `build-props.py`, `models.json` | Furniture, tools, baskets, firewood and boulders: photoscans packed into one atlas at two levels of detail. Other models, such as Rodin exports, can take their place |
 
 The older `scripts/build-blender-assets.py`, `scripts/bake-surfaces.py` and `scripts/build-web-assets.mjs` still make the files in `src/assets/blender`. The site now takes only the garden lantern from there (`lantern.json`, a part of `geometry.json`).
 
 ## Share a single HTML file
 
-`npm run export:html` creates `share/Safe Place.html` with everything inside, songs included (about 80 MB). Open it in a WebGL2-capable browser. Phone document previews may not run it, so the website link is better for phones.
+`npm run export:html` creates `share/Safe Place.html` with everything inside, songs included (about 85 MB). Open it in a WebGL2-capable browser. Phone document previews may not run it, so the website link is better for phones.
 
 ## Credits
 
@@ -233,5 +234,10 @@ All scanned materials are from [Poly Haven](https://polyhaven.com) and are [CC0]
 | [Wooden Broom](https://polyhaven.com/a/wooden_broom) | Balen |
 | [Wooden Ladder 02](https://polyhaven.com/a/wooden_ladder_02) | JN_3DPRINTINGNERD |
 | [Wooden Table 02](https://polyhaven.com/a/wooden_table_02) | Serhii Khromov |
+
+**Movement of the villagers**
+
+- [The 100STYLE Dataset](https://doi.org/10.1145/3522618) by Ian Mason (Mason, Starke and Komura, 2022), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Takes were cut, blended and fitted to other bodies.
+- The data used in this project was obtained from [mocap.cs.cmu.edu](http://mocap.cs.cmu.edu). The database was created with funding from NSF EIA-0196217. It may be used freely, also in products, but the movement data itself may not be sold on, not even converted.
 
 The songs in `src/assets` belong to their own artists and labels; they are not covered by CC0.

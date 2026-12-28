@@ -110,13 +110,13 @@ export function solarPanels(c, roof, kw, { front = true, u0 = -roof.X + 1, rows 
 // ── Common parts ─────────────────────────────────────────────────────────────
 /** Stone footing, floor, corner posts, wall plates and a ceiling that keeps the light in. */
 export function shell(c, { w, d, F, top, floor = 'pale', bays = 3, deep = 2, ceiling = true, footing = 'stone', post = .16 }) {
-  c.add(footing, slab(w + .3, F + .5, d + .3, .9), 0, F / 2 - .27, 0); c.add(floor, floor === 'tatami' ? box(w - .1, .05, d - .1, '#a9a368') : slab(w - .1, .05, d - .1), 0, F, 0);
+  c.add(footing, slab(w + .3, F + .5, d + .3, .9), 0, F / 2 - .27, 0); c.add(floor, floor === 'tatami' ? box(w - .1, .05, d - .1, '#a9a368') : slab(w - .1, .05, d - .1), 0, F - .025, 0);
   for (let i = 0; i <= bays; i++) for (const s of [-1, 1]) c.add('wood', timber(post, top - F + .1, post), -w / 2 + i * w / bays, (top + F) / 2, s * d / 2); for (let j = 1; j < deep; j++) for (const s of [-1, 1]) c.add('wood', timber(post, top - F + .1, post), s * w / 2, (top + F) / 2, -d / 2 + j * d / deep);
   for (const s of [-1, 1]) { c.add('wood', timber(w + .5, .2, .15), 0, top, s * d / 2); c.add('wood', timber(.15, .2, d + .4), s * w / 2, top - .02, 0); } if (ceiling) c.add('wood', slab(w, .04, d, .55), 0, top - .06, 0);
 }
 /** A gentle ramp with a rail, 1 in 10 or flatter, so everybody comes in by the front door. */
 export function ramp(c, f, { x, wide, long }, z, F, rail = true) {
-  const g = new THREE.BufferGeometry(), a = wide / 2, y = F + .02, p = [[-a, y, 0], [a, y, 0], [a, .02, long], [-a, .02, long], [-a, -.3, 0], [a, -.3, 0], [a, -.3, long], [-a, -.3, long]], quad = [[0, 3, 2, 1], [0, 4, 7, 3], [1, 2, 6, 5], [3, 7, 6, 2]], position = [], uv = [], index = [];
+  const g = new THREE.BufferGeometry(), a = wide / 2, y = F + .004, p = [[-a, y, 0], [a, y, 0], [a, .02, long], [-a, .02, long], [-a, -.3, 0], [a, -.3, 0], [a, -.3, long], [-a, -.3, long]], quad = [[0, 3, 2, 1], [0, 4, 7, 3], [1, 2, 6, 5], [3, 7, 6, 2]], position = [], uv = [], index = [];
   quad.forEach((q, n) => { q.forEach(i => { position.push(...p[i]); uv.push(p[i][0] + p[i][1] * (n ? 1 : 0), p[i][2]); }); index.push(n * 4, n * 4 + 1, n * 4 + 2, n * 4, n * 4 + 2, n * 4 + 3); }); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); c.add('concrete', g, x, 0, z);
   if (rail && F > .12) for (const s of [-1, 1]) { f.add('metal', strand([[x + s * a, F + .85, z], [x + s * a, .87, z + long]], .02, '#9aa09c', 6)); for (const t of [0, .5, 1]) f.add('metal', pipe(.018, .86, '#9aa09c', 6), x + s * a, F * (1 - t), z + long * t); }
 }

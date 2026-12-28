@@ -11,7 +11,6 @@ import { shelter, steps, fountain } from './shrine.js';
 import { makeYards } from './yard.js';
 import { makeFields } from './fields.js';
 import { makeSchools } from '../schools.js';
-import { makeAnglers } from './anglers.js';
 import { makeCrowd } from './crowd.js';
 import { makeBeasts } from './beasts.js';
 import { makeLife } from './life.js';
@@ -93,10 +92,11 @@ export function makeVillage(scene, tier, world, river) {
   if (build.lite) scene.traverse(o => { if (o.name.startsWith?.('village ')) o.castShadow = o.castShadow && !/wire|glass/.test(o.name); });
 
   const crowd = makeCrowd(root, world, tier), beasts = makeBeasts(root, world, tier, POLES.map(p => ({ ...p, y: ground(p.x, p.z) })));
+  crowd.herd = beasts; beasts.folk = crowd.actors;
   const life = makeLife(root, world, smoke, id => info[id]?.tall ?? (sites[id].kind === 'home' ? 6.6 : 5));
   // Whoever is walked up to says something, unless they are in the middle of a talk. Not everybody at once.
   let spoke = -9; crowd.onGreet = p => { if (p.chat || crowd.clock - spoke < 5) return false; const line = welcome(world, p); if (!line) return false; spoke = crowd.clock; toGuest(world, p, line); return true; };
-  const schools = makeSchools(root, world, river), anglers = makeAnglers(root, world, crowd, schools, river);
+  const schools = makeSchools(root, world, river), anglers = crowd.anglers; anglers.water = { schools, river };
   const waterworks = makeWaterworks(root, world, river), temple = makeTemple(root, world, crowd, river, { info, water: fields.water, light: life.light }), lit = shared.uHomeLit.value;
   function showScans(eye) { for (const s of scans) { const d = eye.distanceTo(s.sphere.center) - s.sphere.radius, here = d < (s.close.visible ? 17 : 14) * (build.lite ? .55 : 1); s.close.visible = here; if (s.away) s.away.visible = !here && d < (build.lite ? 34 : 78); } } let doorsStill = false, mirrored = false;
   /** Each frame: `dt` seconds, `dark` how far lamps are on, `eye` the camera. */
@@ -107,7 +107,7 @@ export function makeVillage(scene, tier, world, river) {
     materials.streetlight.emissiveIntensity = dark * 4.5 * (works.lamps ?? 1);
     let moved = !doorsStill; for (const d of doors) { const s = d.site, busy = world.people.some(p => !p.away && !p.hidden && Math.abs(p.x - s.x) < 9 && Math.abs(p.z - s.z) < 9 && nearDoor(d, p)) || (visitor && nearDoor(d, visitor)), here = present[d.id] ?? 0, airy = climate.temperature > (s.kind === 'home' ? 13 : 9) && climate.rain < 1 && !climate.snowfall && climate.storm < .3, hours = now.hour > (s.kind === 'home' ? 6.6 : 7.6) && now.hour < 18.3, goal = busy || (here && airy && hours) || (d.id === 'firehouse' && world.fire?.known) || (d.id === 'barn' && now.hour > 5.5 && now.hour < 18.5 && climate.storm < .5) || (d.id === 'store' && here && hours) ? 1 : 0; if (Math.abs(goal - d.open) > .001) { d.open = clamp(d.open + Math.sign(goal - d.open) * dt * 1.1); moved = true; } }
     if (moved) { hangDoors(); doorsStill = true; } spin.rotation.z -= dt * (.35 + works.flow * .5) * (1 - world.wild.debris * .6) * (climate.temperature < -3 ? .3 : 1);
-    waterworks.update(dt, camera); fields.update(world); crowd.update(dt, camera, visitor, dark); temple.update(dt, camera, dark); anglers.update(dt, camera); schools.update(dt, camera, visitor); beasts.update(dt, camera, visitor, dark); life.update(dt, camera, dark, tone); if (life.smoke.burn > .02) lit[INDEX[world.fire?.at ?? 'barn']] = Math.max(lit[INDEX[world.fire?.at ?? 'barn']], life.smoke.burn * (2.2 + Math.sin(shared.uTime.value * 13) * .5 + Math.sin(shared.uTime.value * 7.3) * .5));
+    waterworks.update(dt, camera); fields.update(world); crowd.update(dt, camera, visitor, dark); temple.update(dt, camera, dark); schools.update(dt, camera, visitor); beasts.update(dt, camera, visitor, dark); life.update(dt, camera, dark, tone); if (life.smoke.burn > .02) lit[INDEX[world.fire?.at ?? 'barn']] = Math.max(lit[INDEX[world.fire?.at ?? 'barn']], life.smoke.burn * (2.2 + Math.sin(shared.uTime.value * 13) * .5 + Math.sin(shared.uTime.value * 7.3) * .5));
   }
   const nearDoor = (d, p) => { const s = d.site, c = Math.cos(s.angle), n = Math.sin(s.angle), dx = p.x - s.x, dz = p.z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c; return lx > d.x0 - .4 && lx < d.x1 + .4 && Math.abs(lz - d.z) < 1.5; };
   return { root, shades, crowd, beasts, life, schools, anglers, temple, lamps, solid: [...near.flatMap(n => n.group.children), ...scans.map(s => s.close)].filter(m => m?.isMesh), smoke, info, doors, fields, near, wheel, waterworks, update, materials, poles: POLES,

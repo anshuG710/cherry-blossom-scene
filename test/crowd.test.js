@@ -2,8 +2,8 @@
 import assert from 'node:assert/strict';
 import { createWorld } from '../src/village/world.js';
 import { canWalk, onBridge, onPier } from '../src/navigation.js';
-import { siteAt, fieldAt, sites, furniture, toWorld } from '../src/village/plan.js';
-import { throughRoom, openFloor } from '../src/village/indoors.js';
+import { siteAt, fieldAt, sites, toWorld } from '../src/village/plan.js';
+import { across, openFloor } from '../src/village/rooms.js';
 import { walkTogether } from '../src/village/steer.js';
 import { fileAt, route } from '../src/village/minds.js';
 import { places } from '../src/village/spots.js';
@@ -22,9 +22,9 @@ function walk(people, minutes, guests = [], each = () => {}) { let near = Infini
   while (Math.hypot(goal.x - p.x, goal.z - p.z) > .12 && n++ < 400) { const d = Math.hypot(goal.x - p.x, goal.z - p.z), move = { x: (goal.x - p.x) / d * .05, z: (goal.z - p.z) / d * .05 }, to = { x: p.x + move.x, z: p.z + move.z }, next = free(to) ? to : stepAround(p, move, free); assert(next, 'there is a way past'); Object.assign(p, next); assert(stands.every(b => Math.hypot(b.x - p.x, b.z - p.z) > .44), 'without walking through anybody'); } assert(n < 200, `and does not dither (${n} steps)`); }
 
 // ── Indoors ──────────────────────────────────────────────────────────────────
-for (const id in sites) { const s = sites[id]; if (!s.open || !furniture[id]) continue; const at = places()[id]; for (const [i, spot] of at.spots.entries()) { if (spot.out) continue; const { path, exit } = route({ x: at.gate.x, z: at.gate.z, at: null, spot: 0, path: [] }, id, spot); assert(Math.hypot(path.at(-1).x - spot.x, path.at(-1).z - spot.z) < 1e-6); assert.equal(exit, 0);
+for (const id in sites) { const s = sites[id]; if (!s.open || !s.stuff) continue; const at = places()[id]; for (const [i, spot] of at.spots.entries()) { if (spot.out) continue; const { path, exit } = route({ x: at.gate.x, z: at.gate.z, at: null, spot: 0, path: [] }, id, spot); assert(Math.hypot(path.at(-1).x - spot.x, path.at(-1).z - spot.z) < 1e-6); assert.equal(exit, 0);
   let from = path.find(p => siteAt(p.x, p.z, -.3)) ?? spot, on = false; for (const to of path) { if (to === from) { on = true; continue; } if (!on) continue; const n = Math.ceil(Math.hypot(to.x - from.x, to.z - from.z) / .1); for (let k = 0; k <= n; k++) { const x = from.x + (to.x - from.x) * k / n, z = from.z + (to.z - from.z) * k / n; assert(openFloor(x, z) || Math.hypot(x - spot.x, z - spot.z) < .75 || Math.hypot(x - path[0].x, z - path[0].z) < 3.2, `${id} ${i}: the way in goes round the furniture`); } from = to; } } }
-{ const [a, b] = [toWorld(sites.store, 1.5, 2.8), toWorld(sites.store, -2.4, -1.4)]; assert(throughRoom('store', a, b).length > 1, 'past the counter, not through it'); }
+{ const [a, b] = [toWorld(sites.store, 1.5, 2.8), toWorld(sites.store, -2.4, -1.4)]; assert(across('store', a, b).length > 1, 'past the counter, not through it'); }
 
 // ── A market morning, a moment at a time ─────────────────────────────────────
 const w = createWorld(7); w.climate.pinned = 'clear'; w.advance(1440 * 3 + 9.2 * 60 - w.t);

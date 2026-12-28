@@ -4,8 +4,8 @@
 import { clamp, smooth } from './random.js';
 import { places } from './spots.js';
 import { findPath } from './paths.js';
+import { across } from './rooms.js';
 import { hallOf, sites, taps, parkBenches } from './plan.js';
-import { fromDoor, toDoor, throughRoom } from './indoors.js';
 import { walkTogether, setLeg } from './steer.js';
 import { canWalk, clearWalk } from '../navigation.js';
 import { ACTS, WORK, whereToFish } from './jobs.js';
@@ -28,17 +28,23 @@ function road(a, b, wheels) {
   roads.set(key, path); roads.set(`${b}>${a}${wheels ? 'w' : ''}`, [...path.slice(0, -1).reverse(), A]); return path;
 }
 /** From one point outdoors to another, round whatever stands between them. */
-const across = (a, b, wheels) => clearWalk(a, b) ? [{ x: b.x, z: b.z }] : [...(findPath(a, b, { rough: wheels ? 5 : 1 }) ?? []), { x: b.x, z: b.z }];
+const around = (a, b, wheels) => clearWalk(a, b) ? [{ x: b.x, z: b.z }] : [...(findPath(a, b, { rough: wheels ? 5 : 1 }) ?? []), { x: b.x, z: b.z }];
+/** Nobody walks to the edge of a place only to turn round there: such a corner is left out where the ground between is open. */
+function straighten(p, out, gate) {
+  const i = out.indexOf(gate), a = i ? out[i - 1] : p, b = out[i + 1]; if (i < 0 || !b) return false; const ax = gate.x - a.x, az = gate.z - a.z, bx = b.x - gate.x, bz = b.z - gate.z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+  if (la < .05 || lb < .05 || ax * bx + az * bz < la * lb * .5 && Math.hypot(b.x - a.x, b.z - a.z) < 16 && clearWalk(a, b)) { out.splice(i, 1); return true; } return false;
+}
 /** All the points from where someone is to a spot: out through the door, along the ways, in through the next door. `exit` counts those up to the street. */
 export function route(p, at, spot) {
-  const t = places(), from = p.at && t[p.at], to = t[at], out = [], free = !from || !!p.path?.length, indoors = !free && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !(p.spot === -1 && !p.inside); let exit = 0;
-  if (p.at === at && !free) { if (indoors && !spot.out) return { path: throughRoom(at, p, spot), exit }; if (!to.indoor) return { path: to.field ? [{ x: spot.x, z: spot.z }] : across(p, spot, p.wheels), exit }; }
-  if (indoors) { if (from.site.open) out.push(...toDoor(p.at, p)); else if (!from.site.front) out.push(hallOf(p.at)); out.push(from.gate); exit = out.length; }
+  const t = places(), from = p.at && t[p.at], to = t[at], out = [], free = !from || !!p.path?.length, indoors = !free && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !(p.spot === -1 && !p.inside), hall = s => !s.front || s.open; let exit = 0;
+  if (p.at === at && !free) { if (indoors && !spot.out) return { path: across(at, p, spot), exit }; if (!to.indoor) return { path: to.field ? [{ x: spot.x, z: spot.z }] : around(p, spot, p.wheels), exit }; }
+  if (indoors) { if (hall(from.site)) out.push(...across(p.at, p, hallOf(p.at))); out.push(from.gate); exit = out.length; }
   // Whoever is outdoors already sets off from where they stand; only fields and front steps are left by their gate.
   const straight = !free && !indoors && !from.indoor && !from.field; if (!free && !indoors && !straight && p.at !== at) out.push(from.gate);
   const start = out.length ? from.gate : p; if (p.at !== at || free) out.push(...(free || straight ? findPath(p, to.gate, { rough: p.wheels ? 5 : 1 }) ?? [to.gate] : road(p.at, at, p.wheels)));
-  const last = out.length ? out[out.length - 1] : start; if (to.indoor && !spot.out) { if (to.site.open) out.push(...fromDoor(at, spot)); else { if (!to.site.front) out.push(hallOf(at)); out.push({ x: spot.x, z: spot.z }); } }
-  else if (to.field) out.push({ x: spot.x, z: spot.z }); else out.push(...across(last, spot, p.wheels));
+  const last = out.length ? out[out.length - 1] : start; if (to.indoor && !spot.out) { const door = hallOf(at); if (hall(to.site)) out.push(door, ...across(at, door, spot)); else out.push({ x: spot.x, z: spot.z }); }
+  else if (to.field) out.push({ x: spot.x, z: spot.z }); else out.push(...around(last, spot, p.wheels));
+  if (!p.wheels && p.at !== at) { if (from && !free && !indoors && !from.field) straighten(p, out, from.gate); if (!to.indoor && !to.field) straighten(p, out, to.gate); }
   return { path: out, exit };
 }
 export function pace(w, p) {
@@ -80,7 +86,7 @@ function wait(w, p) {
   const q = p.queue, i = q.list.indexOf(p.id), s = p.plan.steps[p.plan.i], slots = fileAt(q.at, q.tag); if (i < 0 || !slots.length) { leaveLine(p); return false; }
   if (i === 0 && (q.i === 0 && !p.path.length || q.i > 0)) { const found = findSpot(w, p, q.at, q.tag); if (found) { leaveLine(p); goTo(w, p, s, found); return true; } }
   if (w.t - q.since > 14 + (p.n % 5) * 2 && !p.carry && i > 1) { leaveLine(p); p.mood = clamp(p.mood - .015); finish(p); return false; }
-  if (q.i !== i) { q.i = i; const r = q.there ? { path: across(p, slots[i], p.wheels), exit: 0 } : route(p, q.at, slots[i]); if (!q.there) { p.exit = p.inside ? r.exit : 0; if (!p.exit) { p.at = null; p.inside = false; } } p.path = r.path; p.leg = null; }
+  if (q.i !== i) { q.i = i; const r = q.there ? { path: around(p, slots[i], p.wheels), exit: 0 } : route(p, q.at, slots[i]); if (!q.there) { p.exit = p.inside ? r.exit : 0; if (!p.exit) { p.at = null; p.inside = false; } } p.path = r.path; p.leg = null; }
   if (p.path.length) return true; q.there = true; p.moving = false; p.pose = 'stand'; p.turn = slots[i].turn; return false;
 }
 function begin(w, p) {
@@ -188,7 +194,9 @@ export function decide(w, p) {
   if (w.fire && VOLUNTEERS.includes(p.id) && p.health > .4) { const i = VOLUNTEERS.indexOf(p.id); if (w.fire.known) return i < 4 ? wish(99, w.fire.drill ? 'at the fire drill' : 'fighting the fire', 'alarm', p.at === 'firehouse' || p.hose ? [] : step('firehouse', 'crew', 2), step(w.fire.hydrant, 'work', 1), step(w.fire.at, 'door', 200, { act: 'hose', pose: 'hose' })) : wish(98, w.fire.drill ? 'at the fire drill' : 'keeping people clear of the fire', 'alarm', step(w.fire.at, 'door', 200, { act: 'seeFire', pose: 'stand' })); }
   if (p.sick > .55 && !night) { const open = !now.rest && h > 8.6 && h < 16.2 && p.told !== now.day; if (open) out.push(wish(9, 'going to the clinic', 'health', step('clinic', 'wait', 8), step('clinic', 'patient', 30, { act: 'treat' }))); out.push(wish(6.8, 'in bed with a cold', 'health', step(H, 'hearth', 90, { hide: true, need: { rest: .0012 } }))); }
   // Sleep: long at night, or a nap when worn out.
-  if (night && n.food < .2 && n.rest > .06) out.push(wish(13, 'a late bite before bed', 'eat', step(H, 'hearth', 18, { act: 'eat' }))); if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75)) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
+  // Nobody lies down hungry or thirsty: a night takes about a fifth of a meal and a third of a drink.
+  if (night && n.rest > .06) { if (n.food < .3) out.push(wish(13, 'a late bite before bed', 'eat', step(H, 'hearth', 18, { act: 'eat' }))); if (n.water < .4) out.push(wish(13.5, 'having a drink at home', 'drink', step(H, 'hearth', 5, { act: 'sip' }))); }
+  if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75)) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
   // Food and drink.
   const meal = Math.max(Math.exp(-(((h - 7) / 1) ** 2)), Math.exp(-(((h - 12.4) / .8) ** 2)), Math.exp(-(((h - 18.8) / 1.1) ** 2))), hungry = (1 - n.food) ** 1.4 * 9 + meal * (n.food < .8 ? 4.2 : 0);
   if (!night || n.food < .1) { out.push(wish(hungry, h < 10 ? 'at breakfast' : h > 17 ? 'at dinner' : 'eating at home', 'eat', step(H, 'hearth', 26, { act: 'eat', need: { company: .002 } }))); if (w.meals > 1 && h > 11.4 && h < 14) out.push(wish(hungry + (p.job === 'pupil' ? 3 : .9), 'lunch at the hall', 'eat', step('hall', 'table', 26, { act: 'lunch' }))); }
@@ -222,7 +230,7 @@ export function decide(w, p) {
   // Market: every fourth day the whole square, on other mornings a stall or two. Families bring what they have too much of.
   const mine = stalls.findIndex(q => q.home === p.home && tends(w, q) === p), haat = now.rest && h > 6.9 && h < 11.8; if (mine >= 0 && bad < .4 && (haat || (!now.rest && (now.day + mine) % 2 === 0 && h > 6.9 && h < 9.6)) && spare(w, home).reduce((a, x) => a + (stalls[mine].goods.includes(x.good) ? x.kg * m.worth[x.good] : 0), 0) > (haat ? .5 : 1.6)) out.push(wish(haat ? 9 : 7.8, 'selling at the market', 'work', step(H, front, 5, { act: 'packFair', goods: stalls[mine].goods }), step(stalls[mine].id, 'seller', 330, { act: 'sell', need: { company: .002 } }), step(H, front, 4, { act: 'putAway' })));
   const out1 = stalls.filter(q => open(q.id)); if (out1.length && bad < .4 && (now.rest || !shift)) { const s1 = dice.pick(out1); out.push(wish(3.2 + n.fun * -1.4 + (1 - n.company) * 2, 'at the market', 'event', step(s1.id, 'buyer', 6, { act: 'browse', need: { company: .006, fun: .008 } }), step('plaza', 'chat', 24, { need: { company: .008 } }))); }
-  out.push(...worship(w, p, { h, bad, shift, off, child, H, front, alone: 1 - n.company, wish }), ...errands(w, p, { h, bad, child, shift, off, H, front, wish }));
+  out.push(...worship(w, p, { h, bad, shift, off, child, H, front, alone: 1 - n.company, sells: mine >= 0 && now.rest, wish }), ...errands(w, p, { h, bad, child, shift, off, H, front, wish }));
   // Free time, by taste.
   const like = k => p.likes.includes(k) ? 1.45 : .8, bored = 1 - n.fun, alone = 1 - n.company, free = shift && !off ? -1.6 : 0; if (!child && w.cups >= 1 && h > 6.8 && h < 18) out.push(wish(1.1 + alone * 3.4 * like('talk') + (1 - n.water) * 2 + (h < 8.6 || h > 15.6 ? .7 : 0) + (climate.temperature < 8 ? .4 : 0) + free * .8, 'tea and talk at Maya’s stall', 'social', step('tea', 'buyer', 2, { act: 'cup' }), step('tea', 'cup', 22, { act: 'chiya', need: { company: .009, fun: .004 } })));
   if (child) out.push(wish(1.6 + bored * 5.5 + free, 'playing', 'play', step(dice.chance(.72) ? 'playground' : 'plaza', dice.chance(.8) ? 'play' : 'any', 40, { pose: 'play', need: { fun: .011, company: .006 } })));

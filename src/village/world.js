@@ -28,10 +28,25 @@ export function createWorld(seed = 20250404, saved = null) {
     bus: { at: 'home', s: 0, trip: -1, riders: [], cargo: {} }, people: PEOPLE.map((p, n) => { const home = homes.find(h => h.id === p.home), g = t[home.place].gate; return { ...p, n, x: g.x, z: g.z, turn: 0, at: home.place, spot: 0, path: [], plan: null, pose: 'stand', needs: newNeeds(chance), health: clamp(.92 - Math.max(0, p.age - 60) * .006 + chance.bell() * .04), sick: 0, mood: .68, diet: .7, carry: null, talk: null, hidden: true, inside: true, moving: false, doing: false, walked: 0, pause: chance.next() * 14, learned: 0, log: [] }; }),
   };
   w.market.stock.woodyard = { wood: 260 }; w.market.stock.mandir = { goods: .9, flower: .2 }; for (const h of homes) w.market.stock[h.id].wood = 24;
-  w.tell = (text, tone = '') => { w.news.unshift({ t: w.t, text, tone }); w.news.length = Math.min(w.news.length, 24); }; w.note = (p, text) => { p.log.unshift({ t: w.t, text }); p.log.length = Math.min(p.log.length, 6); };
-  if (saved?.v === SAVE) { upgrade(saved.market); for (const k of KEPT) if (k in saved) w[k] = grown(w[k], saved[k]); chance.state.seed = saved.seed; for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); } } kindred(w.bonds);
+  w.tell = (text, tone = '') => { w.news.unshift({ t: w.t, text, tone }); w.news.length = Math.min(w.news.length, 24); }; w.note = (p, text) => { p.log.unshift({ t: w.t, text }); p.log.length = Math.min(p.log.length, 6); }; w.earn = (to, yen) => sold(w.market, yen);
+  const born = new Map(w.people.map(p => [p, new Set(Object.keys(p))])); if (saved?.v === SAVE) { for (const k of KEPT) if (k in saved) saved[k] = grown(w[k], saved[k]); takeUp(w, saved); } kindred(w.bonds);
   w.now = moment(w.t, w.lead, w.era); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); w.minuteAt = Math.floor(w.t); if (!saved) w.tell('The first cherries are open. There is frost some nights still, and nine paddies to turn.');
-  w.advance = minutes => advance(w, minutes); w.jump = minutes => { w.t += minutes; w.minuteAt = Math.floor(w.t); if (w.bus.next) w.bus.next += minutes; }; w.save = () => save(w); w.sums = () => sums(w); return w;
+  w.advance = minutes => advance(w, minutes); w.jump = minutes => { w.t += minutes; w.minuteAt = Math.floor(w.t); if (w.bus.next) w.bus.next += minutes; }; w.become = saved => become(w, saved, born); w.save = () => save(w); w.sums = () => sums(w); return w;
+}
+function takeUp(w, saved) {
+  upgrade(saved.market); for (const k of KEPT) if (k in saved) { if (w[k] && saved[k] && typeof w[k] === 'object') settle(w[k], saved[k]); else w[k] = saved[k]; } w.dice.state.seed = saved.seed;
+  for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); }
+  const { at, riders = [], left } = w.bus; for (const p of w.people) if (left?.includes(p.id) || (at !== 'home' && riders.includes(p.id))) Object.assign(p, { away: true, hidden: true });
+}
+/** Make `into` say what `from` says without replacing it, so that whoever holds a cow or a field goes on holding the right one. */
+function settle(into, from) {
+  if (Array.isArray(from)) into.length = Math.min(into.length, from.length); else for (const k in into) if (!(k in from)) delete into[k];
+  for (const k in from) { const a = into[k], b = from[k]; if (a && b && typeof a === 'object' && typeof b === 'object' && Array.isArray(a) === Array.isArray(b)) settle(a, b); else into[k] = b; }
+}
+/** The same village on another day of its year. Whatever people were in the middle of is over. */
+function become(w, saved, born) {
+  if (saved?.v !== SAVE) return false; for (const p of w.people) { for (const k in p) if (!born.get(p).has(k)) delete p[k]; Object.assign(p, { pose: 'stand', talk: null, moving: false, pause: w.dice.next() * 14 }); }
+  takeUp(w, saved); kindred(w.bonds); Object.assign(w, { hold: null, carers: {}, drill: false, present: {}, talks: [], lines: {}, fair: {}, worry: {}, minuteAt: Math.floor(w.t) }); w.now = moment(w.t, w.lead, w.era); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); return true;
 }
 /** A village saved before something was built gets it the next time it is opened. */
 const plain = v => v && typeof v === 'object' && !Array.isArray(v), grown = (fresh, old) => { if (plain(fresh) && plain(old)) for (const k in fresh) old[k] = k in old ? grown(fresh[k], old[k]) : fresh[k]; return old; };

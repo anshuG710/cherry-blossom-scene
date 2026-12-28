@@ -11,7 +11,7 @@ export function makeSubtitles({ world, crowd, camera, lite = false, quiet = () =
   function update(dt, ear) {
     const now = world.t, still = !on || quiet(); layer.hidden = still && pool.every(s => s.show < .02); camera.getWorldPosition(eye); const phone = innerWidth <= 700;
     // Who can be heard from here: the listener's own ears if there is a body to hear with, else the camera.
-    const near = still ? [] : crowd.actors.filter(a => { const s = a.p.say; return a.seen && s && !a.p.hidden && !a.p.away && now >= s.from && now < s.until + .7; }).map(a => { const d = Math.min(ear ? Math.hypot(a.x - ear.x, a.z - ear.z) + 1 : 99, a.near); return { a, d: a.p.say.to === 'guest' ? d - 8 : a.p.inside && a.near > 9 ? 99 : d }; }).filter(q => q.d < reach).sort((p, q) => p.d - q.d).slice(0, most);
+    const near = still ? [] : crowd.actors.filter(a => { const s = a.p.say; return a.here && s && !a.p.hidden && !a.p.away && now >= s.from && now < s.until + .7; }).map(a => { const d = Math.min(ear ? Math.hypot(a.x - ear.x, a.z - ear.z) + 1 : 99, a.near); return { a, d: a.p.say.to === 'guest' ? d - 8 : a.p.inside && a.near > 9 ? 99 : d }; }).filter(q => q.d < reach).sort((p, q) => p.d - q.d).slice(0, most);
     for (const s of pool) { const mine = near.find(q => q.a === s.a); if (!mine) s.leaving = true; else { s.leaving = false; s.d = mine.d; near.splice(near.indexOf(mine), 1); } }
     for (const q of near) { const s = pool.find(s => !s.a || s.leaving && s.show < .05); if (!s) break; Object.assign(s, { a: q.a, d: q.d, leaving: false, show: 0, say: null, x: NaN }); }
     const put = []; for (const s of pool) {

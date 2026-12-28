@@ -1,6 +1,6 @@
 // How feet find their way: A* over a one-metre grid of the whole valley floor, then the corners pulled straight.
 // Worn ways cost least, so people keep to them and cut across the grass only when it is worth it, as real paths come about.
-import { canWalk, onBridge } from '../navigation.js';
+import { canWalk, onBridge, onVeranda } from '../navigation.js';
 import { ways, plaza, plots, toLocal, roadX, inCourt } from './plan.js';
 import { hutPlaces, eastRoad } from '../places.js';
 
@@ -31,13 +31,14 @@ export function costGrid() {
     const d = Math.min(near[at(i, j)], Math.max(0, Math.hypot(x - plaza.x, z - plaza.z) - plaza.r + 1));
     let c = d < .9 || inCourt(x, z) ? 1 : d < 1.8 ? 1.35 : 2.1;
     for (const p of plots) { const q = toLocal(p, x, z); if (Math.abs(q.x) < p.w / 2 && Math.abs(q.z) < p.d / 2) c = 5; }
-    grid[at(i, j)] = c;
+    if (onVeranda(x, z)) c += 6; grid[at(i, j)] = c;
   }
   return cost = grid;
 }
 // Walls are asked about every half metre, and each answer is kept.
 const known = new Uint8Array(W * H * 4);
-function free(x, z) { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2), n = j * W * 2 + i; if (i < 0 || j < 0 || i >= W * 2 || j >= H * 2) return false; if (!known[n]) known[n] = canWalk(X0 + i / 2, Z0 + j / 2) && !bay(X0 + i / 2, Z0 + j / 2) ? 1 : 2; return known[n] === 1; }
+const veranda = (x, z) => { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2); return known[j * W * 2 + i] === 3; };
+function free(x, z) { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2), n = j * W * 2 + i; if (i < 0 || j < 0 || i >= W * 2 || j >= H * 2) return false; if (!known[n]) known[n] = canWalk(X0 + i / 2, Z0 + j / 2) && !bay(X0 + i / 2, Z0 + j / 2) ? onVeranda(X0 + i / 2, Z0 + j / 2) ? 3 : 1 : 2; return known[n] !== 2; }
 
 // Search state is kept between calls: a stamp says which entries belong to this search.
 const best = new Float32Array(W * H), from = new Int32Array(W * H), seen = new Uint32Array(W * H), done = new Uint32Array(W * H); let stamp = 0;
@@ -53,7 +54,7 @@ const point = n => ({ x: X0 + n % W, z: Z0 + Math.floor(n / W) });
 /** What a straight line costs, or Infinity where something is in the way. */
 function direct(a, b, grid) {
   const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / .5)); let sum = 0;
-  for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, c = grid[at(Math.min(W - 1, Math.max(0, col(x))), Math.min(H - 1, Math.max(0, rowOf(z))))]; if (!c || !free(x, z)) return Infinity; sum += c; }
+  for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, c = grid[at(Math.min(W - 1, Math.max(0, col(x))), Math.min(H - 1, Math.max(0, rowOf(z))))]; if (!c || !free(x, z)) return Infinity; sum += veranda(x, z) ? c + 6 : c; }
   return sum / (n + 1) * d;
 }
 /** Points from `start` (left out) to `end`, or null when there is no way. `rough` above 1 keeps wheels on the made ways. */

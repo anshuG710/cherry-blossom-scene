@@ -42,7 +42,7 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
   const UP = [-1, 1].map(s => facing(s, V(0, .97, .243).normalize(), V(-s, 0, 0), new THREE.Quaternion())), GIVE = [-1, 1].map(s => facing(s, V(-s * .25, .05, .967).normalize(), V(0, .998, -.05).normalize(), new THREE.Quaternion())), HANG = [-1, 1].map(s => facing(s, V(0, -1, .08).normalize(), V(-s, 0, 0), new THREE.Quaternion()));
   let act = null, going = null, since = 0, turnSum = 0, last = null; const now = { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, step: 0 };
   const floor = (x, z) => { avatar.root.localToWorld(a.set(x, 0, z)); return walkHeight(a.x, a.z) - avatar.root.position.y; };
-  const taken = s => village.crowd.actors.some(q => q.seen && Math.hypot(q.x - s.x, q.z - s.z) < .62);
+  const taken = s => village.crowd.actors.some(q => q.here && Math.hypot(q.x - s.x, q.z - s.z) < .62);
   /** Walk to the right place, then do it. A second press on the bell pulls again. */
   function ask(kind) {
     if (act?.kind === 'ring' && kind === 'ring') { if (act.t > .9) { act.t = .55; act.done = false; } return; } if (act && !act.done) return;

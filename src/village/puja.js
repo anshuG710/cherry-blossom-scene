@@ -100,12 +100,12 @@ export function service(w, p) {
 // ── Everybody else ───────────────────────────────────────────────────────────
 const MORNING = 'morning prayers at the temple', EVENING = 'evening aarti at the temple', SINGING = 'singing in the rest shelter', STEPS = 'sitting on the temple steps';
 /** What draws people here now. `now` holds what the caller has already worked out: h, bad, shift, off, child, H, front, alone. */
-export function worship(w, p, { h, bad, shift, off, child, H, front, alone, wish }) {
+export function worship(w, p, { h, bad, shift, off, child, H, front, alone, sells, wish }) {
   const k = w.mandir, day = w.now.day, f = faith(p), out = [], busy = shift && !off, wet = w.climate.rain > .3 || w.climate.storm > .4, near = p.wheels || p.cane, like = p.likes.includes('talk') ? 1.3 : .9, serves = keeper(w) === p;
   if (serves) return out; const plate = step(H, front, 2, { act: 'thali' }), bell = step('ghanta', 'bell', 1, { act: 'ring', pose: 'ring' }), sits = step('pethi', 'sit', 14, { need: { company: .006, fun: .003, rest: .0012 } });
   // Before the day's work. The devout every morning, others now and then, or when there is something to ask for.
   if (h > (child ? 6.8 : 5.2) && h < 9.6 && p.prayed !== day && f > .1 && !(child && !p.likes.includes('pray') && p.home !== 'adhikari')) {
-    const turn = (day + p.n) % (f > .6 ? 1 : f > .35 ? 2 : 6) === 0, asks = prayer(w, p), need = ['health', 'rain', 'debt', 'safety'].includes(asks.for) ? 1.1 : 0; if (turn || need) out.push(wish(2.5 + f * 4 + need + (w.now.rest ? .6 : 0) - (busy ? 1.6 : 0), MORNING, 'worship', plate, wet || near ? [] : step('hiti', 'drink', 1, { act: 'purify', pose: 'wash' }), bell,
+    const turn = (day + p.n) % (f > .6 ? 1 : f > .35 ? 2 : 6) === 0, asks = prayer(w, p), need = ['health', 'rain', 'debt', 'safety'].includes(asks.for) ? 1.1 : 0; if ((turn || need) && !sells) out.push(wish(2.5 + f * 4 + need + (w.now.rest ? .6 : 0) - (busy ? 1.6 : 0), MORNING, 'worship', plate, wet || near ? [] : step('hiti', 'drink', 1, { act: 'purify', pose: 'wash' }), bell,
       near ? step('mandir', 'aarti', 4, { act: 'worship', pose: 'pray' }) : [step('mandir', 'pray', 4, { act: 'worship', pose: 'pray' }), step('mandir', 'round', 1, { loop: f > .7 ? 3 : 1, pose: 'pray' })], step('diyo', 'lamp', 2, { act: 'light', pose: 'offer' }), wet || near || busy ? [] : sits));
   }
   if (k.held !== day && h > 17.25 && h < 18.35 && (f > 0 || (day + p.n) % 3 === 0)) out.push(wish(2.7 + f * 4.4 + alone * 1.6 + (w.now.rest ? .7 : 0) - (busy ? .6 : 0) - (child ? .8 : 0), EVENING, 'worship', h < 18 ? bell : [], step('mandir', 'aarti', 80, { act: 'attend', pose: 'stand' }),

@@ -5,7 +5,7 @@
 import { canWalk, clearWalk, onBridge, onPier } from '../navigation.js';
 import { riverX, riverWidth } from '../landscape.js';
 import { findPath } from './paths.js';
-import { openFloor } from './indoors.js';
+import { openFloor } from './rooms.js';
 import { clamp } from './random.js';
 
 const EPS = 1e-6, LOOK = 1.15, REACH = 4.2, CELL = 4.2, EASE = .07;

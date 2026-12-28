@@ -22,6 +22,7 @@ Forty-three people, eleven households, nine rice paddies, a market without money
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
 - **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `steer.js`.
 - **Every visit opens on today's date**, on a clear morning, in the season it really is. The date then counts on faster than outside: a village day covers about a week of spring and two weeks of winter.
+- **Season** in the dock moves the valley to 10 April, 20 July, 10 November or 20 January, or back to today. Hour, light, weather and friendships stay as they are. Only that day's file is fetched, and `world.become()` changes the village in place (`src/village/seasons.js`).
 - Friendships, what people have learned, and what the visitor carries and owes are remembered in the visitor's own browser. Fields, stores and weather start each visit as they are on that date.
 
 ## How it is put together
@@ -34,7 +35,7 @@ plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, 
    │        │              the simulation: plain numbers, no graphics, runs in Node
    │        ▼
    └──► village.js: houses, yard, fields, crowd, beasts, life, feast, storm, sounds, panel
-                    mandir, waterworks, bazaar, anglers, faces, gestures, subtitles
+                    mandir, waterworks, bazaar, rites, banter, faces, gestures, subtitles
                     the view: reads the simulation, never writes to it
 ```
 
@@ -93,14 +94,31 @@ In the test, nine days bring about fourteen thousand lines, over two thousand of
 | `houses.js`, `build.js`, `yard.js` | Buildings with real rooms, and everything between them. The desk is where the pupil sits; the counter is where the shopkeeper stands |
 | `shrine.js`, `mandir.js` | The temple as it is built, and what moves in it: bells, flames, incense, garlands, lamps on the river |
 | `waterworks.js` | Weir, falls, racks, gate, canal and powerhouse. Spill, needles and shaft speed are read off `plant.js` |
-| `bazaar.js`, `anglers.js` | Heaps on the counters as big as what is left to swap, scales that swing during a deal; rods, lines that hang by their own weight, floats and bites |
-| `faces.js`, `gestures.js`, `subtitles.js` | Expressions, lips and eyes; twenty-two gestures laid over whatever the body is doing; the words above the heads of the nearest speakers |
+| `bazaar.js` | Heaps on the counters as big as what is left to swap, scales that swing during a deal |
+| `banter.js`, `faces.js`, `gestures.js`, `subtitles.js` | Who faces whom in a talk; expressions and lips; twenty-two gestures laid over whatever the body is doing; the words above the heads of the nearest speakers |
 | `fields.js` | Rice, vegetables, reeds, orchard, pond and channels at the stage the soil says |
 | `objects.js` | 73 photoscanned objects in one atlas and one material, with a lighter copy for the middle distance |
-| `troupe.js`, `rig.js`, `crowd.js`, `beasts.js` | People and animals. Each body is a row in a float texture holding its joints; elbows and knees are solved from where hands and feet should be, so hands stay on handles and feet on the ground |
+| `troupe.js`, `rig.js`, `crowd.js`, `beasts.js` | People and animals. Each body is a row in a float texture holding its joints, so a crowd costs a few draw calls. How people move has [its own chapter](#how-people-move) |
 | `hours.js`, `storm.js`, `life.js`, `feast.js` | The sun on the village clock, lightning, smoke, washing, the bus, market produce, fire and hoses, lanterns |
 | `sounds.js`, `bhajan.js` | Placed sounds made from oscillators and noise, among them the voices, the bronze bells and the evening songs. Distance, walls and the valley's echo are applied to each |
 | `panel.js` | The village card |
+
+### How people move
+
+The simulation only says where somebody is and what they are doing. The body follows on foot, one step after the other:
+
+| File | What it does |
+| --- | --- |
+| `motion.js` | 53 takes of real people (motion capture), brought onto the villagers' bones by `scripts/village/build-motion.py`. A walk is a blend of strides captured at different speeds, all in step. A change of movement enters the next take at the moment that lies closest to how the body already is |
+| `skeleton.js`, `anatomy.js` | 27 joints; elbows and knees are solved from where hands and feet should be. Close up, hands have fingers that close round a handle, and faces have jaws, lips, lids and brows |
+| `actor.js` | The way: a trail behind the simulation, speed that builds up and dies away, turns with inertia. Who makes room for whom has been settled in `steer.js` before. Feet that bear weight stay where they were put, on slopes, steps and kerbs, and the hips stay over them |
+| `seats.js` | Where hips rest. A ray finds the real height of the seat and of the ground before it; on the edge of the pier, where there is no ground, the legs hang |
+| `poses.js`, `rites.js`, `things.js` | Every activity, at work and at the temple, and what is held while doing it. Things are placed from the solved palms; food gets smaller with each bite, and cups empty |
+| `manners.js` | Nods, laughter, and hands that go with the words; where the eyes go, blinking, yawns, scratching, shifting weight. All of it depends on age, mood, tiredness, work and weather |
+| `angler.js` | Fishing: cast, wait, bite, strike, the fight, the catch. What bites is what the simulation says was caught, taken out of the shoal it swam in. Rod, line and float are springs that pull on the same hands that hold them |
+| `rooms.js` | Ways through rooms, round the furniture that `plan.js` lists |
+
+`scripts/village/studio.html` (with `npm run dev`) shows any activity from any side.
 
 ## What it is based on, and what was assumed
 
@@ -111,6 +129,7 @@ In the test, nine days bring about fourteen thousand lines, over two thousand of
 | Everyone plants together (*yui*); volunteers fight fires; thatch is renewed in turn | [Shirakawa-gō, Japan Tourism Agency](https://www.mlit.go.jp/tagengo-db/en/R3-00611.html); [fire prevention there](https://link.springer.com/10.1007/978-4-431-54246-9_9) |
 | Drinking fountains within reach of every home | The [Sphere standards](https://interactive.spherestandards.org/) ask for at least 15 litres a person a day within 500 m. Every home here is within 120 m on foot, which a test checks |
 | A small turbine owned by the village | [Itoshiro's community hydro](https://www.japanfs.org/en/news/archives/news_id034866.html). Power is worked out as 9.81 × flow × head × efficiency |
+| How people walk, turn, sit down, get up, gesture and work | Motion capture: the [CMU Graphics Lab database](http://mocap.cs.cmu.edu) and the [100STYLE dataset](https://doi.org/10.1145/3522618). Fishing, milking, eating, hoeing and what hands do at the temple are posed by hand and joined to captured movement |
 | Side intake with a rack, gravel trap, settling basin, canal, forebay, penstock | [Micro-hydropower design aids manual for Nepal, GIZ 2005](https://energypedia.info/images/archive/7/7b/20120720074027%21En_Micro-Hydropower_Design_Aids_Manual_GIZ_2005.pdf); [AEPC guidelines for micro-hydro studies](https://www.aepc.gov.np/docs/guideline-for-detail-feasibility-studies-of-mhps-2018-1565222117.pdf) |
 | Three tiled roofs on slanting struts carved with gods (*tundal*), a stepped plinth (*pethi*), gilt pinnacle (*gajur*), carved panel over the door (*torana*), lattice windows (*tikijhya*), stone lions, a sunken tap (*hiti*) | [Glossary of Nepali temple architecture](https://www.aroundtrail.com/sacred-sites/architecture); [Britannica](https://www.britannica.com/place/What-features-distinguish-traditional-Nepalese-temple-architecture) |
 | The god is woken early with water, lamp, flowers and incense; lamps are swung at dusk; one walks round with the god on the right hand | [Daily puja](https://hindutone.com/sanatana-dharma/daily-hindu-puja-at-home-guide/) |
@@ -143,6 +162,8 @@ The village as it stands on each morning of the year is lived through beforehand
 
 `npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and nothing is made or lost in a swap, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. A market morning is checked moment by moment for people walking through each other; eight evenings at the temple and nine days of talk have tests of their own. The sounds are listened to with a stand-in for the browser's audio that refuses whatever the real one would refuse.
 
+It also measures the bodies of whoever is about in the morning, at noon and in the evening. Feet that bear weight must not slide or sink, hips must lie on their seats, nobody may jump, hover, or walk through anybody else or the furniture, and the fisher on the pier must sit on the deck with both hands on the rod.
+
 After moving buildings, bake the sky map again: start `npm run dev`, then `node scripts/realism/bake-open.cjs <port>`.
 
 `?capture=1` stops time and lets a script step the scene; `?quality=eco`, `balanced` or `high` fixes the level.
@@ -151,22 +172,23 @@ After moving buildings, bake the sky map again: start `npm run dev`, then `node 
 
 At 1280 × 720 in a headless browser on a market morning, counted on a frame that redraws the sun's shadows (every second one on High).
 
-| View | Light build | High |
-| --- | --- | --- |
-| Opening | 157 draw calls, 0.83 M triangles | 601, 6.9 M |
-| Village square | 126, 0.75 M | 487, 6.3 M |
-| Temple | 115, 0.73 M | 344, 5.9 M |
+| View | Eco | Balanced | High |
+| --- | --- | --- | --- |
+| Opening | 206 draw calls, 1.3 M triangles | 497, 4.8 M | 818, 8.8 M |
+| Market square | 250, 1.8 M | 590, 6.5 M | 487, 7.2 M |
+| Temple | 183, 1.3 M | 406, 4.8 M | 460, 6.8 M |
 
-On High most of the triangles are grass and blossom. All still walls of a quarter cast their shadows as one bare mesh; before that, the same frames took 684, 562 and 408 calls.
+On High most of the triangles are grass and blossom. All still walls of a quarter cast their shadows as one bare mesh.
 
-The simulation takes 0.3 ms of processor time a frame on average, the village's own animation 0.5 to 0.7 ms. Frames per second on a real graphics card were not measured: the machine this was built on has none.
+The simulation takes just under 1 ms of processor time a frame, the bodies of all villagers together about 1 ms (up to 6 ms in one frame of a hundred, on a busy machine). Frames per second on a real graphics card were not measured: the machine this was built on has none.
 
 ## Known limits
 
 - Distant trees are photographs on cards. From high above they look flat.
 - People have two body shapes, child and adult, varied by size, colour and clothes. Lips follow the rhythm and the vowels of a line, not every sound. On phones bodies have fewer corners, and at most two lines are shown at a time.
 - The voices are a wordless murmur. The words stand in the subtitles, in English.
-- Villagers make room for each other, but on a very narrow path two of them can brush shoulders: in the crowd test that happens in at most 2 of 100 moments.
+- Villagers make room for each other and stand in line at a stall. Inside rooms they go round furniture but not round each other.
+- The closed farmhouses are only shells: people go in and out through a door that stays shut.
 - Somebody who steps up from the ground to a raised floor can sink into its edge for a moment.
 - Cloth is animated, not simulated. The visitor can carry fish and what was swapped for it, but cannot pick up objects.
 - Steep thatch does not turn white in snow.

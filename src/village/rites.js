@@ -1,0 +1,43 @@
+// What hands do at the temple and in the rest shelter: ringing, washing, offering, the circling lamps of the evening, clapping and
+// the songs. The same tools as every other pose (poses.js); the beat comes from bells.js, so hands, drum and cymbals agree.
+import { HIP, HEAD, HAND, TOOL, lerp, sm, clamp } from './skeleton.js';
+import { POSES, LOADS, PALMS, put as hand, lean, look, span, beat, shaft, base, squat, kneel, balance } from './poses.js';
+import { BEAT, BAR, DRUM, CYMBAL } from './bells.js';
+
+const { sin, cos, abs, max, min, PI } = Math, UP = { twist: -1.2, flex: .1, out: .5, curl: .3, thumb: .2 }, tempo = (a, s) => beat(a.t + a.luck * s * 3, s), late = (a, step) => ((a.clock + .02) % step) / step;
+/** Palms together before the breast. */
+const palms = (P, y, z, gap = 0, k = 1) => { for (const i of [0, 1]) hand(P, i, (i ? 1 : -1) * (PALMS.x + gap), y, z, PALMS, k); };
+
+const shrine = POSES.pray;
+Object.assign(POSES, {
+  /** Before Shiva nobody claps: palms together, eyes shut, the forehead goes down to the thumbs. */
+  pray(P, a) { if (a.p.at !== 'mandir') return shrine(P, a); base(P, a); const c = tempo(a, 11) * 11, bow = span(c, 6.2, 7.4, 9, 10.4); lean(P, .05 + bow * .34, .04 + bow * .12, 0, 0, 0, .3); P[HIP + 2] -= bow * .05; look(P, .20 + bow * .22, 0); const h = P[HIP + 1] - 1.03; palms(P, 1.36 + h - bow * .06, .25 + bow * .11); a.closed = max(a.closed, .85); balance(P, .8); },
+  ring(P, a) { base(P, a); const g = a.grip, k = a.tug ?? 0, rope = { twist: 0, flex: 0, out: .7, curl: .92, thumb: .85, grip: 1, axis: [0, 1, 0] }; lean(P, .02 + .09 * k, .03 * k, 0, 0, 0, .3); look(P, -.20 - .08 * k, 0); const x = g ? clamp(g.x, -.25, .25) : -.05, y = g ? clamp(g.y + .10 - .06 * k, .9, 1.8) : 1.46 - .12 * k, z = g ? clamp(g.z - .01, .22, .56) : .44; hand(P, 0, x, y, z, rope); hand(P, 1, x + .012, y - .15, z + .01, rope); balance(P, .7); },
+  offer(P, a) { base(P, a); const c = tempo(a, 4.2), g = sm(c * 4) * sm((.8 - c) * 6); lean(P, .10 + .10 * g, .05 + .06 * g, 0, 0, 0, .2); look(P, .30, -.06); hand(P, 0, lerp(-.02, -.10, g), lerp(1.08, 1.0, g), lerp(.33, .53, g), { twist: .5, flex: .15, out: .6, curl: .62, thumb: .7 }); hand(P, 1, .10, 1.00, .31, UP); a.hold(0, 'leaflamp', { hang: -.03, scale: .62 }); balance(P, .8); },
+  pour(P, a) { base(P, a); const c = tempo(a, 6.4), g = sm(c * 4) * sm((.82 - c) * 6); lean(P, .10 + .10 * g, .06 + .05 * g, 0, 0, 0, .2); look(P, .36 - .06 * g, 0); hand(P, 0, -.05, lerp(1.10, 1.28, g), lerp(.32, .52, g), { twist: .2, flex: .1, out: .7, curl: .62, thumb: .6 }); hand(P, 1, .05, lerp(1.03, 1.15, g), lerp(.30, .45, g), UP); a.hold(0, 'lota', { hang: .03, pour: 1.1 * g }); balance(P, .8); },
+  /** The thumb dips into the red paste on the plate and goes out to a forehead. */
+  bless(P, a) { base(P, a); const c = tempo(a, 5.2), dip = sm(c * 7) * sm((.30 - c) * 9), g = sm((c - .30) * 6) * sm((.84 - c) * 6), k = max(dip, g); lean(P, .03 + .08 * g, .02 + .05 * g, 0, .10 * g, 0, .3); look(P, .12 + .26 * dip, .08 * dip); hand(P, 1, .11, 1.05, .32, UP); a.lay('thali', .10, 1.085, .38, 0, { scale: .9 }); hand(P, 0, lerp(-.24, lerp(.03, -.04, g), k), lerp(.98, lerp(1.13, 1.55, g), k), lerp(.12, lerp(.35, .56, g), k), { bend: -.2 * g, twist: lerp(1.0, .8, k), flex: .2 * dip, out: .6, curl: .55, thumb: .15 }); balance(P, .8); },
+  /** Five flames drawn in a slow circle, the hand bell going all the while. */
+  aarti(P, a) { base(P, a); const w = a.clock * 2.1, s = sin(a.clock * 21); lean(P, .05, .03, 0, -sin(w) * .10, 0, .2); look(P, .04, -sin(w) * .08); shaft(P, -.03 - sin(w) * .17, 1.27 - cos(w) * .15, .47, .02, 1, .10, 0, null); hand(P, 1, .25, 1.36 + s * .010, .27, { twist: .1, flex: 0, out: .6, curl: .8, thumb: .7 }); a.use('aarti'); a.hold(1, 'handbell', { hang: .055, pour: s * .42 }); },
+  scoop(P, a) { squat(P, a); const c = tempo(a, 4.6), g = sm(c * 3.4) * sm((.86 - c) * 5); lean(P, .16 + .26 * g, .08 + .14 * g, 0, 0, 0, .1); look(P, .18 - .1 * g, 0); const y = lerp(.52, .20, g), z = lerp(.40, .58, g); for (const i of [0, 1]) hand(P, i, (i ? 1 : -1) * .085, y, z, { ...UP, out: .6 }); if (a.p.plan?.label === 'waking the temple') a.lay('gagri', 0, y + .12, z + .10, 0); else a.lay('leaflamp', 0, y + .035, z + .05, 0); },
+  /** At the spout: hands into the water, then to the face. */
+  wash(P, a) { base(P, a); const c = tempo(a, 3.6), g = sm((c - .52) * 8) * sm((.94 - c) * 9), rub = sin(a.t * 9) * .02 * (1 - g); lean(P, lerp(.44, .16, g), lerp(.22, .12, g), 0, 0, 0, .1); P[HIP + 1] -= .04; look(P, lerp(.14, .26, g), 0); for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * .045 + rub, lerp(.86, 1.50, g), lerp(.56, .30, g), { bend: lerp(0, -.3, g), twist: lerp(-1.0, -.4, g), flex: .2, out: .7, curl: .35, thumb: .2 }); } a.closed = max(a.closed, g); balance(P, 1); },
+  clapping(P, a) { base(P, a); const b = late(a, BEAT * 2), k = 1 - max(0, 1 - min(b, 1 - b) * 4.2) ** 1.4, w = a.clock / BAR * PI * 2; P[HIP] += sin(w) * .02; lean(P, .02, .02, 0, sin(w) * .06, sin(w) * .03, .2); P[HEAD] += .03 + .05 * (1 - k); P[HEAD + 1] += sin(w * .5 + a.luck * 6) * .10; palms(P, 1.30, .29 - .03 * k, .11 * k); a.smile = max(a.smile, .3); },
+  singing(P, a) { kneel(P, a); const b = late(a, BEAT * 4), k = 1 - max(0, 1 - min(b, 1 - b) * 5) ** 1.4, w = a.clock / BAR * PI * 2; lean(P, .02, .02, 0, sin(w * .5 + a.luck * 6) * .10, sin(w) * .05, .2); look(P, -.06 + .05 * (1 - k), sin(w * .25 + a.luck * 5) * .22, sin(w) * .04); palms(P, .74, .02 + .02 * (1 - k), .10 * k); },
+  /** The drum lies across the lap: the left hand on the deep skin, the right on the bright one. */
+  madal(P, a) { kneel(P, a); const at = (a.clock / BEAT) % 8, up = [0, 0]; for (const [n, side, loud] of DRUM) { const d = at - n < -4 ? at - n + 8 : at - n, i = side === 'left' ? 1 : 0; if (d < 0) up[i] = max(up[i], sm((d + .75) / .5) * (1 - sm((d + .22) / .22)) * loud); } const w = a.clock / BAR * PI * 2; lean(P, .10, .10, 0, sin(w) * .08, sin(w) * .04, .1); look(P, .12, sin(w * .5) * .20); a.lay('madal', 0, .50, .06, 0); for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * (.31 + .12 * up[i]), .53 + .05 * up[i], .10, { bend: 0, twist: 0, flex: -.75 - .2 * up[i], out: 1.1, pz: .3, curl: .10, thumb: .10, grip: 1, axis: [0, 1, -.35] }); } a.smile = max(a.smile, .3); },
+  jhyali(P, a) { kneel(P, a); const at = (a.clock / BEAT) % 8; let k = 1; for (const [n, loud] of CYMBAL) { const d = abs(at - n) > 4 ? 8 - abs(at - n) : abs(at - n); k = min(k, 1 - max(0, 1 - d * 1.9) * (.6 + .4 * loud)); } const w = a.clock / BAR * PI * 2; lean(P, .03, .04, 0, 0, sin(w) * .05, .2); look(P, .02, sin(w * .5 + 1) * .22); for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * (.045 + .11 * k), .74 + q * -.03 * k, .06, { twist: .2, flex: 0, out: .9, curl: .8, thumb: .6, grip: 1, axis: [-q, 0, 0] }); a.hold(i, 'cymbal', { up: .022 }); } },
+  read(P, a) { kneel(P, a); lean(P, .06, .10, 0); look(P, .36, sin(a.t * .5 + a.luck) * .10); for (const i of [0, 1]) hand(P, i, (i ? 1 : -1) * .13, .575, .01, { twist: -1.35, flex: .05, out: .4, curl: .06, thumb: .1 }); a.lay('book', 0, .655, .11, 0, { tilt: .35, scale: 1.05 }); },
+  /** Leaves off the bars: a long pull, like the hoe's. */
+  rake(P, a) { POSES.hoe(P, a); },
+});
+Object.assign(LOADS, {
+  thali(P, a) { for (const i of [0, 1]) hand(P, i, (i ? 1 : -1) * .125, 1.10, .32, { ...UP, out: .4 }); lean(P, -.02, 0, .03, 0, 0, 0); a.lay('thali', 0, 1.125, .36, 0); },
+  gagri(P, a) { hand(P, 0, -.33, 1.12, .15, { bend: 0, twist: .4, flex: .3, out: .9, curl: .35, thumb: .3 }); lean(P, 0, 0, 0, 0, .10, .2); P[HIP] += .02; a.lay('gagri', -.30, 1.02, .09, 0); },
+});
+/** Flames that are carried: where they burn in the world, once the hands are where they are. */
+export function carried(a, S, make) {
+  const name = a.base, list = a.fire ??= [], n = name === 'aarti' ? 5 : name === 'offer' || name === 'scoop' && a.p.plan?.label !== 'waking the temple' ? 1 : 0; if (!n) return false; while (list.length < n) list.push(make()); list.length = n; const p = S.palm[0], P = a.P;
+  if (n === 5) list.forEach((f, i) => f.set(p.x + P[TOOL + 3] * .142 + sin(i * 1.2566) * .06, p.y + P[TOOL + 4] * .142, p.z + P[TOOL + 5] * .142 + cos(i * 1.2566) * .06)); else if (name === 'offer') list[0].set(p.x, p.y + .065, p.z); else list[0].set((p.x + S.palm[1].x) / 2, P[HAND[0] + 1] + .085, P[HAND[0] + 2] + .05);
+  for (const f of list) f.applyMatrix4(a.root); return true;
+}
