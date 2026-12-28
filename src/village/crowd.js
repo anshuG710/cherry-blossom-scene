@@ -37,7 +37,7 @@ function villagerMaterial(crew) {
         vec3 base=pow(vPaint.rgb,vec3(2.2));float fine=fwidth(vRest.y)+fwidth(vRest.x),weave=mix(.5,sin((vRest.x+vRest.z)*900.)*sin(vRest.y*900.)*.5+.5,smoothstep(.0045,.0012,fine)),crease=vnoise(vRest.xy*vec2(9.,6.)+vRest.z*7.+vMood.w*31.);
         if(isKnit>.5)base=shoe>.5?vShoe*(.8+.3*crease):vTop*(.80+.22*weave)*(.86+.28*crease);
         if(isKnit>.5&&vMood.z>.5&&shoe<.5)base*=mix(1.,.62,step(.5,fract(vRest.y*13.)));
-        if(isCloth>.5)base=vOver*(.80+.2*weave)*(.84+.32*crease);if(isDenim>.5)base=vLegs*(.72+.3*weave)*(.80+.4*crease);if(kind<30.)base=vShoe*.45;
+        if(isCloth>.5)base=vOver*(.80+.2*weave)*(.84+.32*crease)*mix(.42,1.,vPaint.r);if(isDenim>.5)base=vLegs*(.72+.3*weave)*(.80+.4*crease);if(kind<30.)base=vShoe*.45;
         float around=atan(vRest.x,vRest.z+.001),strand=vnoise(vec2(around*46.,vRest.y*9.))*.6+vnoise(vec2(around*120.,vRest.y*16.))*.4;if(isHair>.5)base=vHair*(vMood.y>.5?.8+.3*crease:.5+1.1*strand);
         float wetEye=0.;if(isSkin>.5){vec3 usual=pow(vec3(.82,.65,.565),vec3(2.2));base=vSkin*clamp(base/usual,.55,1.35)*(.95+.09*vnoise(vRest.xy*160.));}
         vec2 mouth=vec2(abs(vRest.x),vRest.y-1.7802);float front=step(.05,vRest.z)*step(1.70,vRest.y)*step(.1,isSkin+isHair);

@@ -126,7 +126,7 @@ def coat(p):
     d = folds(lambda x: d, .006, (18, 14, 18), 5)(p); d = np.abs(d) - .0065; y = p[..., 1]; opening = np.maximum(.012 + np.clip(y - 1.30, 0, 1) * .26 - np.abs(p[..., 0]), 0 - p[..., 2]); cut = np.minimum(np.abs(p[..., 0]) - (.010 + np.clip(y - 1.22, 0, 1) * .24), 1); d = np.where(p[..., 2] > 0, np.maximum(d, -cut), d)
     ends = np.maximum(1.045 - y, np.abs(p[..., 0]) - 9); arm = np.abs(p[..., 0]) > .212; d = np.where(arm, np.maximum(d, 1.045 - y), np.maximum(d, .83 - y)); neck = np.hypot(p[..., 0], (p[..., 2] - .012) * 1.1) - .078; return np.where(y > 1.52, np.maximum(d, -neck), d)
 cloth('coat', coat, ((-.40, .80, -.24), (.40, 1.68, .24)), .0075, 2600, {0: hipB, 1: chestB, 4: limb[4], 5: limb[5], **{i: limb[i] for i in (10, 11, 12, 13)}}, .035)
-def apron(p):
+def apron(p):                                                     # still in the file, but the site sews its own: src/village/apron.js
     d = blend([ball((0, 1.27, .004), (.172, .19, .130)), cone((0, 1.10, 0), (0, .62, .012), .176, .205)], .06)(p * V(1, 1, 1.10)); y = p[..., 1]; wide = np.where(y > 1.10, .11 + np.clip(1.16 - y, 0, .06), .17); return np.maximum(np.maximum(np.maximum(np.abs(d - .012) - .010, np.abs(p[..., 0]) - wide), -p[..., 2]), np.maximum(y - 1.44, .60 - y))
 cloth('apron', apron, ((-.24, .57, -.02), (.24, 1.47, .29)), .0060, 1100, {0: hipB, 1: chestB, 4: limb[4], 5: limb[5]}, .06)
 def strands(f, amount=.004): return lambda p: f(p) + amount * (np.sin(np.arctan2(p[..., 0], p[..., 2] + .02) * 26 + 3 * np.sin(p[..., 1] * 24)) + .6 * np.sin(np.arctan2(p[..., 0], p[..., 2] + .02) * 61 + p[..., 1] * 30))

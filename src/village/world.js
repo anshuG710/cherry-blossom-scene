@@ -1,5 +1,5 @@
 // The whole village in one object. `advance` moves it on by some minutes: bodies every call, minds and needs every minute,
-// water and power every quarter of an hour, fields and wild lives every hour, wages and prices once a day.
+// water and power every quarter of an hour, fields and wild lives every hour, what goods are worth once a day.
 import { dice as roll, clamp, smooth } from './random.js';
 import { moment, seasonSigns, sunHeight, sunTimes, CUSTOMS, DAY } from './calendar.js';
 import { newClimate, tickClimate, sky } from './climate.js';
