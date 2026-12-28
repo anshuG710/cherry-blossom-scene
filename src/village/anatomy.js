@@ -31,7 +31,8 @@ function hand(side, into) {
 }
 /** Returns new attributes for a body part of a villager: { position, normal, paint, bone, weight, index }. */
 export function humanize(name, part) {
-  const position = new Float32Array(part.position), near = name === 'person', { bone, weight } = share(position, part.bone, part.weight, name.startsWith('person') && !near); if (!near) return { ...part, position, bone, weight };
+  const position = new Float32Array(part.position), near = name === 'person'; if (name === 'coat') for (let i = 1; i < position.length; i += 3) if (position[i] < .875) position[i] = .848 + (position[i] - .848) * .15;                          // a straight hem
+  const { bone, weight } = share(position, part.bone, part.weight, name.startsWith('person') && !near); if (!near) return { ...part, position, bone, weight };
   const into = { position: [], normal: [], paint: [], bone: [], weight: [], index: [] }, base = position.length / 3, gone = i => part.position[i * 3 + 1] < .945 && Math.abs(part.position[i * 3]) > .235; hand(0, into); hand(1, into); const kept = []; for (let t = 0; t < part.index.length; t += 3) { const a = part.index[t], b = part.index[t + 1], c = part.index[t + 2], arm = [a, b, c].every(i => { let h = 0; for (let k = 0; k < 4; k++) if ([J.hand, J.hand + 1].includes(part.bone[i * 4 + k])) h += part.weight[i * 4 + k]; return h > 60; }); if (!(arm && gone(a) && gone(b) && gone(c))) kept.push(a, b, c); }
   const join = (Type, a, b) => { const o = new Type(a.length + b.length); o.set(a); o.set(b, a.length); return o; }; return { position: join(Float32Array, position, into.position), normal: join(Float32Array, part.normal, into.normal), paint: join(Uint8Array, part.paint, into.paint), bone: join(Uint8Array, bone, into.bone), weight: join(Uint8Array, weight, into.weight), index: Uint16Array.from([...kept, ...into.index.map(i => i + base)]) };
 }

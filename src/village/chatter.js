@@ -34,6 +34,8 @@ export function makeChatter() {
       }
       a.talk = b.talk = c;
     }
+    // A class is spoken to, and children at play call and laugh.
+    for (const a of actors) { const p = a.p, loud = a.here && !a.talk && !p.moving && p.doing && (p.pose === 'teach' ? 1 : p.pose === 'play' && a.kid ? 2 : 0); if (!loud || a.saying || a.laughing) continue; a.hush = (a.hush ?? between(0, 3)) - dt; if (a.hush > 0) continue; if (loud === 2 && Math.random() < .5) laugh(a, between(1, 1.8)); else say(a, Math.floor(loud === 2 ? between(2, 5) : between(6, 17)), { glad: loud === 2 ? 1 : .5 }); a.hush = loud === 2 ? between(1.5, 6) : between(.6, 2.6); }
     for (const [key, c] of pairs) if (!c.alive) pairs.delete(key);
   }
   return { update };

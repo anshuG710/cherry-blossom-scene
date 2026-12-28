@@ -66,7 +66,7 @@ export function makeYards(at, piles) {
   // ── Round every home: a washing line, a water butt, a kitchen bed, a bicycle ──
   HOMES.forEach((h, n) => { const s = sites[h.place], F = s.d / 2; if (h.place === 'store') return; at({ x: s.x, z: s.z, angle: s.angle }, (c, f) => {
     for (const q of [-.4, 2.6]) { c.add('bamboo', pipe(.03, 1.9, '#8f8a52', 6), F + 1.35, 0, -.6 + q); c.add('bamboo', timber(.05, .05, .3), F + 1.35, 1.85, -.6 + q); } c.add('bamboo', pipe(.02, 3.5, '#9c955e', 6), F + 1.35, 1.88, -1.25, 0, H2);
-    if (!s.open) { thing(f, 'stool', -F - .4, 0, F + 1.5, n, [1, 1, 1]); }
+    if (!s.open) { const p = toWorld(s, -F - .4, F + 1.5); thing(f, 'stool', -F - .4, ground(p.x, p.z) - ground(s.x, s.z), F + 1.5, n, [1, 1, 1]); }
     c.add('wood', round([[0, 0], [.32, 0], [.36, .4], [.33, .82], [.29, .82], [.3, .7], [0, .7]], '#77624a', 14), -F - .35, 0, F - .2); for (const y of [.18, .6]) f.add('metal', paint(new THREE.TorusGeometry(.35, .012, 4, 20).rotateX(H2), '#4c504e'), -F - .35, y, F - .2);
     for (let i = 0; i < 3; i++) c.add('earth', sweep([[-.24, -.1], [.24, -.1], [.15, .1], [-.15, .1]], [[-F - 1.1 - i * .55, 0, -1.9], [-F - 1.1 - i * .55, .02, -.6], [-F - 1.1 - i * .55, 0, .8]], { tone: .6 })); if (n % 2) bicycle(f, F + .55, 0, F - .4, .3 + n);
     woodstack(f, -1.1, 0, -F - .42, 2.2 + (n % 3) * .4, .85 + (n % 2) * .3, PI); for (const q of [-1.35, 0, 1.35]) f.add('wood', timber(.07, 1.35, .07), -1.1 + q, .6, -F - .42); f.add('cladding', slab(3.1, .035, .7, .8), -1.1, 1.36, -F - .42, 0, -.14);

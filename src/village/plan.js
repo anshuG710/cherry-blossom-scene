@@ -32,7 +32,7 @@ export const sites = {
   workshop: { name: 'Carpentry and smithy', kind: 'works', gap: [-3.4, 3.4], x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
     spots: [spot(-1.9, .5, N, 'hammer', 'work'), spot(1.7, .7, N, 'saw', 'work'), spot(0, 2.2, 0, 'stand', 'buyer')] },
   hall: { name: 'Community hall', kind: 'hall', gap: [-2.6, 5.4], x: 55, z: 7, angle: W, w: 12, d: 8, ramp: { x: -1.6, wide: 1.7, long: 2.52 }, floor: .28, open: true, load: .5, solar: 7, treads: [{ x: 0, z: 3.42, w: 12, d: 1.28, top: .3625 }, ...[0, 2.6].map(x => ({ x, z: 4.42, w: 1.5, d: .5, top: .14 }))],
-    spots: [spot(-4.2, .2, 0, 'cook', 'cook'), ...row(4, -1.6, 3.8, x => cushion(x, -.55, 0, .355, 'table')), ...row(4, -1.6, 3.8, x => cushion(x, 1.25, N, .355, 'table')), ...[-.35, 2.95, .45, 2.2].map(x => seat(x, 3.88, 0, .3625, .18, 'sit', 'veranda', { roof: true }))] },
+    spots: [spot(-3.9, -.96, N, 'cook', 'cook'), ...row(4, -1.6, 3.8, x => cushion(x, -.55, 0, .355, 'table')), ...row(4, -1.6, 3.8, x => cushion(x, 1.25, N, .355, 'table')), ...[-.35, 2.95, .45, 2.2].map(x => seat(x, 3.88, 0, .3625, .18, 'sit', 'veranda', { roof: true }))] },
   clinic: { name: 'Clinic and pharmacy', kind: 'clinic', gap: [-1.1, 1.1], x: 54, z: 21.8, angle: W, w: 9, d: 7, ramp: { x: 0, wide: 1.9, long: 1.62 }, front: 4.62, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
     spots: [spot(-2.4, -.9, E, 'stand', 'doctor'), seat(-1.1, -.9, W, .60, .15, 'sit', 'patient'), spot(2.7, -.2, 0, 'stand', 'nurse'), spot(2.7, 1.5, N, 'stand', 'collect'), ...row(3, -.6, 1.4, x => seat(x, 1.80, 0, .655, .23, 'sit', 'wait'))] },
   school: { name: 'Village school', kind: 'school', gap: [3.5, 5.7], x: 55, z: -13, angle: W, w: 13, d: 7, ramp: { x: 4.6, wide: 2.0, long: 2.52 }, front: 5.52, level: 1.62, floor: .28, open: true, load: .9, solar: 6,
@@ -61,8 +61,8 @@ hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhous
 // What every home shares: the floor around the hearth, bedding, the garden and the step by the door.
 for (const site of Object.values(sites)) if (site.kind === 'home') {
   const f = site.d / 2; if (site.open) site.treads = [{ x: -.5, z: f + .61, w: site.w * .72, d: 1.02, top: site.floor - .018 }, { x: -.3, z: f + 1.35, w: 1.4, d: .55, top: .23 }];
-  site.spots.push(...(site.open ? [cushion(-1.62, -.2, E, site.floor + .075, 'hearth'), cushion(1.22, -.2, W, site.floor + .075, 'hearth'), cushion(-.2, 1.12, N, site.floor + .075, 'hearth'), cushion(-.2, -1.52, 0, site.floor + .075, 'hearth'), spot(2.9, -1.2, W, 'cook', 'cook')] : row(5, -1, 1, x => spot(x, 0, 0, 'floor', 'hearth'))),
-    site.open ? seat(1.25, f + .92, 0, site.floor - .018, .20, 'sit', 'step') : seat(-f - .4, f + 1.5, .6, .43, .17, 'sit', 'step'), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
+  site.spots.push(...(site.open ? [cushion(-1.62, -.2, E, site.floor + .075, 'hearth'), cushion(1.22, -.2, W, site.floor + .075, 'hearth'), cushion(-.2, 1.12, N, site.floor + .075, 'hearth'), cushion(-.2, -1.52, 0, site.floor + .075, 'hearth'), spot(3.19, .94 - f, N, 'cook', 'cook')] : row(5, -1, 1, x => spot(x, 0, 0, 'floor', 'hearth'))),
+    site.open ? seat(1.25, f + .92, 0, site.floor - .018, .20, 'sit', 'step') : seat(-f - .4, f + 1.5, .6, .43, .17, 'sit', 'step', { loose: true }), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
 }
 /** Where a building is entered, just outside the door. */
 const middle = s => s.gap ? (s.gap[0] + s.gap[1]) / 2 : 0;

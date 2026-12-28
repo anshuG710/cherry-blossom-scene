@@ -19,6 +19,8 @@ const facing = (from, to) => Math.atan2(to.x - from.x, to.z - from.z);
 const spotsAround = (c, r, n, pose, tag, start = 0) => Array.from({ length: n }, (_, i) => { const a = start + i / n * Math.PI * 2, p = { x: c.x + Math.sin(a) * r, z: c.z + Math.cos(a) * r }; return { ...p, turn: facing(p, c), pose, tag }; });
 /** A seat out in the open: hips at (x, z), its top at height y; whoever comes stands `ahead` of it first. */
 const sitAt = (x, z, turn, y, edge, pose, tag, more = {}) => { const ahead = more.ahead ?? .38; return { x: x + Math.sin(turn) * ahead, z: z + Math.cos(turn) * ahead, turn, pose, tag, seat: { x, z, turn, y, edge, ...more } }; };
+// Where children play: round the sand, beside the swings and the dome, and in twos on the grass.
+const PLAY = [[-.5, -4.32, N], [.6, -4.34, N], [1.98, -5.7, W], [-1.9, -.2, .5], [-1.35, .85, .5 + N], [.1, -2.2, E], [1.2, -2.15, W], [.3, .5, 0], [.25, 1.6, N], [-.9, 3.0, W], [.55, 4.5, .9], [1.45, 5.25, .9 + N]];
 const grid = (plot, cols, rows, pose, tag) => Array.from({ length: cols * rows }, (_, i) => { const lx = ((i % cols + .5) / cols - .5) * plot.w * .8, lz = ((Math.floor(i / cols) + .5) / rows - .5) * plot.d * .8; return { ...toWorld(plot, lx, lz), turn: (plot.angle ?? 0) + N, pose, tag }; });
 const lane = (plot, n) => Array.from({ length: n }, (_, i) => ({ ...toWorld(plot, ((i + .5) / n - .5) * plot.w * .84, plot.d * .4), turn: (plot.angle ?? 0) + N, pose: 'hoe', tag: 'row', row: { dx: toWorld({ angle: plot.angle ?? 0, x: 0, z: 0 }, 0, -1).x, dz: toWorld({ angle: plot.angle ?? 0, x: 0, z: 0 }, 0, -1).z, length: plot.d * .8 } }));
 
@@ -27,7 +29,7 @@ let table = null;
 export function places() {
   if (table) return table; const t = {}, square = { x: plaza.x, z: plaza.z + 4 }, add = (id, name, gate, spots, more = {}) => { t[id] = { id, name, gate, spots, ...more }; };
   for (const id in sites) {
-    const s = sites[id], spots = s.spots.map(p => ({ ...toWorld(s, p.x, p.z), turn: s.angle + p.turn, pose: p.pose, tag: p.tag, seat: p.seat && { ...p.seat, ...toWorld(s, p.seat.x, p.seat.z), turn: s.angle + p.turn, y: ground(s.x, s.z) + p.seat.up, table: p.seat.table && ground(s.x, s.z) + p.seat.table }, out: Math.abs(p.x) > s.w / 2 || Math.abs(p.z) > s.d / 2 }));
+    const s = sites[id], spots = s.spots.map(p => ({ ...toWorld(s, p.x, p.z), turn: s.angle + p.turn, pose: p.pose, tag: p.tag, seat: p.seat && { ...p.seat, ...toWorld(s, p.seat.x, p.seat.z), turn: s.angle + p.turn, y: (p.seat.loose ? ground(toWorld(s, p.seat.x, p.seat.z).x, toWorld(s, p.seat.x, p.seat.z).z) : ground(s.x, s.z)) + p.seat.up, table: p.seat.table && ground(s.x, s.z) + p.seat.table }, out: Math.abs(p.x) > s.w / 2 || Math.abs(p.z) > s.d / 2 }));
     add(id, s.name, doorOf(id), spots, { site: s, indoor: true, open: !!s.open, angle: s.angle });
     // Homes with paper doors shut are not looked into: people inside them are simply at home.
     if (s.kind === 'home' && !s.open) for (const p of spots) if (!p.out) p.hidden = true;
@@ -44,7 +46,7 @@ export function places() {
   add('hives', 'Bee hives', { x: hives[0].x, z: hives[0].z - 1.7 }, [{ x: hives[0].x - .1, z: hives[0].z - 1, turn: S, pose: 'reach', tag: 'work' }]);
   add('compost', 'Compost bays', toWorld(compost, 0, compost.d / 2 + 1), [{ ...toWorld(compost, -1.4, compost.d / 2 + .5), turn: N, pose: 'fork', tag: 'work' }, { ...toWorld(compost, 1.2, compost.d / 2 + .5), turn: N, pose: 'fork', tag: 'work' }]);
   add('woodyard', 'Coppice woodyard', gateOf(woodyard, square, .6), [{ ...toWorld(woodyard, -1.2, .6), turn: woodyard.angle + N, pose: 'hammer', tag: 'work' }, { ...toWorld(woodyard, 1.6, .9), turn: woodyard.angle + N, pose: 'saw', tag: 'work' }, { ...toWorld(woodyard, 0, 2), turn: woodyard.angle, pose: 'reach', tag: 'load' }]);
-  add('playground', 'Playground', { x: playground.x, z: playground.z + playground.d / 2 + .8 }, [...grid(playground, 3, 4, 'play', 'play'), { x: playground.x - 4.4, z: playground.z + 5.6, turn: E, pose: 'stand', tag: 'watch' }]);
+  add('playground', 'Playground', { x: playground.x, z: playground.z + playground.d / 2 + .8 }, [...PLAY.map(([x, z, turn]) => ({ ...toWorld(playground, x, z), turn, pose: 'play', tag: 'play' })), { x: playground.x - 4.4, z: playground.z + 5.6, turn: E, pose: 'stand', tag: 'watch' }]);
   add('plaza', 'The square', { x: plaza.x, z: plaza.z + 4.4 }, [...[0, .25, 1.6, 1.86, 3.1, 3.36, -1.5].flatMap(a => spotsAround(plaza, 4, 1, 'stand', 'chat', a)), ...spotsAround(plaza, 5.6, 20, 'exercise', 'gather', .1).filter(p => [[.6, 0], [-.6, 0], [0, .6], [0, -.6]].every(([a, b]) => canWalk(p.x + a, p.z + b))), ...spotsAround(plaza, 2.85, 13, 'dance', 'ring')]);
   add('stalls', 'Market stalls', { x: 41.4, z: 6.8 }, stalls.flatMap((s, i) => [{ ...toWorld(s, 0, -1.0), turn: s.angle, pose: 'stand', tag: 'seller', n: i }, { ...toWorld(s, -.5, 1.0), turn: s.angle + N, pose: 'stand', tag: 'buyer' }, { ...toWorld(s, .6, 1.1), turn: s.angle + N, pose: 'stand', tag: 'buyer' }]));
   for (const p of taps) { const front = toWorld(p, 0, .8); add(p.id, p.id === 'tapE' ? 'Drinking fountain by the square' : 'Drinking fountain by the west lane', toWorld(p, 0, 1.4), [{ ...front, turn: p.angle + N, pose: 'reach', tag: 'drink' }]); }

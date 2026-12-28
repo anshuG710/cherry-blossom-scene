@@ -11,21 +11,21 @@ const { sin, cos, max, min, abs, hypot, exp, sqrt, PI } = Math, V = (x = 0, y = 
 /** How each part is held: rod up from level, rod to the side, right fist from the hips (x y z), lean, turn, pull on the line, speed of change. */
 const HELD = { ready: [.62, .05, -.06, .32, .42, .04, 0, .02, 7], wait: [.34, .04, -.05, .27, .42, .02, 0, .05, 5], nibble: [.24, .04, -.05, .28, .47, .12, 0, .10, 7], strike: [1.20, -.05, -.10, .46, .30, -.16, -.10, .85, 20], fight: [.92, -.04, -.08, .36, .36, -.14, -.05, .75, 6], reel: [.36, .03, -.05, .28, .42, .05, 0, .16, 6], land: [1.24, .02, -.13, .40, .34, -.08, -.04, .30, 5], admire: [1.05, -.25, -.20, .26, .30, .02, .04, 0, 5] };
 
-export const newRod = () => ({ mode: 'ready', t: 0, long: 1.2, held: null, crank: 0, turns: 0, tip: V(), speed: V(), end: V(), fall: V(), target: V(), from: V(), out: .9, caught: 0, fish: 0, pull: 0, live: false, wet: false, dip: 0, casts: 0, seen: false });
+export const newRod = () => ({ mode: 'ready', noise: 0, t: 0, long: 1.2, held: null, crank: 0, turns: 0, tip: V(), speed: V(), end: V(), fall: V(), target: V(), from: V(), out: .9, caught: 0, fish: 0, pull: 0, live: false, wet: false, dip: 0, casts: 0, seen: false });
 /** Where the float is meant to land: open water ahead, as far out as there is any. */
 function aim(a, r) { const way = a.yaw + rnd(-.28, .28); for (let d = rnd(3.3, 4.6); d > 1; d -= .3) { const x = a.x + sin(way) * d, z = a.z + cos(way) * d; if (ground(x, z) < WATER - .16) { r.target.set(x, WATER, z); return; } } r.target.set(a.x + sin(a.yaw) * 2, WATER, a.z + cos(a.yaw) * 2); }
 const go = (r, mode, long) => { r.mode = mode; r.t = 0; r.long = long; };
 
 /** The next moment of the story. `ring(x, z, size)` marks the water. */
-export function think(a, dt, ring, sound) {
+export function think(a, dt, ring) {
   const r = a.rod; r.t += dt; const u = r.t / r.long;
   if (u >= 1) {
     if (r.mode === 'ready') { aim(a, r); r.from.copy(r.end); r.cast = false; go(r, 'cast', 1.55); }
     else if (r.mode === 'cast') { go(r, 'wait', rnd(11, 30)); r.casts++; }
     else if (r.mode === 'wait') Math.random() < .62 ? go(r, 'nibble', rnd(1.4, 3.2)) : go(r, 'reel', rnd(3, 4.5));
-    else if (r.mode === 'nibble') { go(r, 'strike', .55); ring?.(r.end.x, r.end.z, 1.1); sound?.('splash', a, .6); }
+    else if (r.mode === 'nibble') { go(r, 'strike', .55); ring?.(r.end.x, r.end.z, 1.1); r.noise = .6; }
     else if (r.mode === 'strike') { if (Math.random() < .68) { r.fish = rnd(.75, 1.25); go(r, 'fight', rnd(5, 9)); } else { a.sighs = 1; go(r, 'reel', rnd(3, 4)); } }
-    else if (r.mode === 'fight') { ring?.(r.end.x, r.end.z, 1.8); sound?.('splash', a, 1); go(r, 'land', 2.6); r.from.copy(r.end); }
+    else if (r.mode === 'fight') { ring?.(r.end.x, r.end.z, 1.8); r.noise = 1; go(r, 'land', 2.6); r.from.copy(r.end); }
     else if (r.mode === 'land') go(r, 'admire', rnd(3.4, 4.6)); else if (r.mode === 'admire') { r.fish = 0; r.caught++; go(r, 'ready', rnd(1.6, 3)); } else go(r, 'ready', rnd(1.2, 2.4));
   }
   const m = r.mode, t = r.t, w = [...(HELD[m] ?? HELD.wait)];
@@ -42,7 +42,7 @@ export function fish(P, a) {
   if (r.busy > .01) { const q = r.crank, cx = x + dx * (REEL - HOLD) + .075, cy = y + dy * (REEL - HOLD) - .055 + sin(q) * .034, cz = z + dz * (REEL - HOLD) + cos(q) * .034; hand(P, 1, cx, cy, cz, { twist: .3, flex: .2, out: .75, curl: .72, thumb: .8, grip: 1, axis: [-.9, .1, .3] }, r.busy); }
   if (r.take > .01) { hand(P, 1, .17, P[HIP + 1] + .36, P[HIP + 2] + .38, { twist: .2, flex: .1, out: .6, curl: .62, thumb: .6, grip: 1, axis: [.1, .95, .2] }, r.take); }
   if (m === 'admire') { a.smile = max(a.smile, span(r.t, .1, .6, 2.6, r.long)); P[HEAD] += .12; P[HEAD + 1] += .30; } if (m === 'fight') { a.press = max(a.press, .8); a.brow = .5; } if (m === 'nibble') a.brow = .8; if (m === 'strike') a.jaw = max(a.jaw, .25);
-  if (!a.seat) balance(P, .6); if (a.sits?.ledge) a.lay('creelbox', .52, 0, -.22, .3);
+  if (!a.seat) balance(P, .6); if (a.sits?.ledge) a.lay('creelbox', .52, 0, -.34, .3);
 }
 POSES.fish = fish;
 /** On the way: over the right shoulder, tip behind. */
@@ -81,8 +81,10 @@ export function makeAnglers(parent, most = 3) {
     /** Draw the rod of `a`, whose fist is where the solved body `S` has it. `how`: 'held', 'carried' or 'lying'. */
     draw(a, S, dt, how) {
       if (used >= most) return; const s = sets[used] ??= newSet(), r = a.rod, P = a.P, c = cos(a.yaw), w = sin(a.yaw); used++; s.group.visible = true; const free = how !== 'held';
-      if (how === 'lying') { base.set(-.46, .035, -.10).applyMatrix4(a.root); d.set(0, .015, 1); } else { d.set(P[TOOL + 3], P[TOOL + 4], P[TOOL + 5]).normalize(); base.copy(S.palm[0]).addScaledVector(d, -(how === 'carried' ? .2 : HOLD)).applyMatrix4(a.root); }
-      d.set(d.x * c + d.z * w, d.y, -d.x * w + d.z * c); tip0.copy(base).addScaledVector(d, ROD);
+      if (how === 'lying') { base.set(-.46, .035, -1.25).applyMatrix4(a.root); d.set(0, .004, 1); } else { d.set(P[TOOL + 3], P[TOOL + 4], P[TOOL + 5]).normalize(); base.copy(S.palm[0]).addScaledVector(d, -(how === 'carried' ? .2 : HOLD)).applyMatrix4(a.root); }
+      d.set(d.x * c + d.z * w, d.y, -d.x * w + d.z * c);
+      // Taken up and laid down it slides through the hand; it is never in two places at once.
+      if (r.how !== how) { r.mix = r.how && r.live ? 1 : 0; r.how = how; (r.base0 ??= V()).copy(r.base1 ?? base); (r.dir0 ??= V()).copy(r.dir1 ?? d); } if (r.mix > 0) { r.mix = max(0, r.mix - dt / .7); const u = sm(r.mix); base.lerp(r.base0, u); d.lerp(r.dir0, u).normalize(); } (r.base1 ??= V()).copy(base); (r.dir1 ??= V()).copy(d); tip0.copy(base).addScaledVector(d, ROD);
       // The tip is a weight on a spring, dragged along by the hands and pulled at by the line.
       if (!r.live || r.tip.distanceTo(tip0) > 2.4 || dt > .2) { r.live = true; r.tip.copy(tip0); r.speed.set(0, 0, 0); r.end.copy(tip0); r.end.y -= .7; r.fall.set(0, 0, 0); r.was = tip0.clone(); if (r.mode !== 'ready') { r.mode = 'ready'; r.t = 0; r.long = 1; r.fish = 0; } }
       const steps = max(1, Math.ceil(dt / .009)), h = dt / steps; n.subVectors(tip0, r.was).multiplyScalar(dt > 0 ? 1 / dt : 0); if (n.length() > 30) n.setLength(30); for (let i = 0; i < steps; i++) { q.copy(r.was).lerp(tip0, (i + 1) / steps); f.subVectors(q, r.tip).multiplyScalar(260); b.subVectors(n, r.speed).multiplyScalar(13); f.add(b); if (!free) { b.subVectors(r.end, r.tip).normalize(); f.addScaledVector(b, 260 * .95 * r.pull * (r.wet || r.mode === 'land' || r.mode === 'fight' || r.mode === 'strike' ? 1 : .06)); } r.speed.addScaledVector(f, h); r.tip.addScaledVector(r.speed, h); } r.was.copy(tip0);

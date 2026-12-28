@@ -18,8 +18,8 @@ export const reach = s => s.ledge ? -.05 : (s.ahead ?? .38) / .87;
 export function before(s, size, out, way = s.turn + (s.swivel ?? 0)) { const d = reach(s) * size; out.x = s.x + sin(way) * d; out.z = s.z + cos(way) * d; out.turn = way; return out; }
 /** The same seat as the body knows it: body units, seen from where the feet stand (y at the root's height). */
 export function sense(s, a) {
-  const k = 1 / a.size, y = (s.y - a.y) * k + (s.floor ? 0 : .100), z = -reach(s), under = s.ledge ? WATER : s.under ?? underFeet(s), floor = (under - a.y) * k, hang = !!s.ledge || !s.floor && y - .035 - .447 - .13 > floor + .035;
-  return { y, z, floor, hang, swing: s.ledge ? .32 : hang ? a.kid ? .55 : .15 : 0, table: s.table && (s.table - a.y) * k, edge: s.edge * k };
+  const k = 1 / a.size, y = (s.y - a.y) * k + (s.floor ? 0 : .100), z = -reach(s), under = s.ledge ? WATER : s.under ?? underFeet(s), floor = (under - a.y) * k, high = y - .612 - floor, hang = !!s.ledge || !s.floor && high > .075;
+  return { y, z, floor, hang, swing: s.ledge ? .32 : hang && high > .19 ? a.kid ? .55 : .2 : 0, table: s.table && (s.table - a.y) * k, edge: s.edge * k };
 }
 const underFeet = s => walkHeight(s.x + sin(s.turn) * .38, s.z + cos(s.turn) * .38);
 /** `cast(x, y, z, far)` drops a ray and returns the height it met, or null. Trusted only near what was planned. */

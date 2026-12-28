@@ -79,7 +79,8 @@ export function seated(P, a, { legs = 0 } = {}) {
   const s = a.seat, dy = s.y - P[HIP + 1], dz = s.z - P[HIP + 2], shift = dz; P[HIP + 1] = s.y; P[HIP + 2] = s.z; for (const h of HAND) { P[h + 1] += dy; P[h + 2] += shift; } const t = a.t, L = a.luck;
   for (let i = 0; i < 2; i++) {
     const q = i ? 1 : -1, hang = s.hang, knee = s.z + .445, swing = s.swing * (sin(t * (1.9 + L * .5) + i * (1.2 + L * 2)) * sm(noise(t * .13, L + 2) * 2.2 + .7) + .15 * noise(t * .6, L + i));
-    if (hang) { const reach = .455, y = s.y - .035 - reach * cos(swing * .5) + .008, z = knee + .02 + sin(swing * .5) * reach; P[FOOT[i]] = q * (.10 + .02 * L); P[FOOT[i] + 1] = max(y, s.floor + ANKLE + .02); P[FOOT[i] + 2] = z; P[FOOT[i] + 3] = .28 + swing * .4; P[FOOT[i] + 4] = .10; P[TOE + i] = 0; P[KNEE + i] = .08; }
+    if (hang && !s.swing) { const y = s.y - .035 - .447, tip = clamp((y - s.floor - .128) / .135, .1, .75); P[FOOT[i]] = q * (.11 + .02 * L); P[FOOT[i] + 1] = s.floor + ankleOver(tip); P[FOOT[i] + 2] = knee - .05 + (i ? .03 : 0) * L; P[FOOT[i] + 3] = P[TOE + i] = tip; P[FOOT[i] + 4] = .12; P[KNEE + i] = .10; }      // on tiptoe
+    else if (hang) { const reach = .455, y = s.y - .035 - reach * cos(swing * .5) + .008, z = knee + .02 + sin(swing * .5) * reach; P[FOOT[i]] = q * (.10 + .02 * L); P[FOOT[i] + 1] = max(y, s.floor + ANKLE + .02); P[FOOT[i] + 2] = z; P[FOOT[i] + 3] = .28 + swing * .4; P[FOOT[i] + 4] = .10; P[TOE + i] = 0; P[KNEE + i] = .08; }
     else { const out = [.02, .10, -.10][legs] + (i ? .03 : 0) * (L - .3), z = max(s.z + .30, knee - .02 + out), cross = legs === 1 ? (i ? -.07 : .03) : 0, y = s.floor; P[FOOT[i]] = q * (.12 + .02 * L) + (legs === 1 ? q * -.05 + cross * 0 : 0); P[FOOT[i] + 1] = y + ankleOver(legs === 2 && i === (L > .5 ? 1 : 0) ? .5 : 0); P[FOOT[i] + 2] = z; P[FOOT[i] + 3] = legs === 2 && i === (L > .5 ? 1 : 0) ? .5 : 0; P[TOE + i] = P[FOOT[i] + 3]; P[FOOT[i] + 4] = .16; P[KNEE + i] = .10 + .05 * L; }
   }
 }

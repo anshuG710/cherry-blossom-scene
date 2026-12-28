@@ -16,11 +16,11 @@ export function makeActor(p, i, kid) {
   const size = p.height / 1.985, n = (i * .6180339) % 1, face = { jaw: 0, round: 0, smile: 0, closed: 0, cheek: 0, press: 0, swallow: 0, speak: 0, brow: 0 };
   return handy({ p, row: i, size, k: 1 / size, luck: n, age: p.age, kid, stoop: p.age > 74 ? .16 : p.age > 62 ? .05 : 0, lefty: luck(i, 3) < .11 ? 1 : 0, ladder: i % 2, x: p.x, y: 0, z: p.z, yaw: p.turn, spin: 0, way: p.turn, speed: 0, cruise: 1.3, trail: [], px: p.x, pz: p.z, sim: 0, here: false, dodge: 0, shift: { x: 0, z: 0 }, push: { x: 0, z: 0 }, facing: null,
     phase: n * 3, pace: 0, wheel: 0, t: n * 40, since: 0, puff: 0, seat: null, sits: null, down: 0, turned: 0, P: new Float32Array(SIZE), Q: new Float32Array(SIZE), V: new Float32Array(SIZE), was: new Float32Array(SIZE), off: new Float32Array(SIZE), rate: new Float32Array(SIZE), age0: 9, key: '', base: '', fresh: true, load: [1, 1],
-    feet: [0, 1].map(() => ({ x: 0, z: 0, yaw: 0, on: false, step: -1, long: .35, fx: 0, fz: 0, fyaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, pitch: 0, roll: 0, ready: false })), ground: [0, 1].map(() => ({ y: 0, pitch: 0, roll: 0 })), energy: 1, mood: .6, habit: 'stand', stays: 0, greet: 9, met: -200, food: 1, eats: false, game: null, act: null, nod: 0, toward: 0, talk: null, gazeAt: null, gaze: { yaw: 0, pitch: 0, vy: 0, vp: 0, eyeX: 0, eyeY: 0 }, fidget: null, next: 6 + n * 20, face, ...face, root: null });
+    feet: [0, 1].map(() => ({ x: 0, z: 0, yaw: 0, on: false, step: -1, long: .35, fx: 0, fz: 0, fyaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, pitch: 0, roll: 0, ready: false })), ground: [0, 1].map(() => ({ y: 0, pitch: 0, roll: 0 })), trod: 0, energy: 1, mood: .6, habit: 'stand', stays: 0, greet: 9, met: -200, food: 1, eats: false, game: null, act: null, nod: 0, toward: 0, talk: null, gazeAt: null, gaze: { yaw: 0, pitch: 0, vy: 0, vp: 0, eyeX: 0, eyeY: 0 }, fidget: null, next: 6 + n * 20, face, ...face, root: null });
 }
 /** Set down without a walk: at the start, after the clock has been turned, or when somebody comes out of a house. */
 export function place(a, spots) {
-  const p = a.p; a.x = a.px = p.x; a.z = a.pz = p.z; a.yaw = a.way = p.turn; a.y = walkHeight(p.x, p.z); a.speed = a.spin = a.sim = 0; a.trail.length = 0; a.shift.x = a.shift.z = 0; a.here = true; a.fresh = true; a.key = ''; a.sits = seatOf(p, spots); a.down = a.sits ? 1 : 0; a.turned = 1; if (a.sits) settle(a, a.sits.turn);
+  const p = a.p; a.x = a.px = p.x; a.z = a.pz = p.z; a.yaw = a.way = p.turn; a.y = walkHeight(p.x, p.z); a.speed = a.spin = a.sim = 0; a.trail.length = 0; a.shift.x = a.shift.z = 0; a.here = true; a.fresh = true; a.key = ''; a.sits = a.waits ? null : seatOf(p, spots); a.down = a.sits ? 1 : 0; a.turned = 1; if (a.sits) settle(a, a.sits.turn);
 }
 /** Root of a body on its seat: the hips stay on it whichever way the legs are brought round. */
 function settle(a, way) { before(a.sits, a.size, spot, way); a.x = spot.x; a.z = spot.z; a.yaw = a.way = way; a.speed = 0; a.trail.length = 0; const y = a.sits.floor ? lerp(walkHeight(a.x, a.z), a.sits.y, sm((a.down - .35) / .4)) : walkHeight(a.x, a.z); a.y = y; }
@@ -30,7 +30,7 @@ function settle(a, way) { before(a.sits, a.size, spot, way); a.x = spot.x; a.z =
 const lowering = (a, s) => (s.ledge ? 5.2 : s.floor ? 2.5 : 1.8) * (a.age > 66 ? 1.45 : a.kid ? .8 : 1), rising = (a, s) => (s.ledge ? 4.4 : s.floor ? 2.2 : 1.5) * (a.age > 66 ? 1.45 : a.kid ? .8 : 1);
 export function travel(a, dt, spots, others, open) {
   const p = a.p, jump = hypot(p.x - a.px, p.z - a.pz); a.px = p.x; a.pz = p.z; a.sim += ((dt > 0 ? jump / dt : 0) - a.sim) * ease(dt, 5); a.t += dt; a.since += dt;
-  const seat = a.wants = seatOf(p, spots), rush = a.sim > 5; a.floor0 = a.y;
+  const seat = a.wants = a.waits ? null : seatOf(p, spots), rush = a.sim > 5; a.floor0 = a.y;
   // Up from the last seat before going anywhere, and down onto the next one.
   if (a.sits) {
     const stay = seat === a.sits; a.sits.swivel && stay && a.down >= 1 ? a.turned = min(1, a.turned + dt / 1.3) : 0;
@@ -74,8 +74,8 @@ function lengthOf(a) { let l = 0, x = a.x, z = a.z; for (const q of a.trail) { l
 /** Someone in the way: a pace to the left, as people here do, unless there is no room. */
 function step(a, dt, dx, dz, left, others, open) {
   let want = 0; if (!a.p.inside && a.speed > .2) for (const b of others) {
-    if (b === a || !b.here) continue; const rx = b.x - a.x, rz = b.z - a.z, on = rx * dx + rz * dz; if (on < .1 || on > 2.6 || on > left) continue; const side = rx * dz - rz * dx, wide = .36 * (a.size + b.size) + (b.p.wheels || a.p.wheels ? .2 : 0); if (abs(side) > wide) continue;
-    const with_ = b.speed > .2 ? cos(b.way) * dz + sin(b.way) * dx : 0; if (with_ > .5 && b.speed > a.speed * .85) continue; const go = side > .12 ? -1 : 1; want = clamp(go * (wide + .12 + go * side), -.8, .8); break;
+    if (b === a || b.here === false) continue; const rx = b.x - a.x, rz = b.z - a.z, on = rx * dx + rz * dz; if (on < .1 || on > 2.6 || on > left) continue; const side = rx * dz - rz * dx, wide = b.p ? .36 * (a.size + b.size) + (b.p.wheels || a.p.wheels ? .2 : 0) : .36 * a.size + .5 * b.size; if (abs(side) > wide) continue;
+    const with_ = b.speed > .2 ? cos(b.way ?? b.yaw) * dz + sin(b.way ?? b.yaw) * dx : 0; if (with_ > .5 && b.speed > a.speed * .85) continue; const go = side > .12 ? -1 : 1; want = clamp(go * (wide + .12 + go * side), -.8, .8); break;
   }
   if (want && open) { const fits = s => canWalk(a.x + dx * .7 + dz * s * 1.2, a.z + dz * .7 - dx * s * 1.2); if (!fits(want)) want = fits(-want) ? -want : 0; } a.dodge += (want - a.dodge) * ease(dt, 3.2);
 }
@@ -98,7 +98,7 @@ export function pose(a, dt, more) {
 export const BUSY = new Set(['hammer', 'saw', 'cook', 'hoe', 'fork', 'scythe', 'sweep', 'fish', 'hose', 'water', 'sow', 'plant', 'hang', 'milk', 'desk', 'pick', 'reach', 'exercise', 'dance', 'play', 'pray', 'floor', 'teach']);
 /** Which activity: what the plan says, if the body is where it can be done; otherwise standing, never sitting on nothing. */
 function workOf(a) {
-  const p = a.p, name = p.pose; if (p.moving || a.trail.length) return 'stand'; if (['sit', 'desk', 'milk', 'floor', 'sleep'].includes(name)) return a.sits ? name === 'sleep' ? a.sits.floor ? 'floor' : 'sit' : a.sits.floor ? 'floor' : a.sits.ledge ? 'fish' : name === 'floor' ? 'sit' : name : 'stand'; if (name === 'stand' && p.health < .45) return 'hurt'; if (!POSES[name]) return 'stand'; return name === 'fish' && a.sits && !a.sits.ledge ? 'sit' : name;
+  const p = a.p, name = p.pose; if (a.sits && (a.wants !== a.sits || a.turned < .6)) return a.sits.floor ? 'floor' : a.sits.ledge ? 'fish' : 'sit'; if (p.moving || a.trail.length) return 'stand'; if (['sit', 'desk', 'milk', 'floor', 'sleep'].includes(name)) return a.sits ? name === 'sleep' ? a.sits.floor ? 'floor' : 'sit' : a.sits.floor ? 'floor' : a.sits.ledge ? 'fish' : name === 'floor' ? 'sit' : name : 'stand'; if (name === 'stand' && p.health < .45) return 'hurt'; if (!POSES[name]) return 'stand'; return name === 'fish' && a.sits && !a.sits.ledge ? 'sit' : name;
 }
 /** Whose walk it is: age, a stick, a heavy frame, hands behind the back, a good day. */
 const styleOf = a => { const old = clamp((a.age - 62) / 14); return a.p.cane ? { stick: .75 } : old > .02 ? a.luck > .55 && !a.arms ? { old: old * .5, behind: old * .5 } : { old: old * .85 } : a.p.build > 1.04 ? { stout: .5 } : a.mood > .66 && a.energy > .4 && a.speed < 1.8 ? { glad: a.kid ? .4 : .22 } : null; };
@@ -120,9 +120,9 @@ export function plant(a, dt, kind, near = 0) {
   for (const i of [first, 1 - first]) {
     const f = a.feet[i], g = a.feet[1 - i], w = want[i], b = FOOT[i]; if (!f.ready) { f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.on = w.bears; f.step = -1; f.ox = f.oz = f.oyaw = 0; f.ready = true; f.y = walkHeight(w.x, w.z); f.tilt = false; }
     let x, z, yaw, lift = 0, roll = 0;
-    if (f.step >= 0) { f.step += dt / f.long; const u = min(1, f.step), e = sm(u), to = (1 - u) * f.long; x = lerp(f.fx, w.x + sin(a.way) * a.speed * to, e); z = lerp(f.fz, w.z + cos(a.way) * a.speed * to, e); yaw = f.fyaw + turnBy(w.yaw + a.spin * to - f.fyaw) * e; lift = sin(u * PI) * f.high; roll = sin(min(1, u * 1.6) * PI) * .28 * (1 - u); if (u >= 1) { f.step = -1; f.on = true; f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.tilt = false; } }
+    if (f.step >= 0) { f.step += dt / f.long; const u = min(1, f.step), e = sm(u), to = (1 - u) * f.long; x = lerp(f.fx, w.x + sin(a.way) * a.speed * to, e); z = lerp(f.fz, w.z + cos(a.way) * a.speed * to, e); yaw = f.fyaw + turnBy(w.yaw + a.spin * to - f.fyaw) * e; lift = sin(u * PI) * f.high; roll = sin(min(1, u * 1.6) * PI) * .28 * (1 - u); if (u >= 1) { f.step = -1; f.on = true; a.trod++; f.x = w.x; f.z = w.z; f.yaw = w.yaw; f.tilt = false; } }
     else if (w.bears) {
-      if (!f.on) { f.on = true; f.x = w.x + f.ox; f.z = w.z + f.oz; f.yaw = w.yaw + f.oyaw; f.tilt = false; } const d = hypot(f.x - w.x, f.z - w.z) * a.k, turn = abs(turnBy(f.yaw - w.yaw));
+      if (!f.on) { f.on = true; a.trod++; f.x = w.x + f.ox; f.z = w.z + f.oz; f.yaw = w.yaw + f.oyaw; f.tilt = false; } const d = hypot(f.x - w.x, f.z - w.z) * a.k, turn = abs(turnBy(f.yaw - w.yaw));
       if (kind === 'gait') { if (d > .26 || turn > .7) { f.on = false; f.ox = f.x - w.x; f.oz = f.z - w.z; f.oyaw = turnBy(f.yaw - w.yaw); } } else if ((d > .13 || turn > .42) && g.step < 0 && (g.on || !want[1 - i].bears)) { f.step = 0; f.fx = f.x; f.fz = f.z; f.fyaw = f.yaw; f.long = (.30 + min(.16, d * .35)) * (a.age > 66 ? 1.25 : 1); f.high = .045 + min(.05, d * .12); }
       x = f.x; z = f.z; yaw = f.yaw;
     } else { if (f.on) { f.on = false; f.ox = f.x - w.x; f.oz = f.z - w.z; f.oyaw = turnBy(f.yaw - w.yaw); } const k = exp(-dt * 10); f.ox *= k; f.oz *= k; f.oyaw *= k; x = w.x + f.ox; z = w.z + f.oz; yaw = w.yaw + f.oyaw; }
