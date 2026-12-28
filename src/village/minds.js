@@ -51,8 +51,10 @@ function findSpot(w, p, at, tag) {
   const place = places()[at]; if (!place) return null; if (tag === 'door') return { i: -1, spot: doorway(w, p, place) };
   const busy = new Set(); for (const q of w.people) if (q !== p && !q.queue && (q.toAt ?? q.at) === at) busy.add(q.toSpot ?? q.spot);
   let best = -1, least = Infinity; place.spots.forEach((s, i) => { if ((busy.has(i) && !s.hidden) || (tag !== 'any' && s.tag !== tag) || (s.kept && tag === 'any')) return; const d = tag === 'row' ? i : Math.hypot(s.x - p.x, s.z - p.z) + ((i * 7 + p.n * 3) % 5) * .4; if (d < least) { least = d; best = i; } });
-  return best < 0 ? null : { i: best, spot: place.spots[best] };
+  return best < 0 ? null : { i: best, spot: p.wheels ? parked(place, place.spots[best]) : place.spots[best] };
 }
+/** Who brings their own chair stops in front of the bench, not in it. */
+function parked(place, s) { if (s.pose !== 'sit' || (place.indoor && place.id !== 'busstop')) return s; const x = s.x + Math.sin(s.turn) * .74, z = s.z + Math.cos(s.turn) * .74; return canWalk(x, z) ? { ...s, x, z } : s; }
 const ASIDE = [[0, 0], [.8, 0], [-.8, 0], [.4, .8], [-.45, .8], [1.55, .2], [-1.55, .2], [1.2, 1], [-1.25, 1], [0, 1.6], [.85, 1.75], [-.85, 1.75], [2.1, 1.2], [-2.1, 1.2]];
 /** Room in front of a door for one more: whoever is there first stands in the middle, the rest beside and behind. */
 function doorway(w, p, place) {

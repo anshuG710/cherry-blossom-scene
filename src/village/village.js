@@ -46,6 +46,16 @@ function earthMaterial() {
   });
 }
 
+/** The sun does not care what a wall is made of: one bare shape for a whole quarter casts the shadows of all its materials. */
+function oneShade(walls, q) {
+  const kinds = {}; for (const w of walls) if (w.castShadow) { (kinds[w.material.side] ??= []).push(w); w.castShadow = false; }
+  return Object.entries(kinds).map(([side, list]) => {
+    const total = list.reduce((n, w) => n + w.geometry.attributes.position.count, 0), at = new Float32Array(total * 3), index = []; let from = 0;
+    for (const { geometry: g } of list) { const p = g.attributes.position, n = g.index?.count ?? p.count; at.set(p.array.length === p.count * 3 ? p.array : Float32Array.from({ length: p.count * 3 }, (_, i) => p.getComponent(Math.floor(i / 3), i % 3)), from * 3); for (let i = 0; i < n; i++) index.push(from + (g.index ? g.index.getX(i) : i)); from += p.count; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setIndex(index); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: Number(side) })); m.name = `shade ${q}`; m.castShadow = true; m.raycast = () => {}; return m;
+  });
+}
 export function makeVillage(scene, tier, world, river) {
   const root = new THREE.Group(); root.name = 'village'; scene.add(root);
   const materials = Object.assign(villageMaterials(), { earth: earthMaterial(), bark: scan('bark', { color: '#a99a90', roughness: 1.05, normal: 1.6, vertexColors: true }), wire: new THREE.MeshBasicMaterial({ color: '#16181b' }), streetlight: new THREE.MeshStandardMaterial({ color: '#fff0d2', emissive: '#ffbf78', emissiveIntensity: 0, vertexColors: true, roughness: .3 }) }); materials.wire.name = 'wire';
@@ -62,7 +72,8 @@ export function makeVillage(scene, tier, world, river) {
   at(pati, shelter); at({ x: ghat.x, z: ghat.z, rim: 0 }, steps); at(spout, fountain);
   const strewn = {}, yards = makeYards(at, { world: strewn }); lamps.push(...yards.lamps); { const p = toWorld(teaStall, -1.18, .5); smoke.push({ x: p.x, y: ground(teaStall.x, teaStall.z) + 2.75, z: p.z, id: 'tea', of: 'tea' }); }
   for (const name in strewn) for (const g of strewn[name]) { g.computeBoundingSphere(); const { x, z } = g.boundingSphere.center, q = coarse[quarter(x, z)] ??= {}; if (!g.attributes.base) g.setAttribute('base', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(ground(x, z)), 1)); (q[name] ??= []).push(g); }
-  for (const q in coarse) raise(root, coarse[q], { name: `village ${q}` });
+  const shades = new THREE.Group(); shades.name = 'shades'; shades.visible = false; root.add(shades);
+  for (const q in coarse) { const walls = raise(root, coarse[q], { name: `village ${q}` }); if (tier) shades.add(...oneShade(walls, q)); }
   const near = Object.entries(fine).filter(([, piles]) => Object.keys(piles).length).map(([cell, piles]) => { const group = new THREE.Group(), meshes = raise(group, piles, { name: 'household', shadow: tier === 2, still: false }), sphere = new THREE.Sphere(), one = new THREE.Box3(); meshes.forEach(m => one.expandByObject(m)); one.getBoundingSphere(sphere); group.name = `near things ${cell}`; root.add(group); return { group, sphere }; });
 
   // Scanned things, cell by cell: all of them close by, a light copy of the bigger ones from there to the middle distance.
@@ -99,7 +110,7 @@ export function makeVillage(scene, tier, world, river) {
     waterworks.update(dt, camera); fields.update(world); crowd.update(dt, camera, visitor, dark); temple.update(dt, camera, dark); anglers.update(dt, camera); schools.update(dt, camera, visitor); beasts.update(dt, camera, visitor, dark); life.update(dt, camera, dark, tone); if (life.smoke.burn > .02) lit[INDEX[world.fire?.at ?? 'barn']] = Math.max(lit[INDEX[world.fire?.at ?? 'barn']], life.smoke.burn * (2.2 + Math.sin(shared.uTime.value * 13) * .5 + Math.sin(shared.uTime.value * 7.3) * .5));
   }
   const nearDoor = (d, p) => { const s = d.site, c = Math.cos(s.angle), n = Math.sin(s.angle), dx = p.x - s.x, dz = p.z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c; return lx > d.x0 - .4 && lx < d.x1 + .4 && Math.abs(lz - d.z) < 1.5; };
-  return { root, crowd, beasts, life, schools, anglers, temple, lamps, solid: [...near.flatMap(n => n.group.children), ...scans.map(s => s.close)].filter(m => m?.isMesh), smoke, info, doors, fields, near, wheel, waterworks, update, materials, poles: POLES,
+  return { root, shades, crowd, beasts, life, schools, anglers, temple, lamps, solid: [...near.flatMap(n => n.group.children), ...scans.map(s => s.close)].filter(m => m?.isMesh), smoke, info, doors, fields, near, wheel, waterworks, update, materials, poles: POLES,
     /** Buildings the camera should rise over: x, z, reach, height. */
     roofs: IDS.filter(id => BUILD[id] && sites[id].kind !== 'bus' && sites[id].kind !== 'waste').map(id => [sites[id].x, sites[id].z, Math.hypot(sites[id].w, sites[id].d) / 2 + 1.6, info[id].tall + 1.6]),
     mirror(on) { mirrored = on; for (const { group } of near) if (on) { group.userData.was = group.visible; group.visible = false; } else group.visible = group.userData.was ?? group.visible; for (const s of scans) for (const m of [s.close, s.away]) if (m) { if (on) { m.userData.was = m.visible; m.visible = false; } else m.visible = m.userData.was ?? m.visible; } fields.mirror(on); crowd.mirror(on); beasts.mirror(on); life.market.root.visible = !on && life.market.near; if (on) schools.mesh.userData.was = schools.mesh.visible; schools.mesh.visible = !on && schools.mesh.userData.was; temple.mirror(on); } };

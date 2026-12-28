@@ -58,6 +58,7 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
     ask, stop, group, get busy() { return !!act; }, get going() { return going; },
     /** After walking has set the body for this frame. */
     update(dt) {
+      if (going && !walking.pending) going = null;
       const p = avatar.root.position, on = ready() && avatar.root.visible; if ((since += dt) > .2) {
         since = 0; const court = on && inCourt(p.x, p.z, .8), steps = on && onGhat(p.x, p.z), dusk = world.now.hour > 17 || world.now.hour < 5; group.hidden = !court && !steps; document.body.classList.toggle('at-temple', !group.hidden); for (const k in buttons) buttons[k].hidden = k === 'float' ? !dusk : !court; if (on) round(p); else last = null; const t = guestOf(world).temple?.tika; mark.visible = t !== undefined && world.t >= t && world.t - t < 600;
       }

@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { walkHeight, clearWalk, walkingPath } from './navigation.js';
 
+/** The first way past an obstacle, turning a little more each time and always to the left first, as everybody here does. */
+export function stepAround(from,move,free){for(const turn of [.5,-.5,.95,-.95,1.35,-1.35,1.75,-1.75]){const c=Math.cos(turn),s=Math.sin(turn),to={x:from.x+move.x*c+move.z*s,z:from.z+move.z*c-move.x*s};if(free(to))return to;}return null;}
+
 export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,bump=()=>false}) {
-  let enabled=false,available=false,path=[],phase=0,pointer=null,arrive=null;
+  let enabled=false,available=false,path=[],phase=0,pointer=null,arrive=null,held=0,asked=0;
   const stick=new THREE.Vector2(),joystick=document.getElementById('joystick'),knob=document.getElementById('joystick-knob');let stickPointer=null;
   const touches=new Set();
   const keys=new Set(), status=document.getElementById('walk-status');
@@ -64,10 +67,15 @@ export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,
       const distance=Math.min(move.length(),dt*3.2);move.normalize().multiplyScalar(distance);
       // A wall or a table in the way: slide along it if there is room to either side of straight on.
       let next={x:p.x+move.x,z:p.z+move.z};const free=to=>clearWalk(p,to)&&!bump(p,to);let moving=distance>0&&free(next);
-      if(distance>0&&!moving)for(const to of [{x:next.x,z:p.z},{x:p.x,z:next.z}])if(Math.hypot(to.x-p.x,to.z-p.z)>distance*.3&&free(to)){next=to;moving=true;path=[];marker.visible=false;arrive=null;break;}
+      const auto=path.length>0;if(auto&&distance>0&&!moving){
+        // On the way somewhere and somebody is standing there: step around them, wait a moment, or look for another way.
+        held+=dt;const to=stepAround(p,move,free);if(to){next=to;moving=true;}else if(held-asked>.9){asked=held;const way=walkingPath(p,path[path.length-1]);if(way.length)path=way;}
+        if(held>7){held=asked=0;clear();status.textContent='There is no getting past just now. Try again in a moment.';}
+      }else if(moving)held=asked=Math.max(0,held-dt*.5);
+      if(distance>0&&!moving&&!auto)for(const to of [{x:next.x,z:p.z},{x:p.x,z:next.z}])if(Math.hypot(to.x-p.x,to.z-p.z)>distance*.3&&free(to)){next=to;moving=true;path=[];marker.visible=false;arrive=null;break;}
       if(moving){delta.copy(p);p.set(next.x,walkHeight(next.x,next.z),next.z);delta.subVectors(p,delta);camera.position.add(delta);controls.target.add(delta);onMove(dt);
         const angle=Math.atan2(delta.x,delta.z);avatar.root.rotation.y+=Math.atan2(Math.sin(angle-avatar.root.rotation.y),Math.cos(angle-avatar.root.rotation.y))*Math.min(1,dt*12);phase+=dt;
-      }else if(distance>0){path=[];marker.visible=false;status.textContent='Something is in the way here. Use the bridge to cross the river.';}
+      }else if(distance>0&&!auto)status.textContent='Something is in the way here. The bridge crosses the river.';
       avatar.walk(phase,moving);
     }
   };
