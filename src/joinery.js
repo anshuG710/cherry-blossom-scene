@@ -79,7 +79,7 @@ export function sweep(section, points, { closed = true, tone = 1, tile = 1 } = {
   const pts = points.map(p => p.isVector3 ? p : new THREE.Vector3(...p)); let run = 0; const rows = [];
   pts.forEach((p, i) => {
     if (i) run += p.distanceTo(pts[i - 1]);
-    t.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(0, i - 1)]).normalize(); side.crossVectors(t, up).normalize(); lift.crossVectors(side, t);
+    t.subVectors(pts[Math.min(i + 1, pts.length - 1)], pts[Math.max(0, i - 1)]).normalize(); lift.crossVectors(t, up); if (lift.lengthSq() > 1e-8) side.copy(lift).normalize(); else if (!i) side.set(1, 0, 0); lift.crossVectors(side, t);          // straight up there is no 'side': keep the last one
     rows.push(section.map(([a, b]) => p.clone().addScaledVector(side, a).addScaledVector(lift, b)).concat(run));
   });
   // Faces keep their own normals across the section and stay smooth along it.
@@ -236,7 +236,7 @@ function aged(material, key, { dirt = .4, streak = .3, tint = '#4a4334', foot = 
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace=position;vPlace.y-=base;vFace=normal;');   // pieces merged in world metres carry the height they stand on
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace;varying vec3 vFace;uniform float uWet;uniform vec3 uDirt;${build.lite ? 'uniform vec3 uAge;' : ''}${hashGLSL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        vec2 wall=vec2(vPlace.x+vPlace.z*1.31,vPlace.y);float blot=vnoise(wall*1.7)*.6+vnoise(wall*6.3)*.4,run=vnoise(vec2(wall.x*9.,wall.y*.55))*vnoise(vec2(wall.x*2.3,3.));
+        float level=step(.95,abs(vFace.y));vec2 wall=level>.5?vPlace.xz:vec2(vPlace.x+vPlace.z*1.31,vPlace.y);float blot=vnoise(wall*1.7)*.6+vnoise(wall*6.3)*.4,run=vnoise(vec2(wall.x*9.,wall.y*.55))*vnoise(vec2(wall.x*2.3,3.))*(1.-level);
         float grime=clamp(${D}*smoothstep(.45,.95,blot)+${S}*smoothstep(.28,.7,run)+${F}*smoothstep(1.1,.35,${build.lite ? 'uAge.z>0.?vPlace.y+blot*.3:9.' : 'vPlace.y+blot*.3'}),0.,.85);
         diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*uDirt*2.2,grime);diffuseColor.rgb*=1.-.35*uWet*max(.35,abs(vFace.y));`);
   });
@@ -275,6 +275,6 @@ export function buildingMaterials() {
 export function commonMaterials() {
   const s = buildingMaterials(), boards = s.wood.clone(), paint = aged(new THREE.MeshStandardMaterial({ roughness: .62, vertexColors: true, side: THREE.DoubleSide }), 'paint', { dirt: .3, streak: .25, foot: 0, tint: '#4c4632' });
   Object.assign(boards, { onBeforeCompile: s.wood.onBeforeCompile, customProgramCacheKey: s.wood.customProgramCacheKey, name: 'boards' }); boards.color.set('#ffffff');
-  return m => m === s.wood || m === s.grey ? boards : m.isMeshStandardMaterial && !m.map && m.emissive.getHex() === 0 ? paint : m;
+  return m => m.userData.own ? m : m === s.wood || m === s.grey ? boards : m.isMeshStandardMaterial && !m.map && m.emissive.getHex() === 0 ? paint : m;
 }
 export { range as between, rand as chance, aged as weathered };

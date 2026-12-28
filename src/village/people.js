@@ -1,8 +1,9 @@
-// Who lives here, near the work they do. Ten households, thirty-eight people: farmers whose families never left, some who came back, and some
+// Who lives here, near the work they do. Eleven households, forty-three people: farmers whose families never left, some who came back, and some
 // who arrived from far away because a village that is losing people makes room for those who want to stay.
 export const HOMES = [
   { id: 'mori', name: 'Mori', place: 'hut2' }, { id: 'ono', name: 'Ono', place: 'house' }, { id: 'hara', name: 'Hara', place: 'hut3' }, { id: 'kato', name: 'Kato', place: 'hut4' }, { id: 'nishi', name: 'Nishi', place: 'hut6' },
   { id: 'ueda', name: 'Ueda', place: 'homeE2' }, { id: 'endo', name: 'Endo', place: 'hut5' }, { id: 'sato', name: 'Sato', place: 'store' }, { id: 'okafor', name: 'Okafor', place: 'homeE1' }, { id: 'maeda', name: 'Maeda', place: 'hut1' },
+  { id: 'adhikari', name: 'Adhikari', place: 'homeN' },
 ];
 // name, age, home, work, body [height, build], skin, hair, clothes [top, trousers], likes, one line about them
 const P = (name, age, home, job, height, build, skin, hair, top, legs, likes, about, more = {}) => ({ id: name.toLowerCase().replace(/[^a-z]/g, ''), name, age, home, job, height, build, skin, hair, top, legs, likes, about, ...more });
@@ -45,17 +46,21 @@ export const PEOPLE = [
   P('Koji Maeda', 27, 'maeda', 'rice', 1.74, .98, tan, black, '#a08a5a', '#3f4654', ['river', 'fish'], 'Left for the city and came back with a soil meter.'),
   P('Miu Maeda', 26, 'maeda', 'veg', 1.59, .93, pale, dark, '#6f8a5a', '#51525c', ['blossom', 'garden'], 'Orchard, honey and the market stall.'),
   P('Ume Maeda', 84, 'maeda', 'elder', 1.45, .95, pale, white, '#8b7689', '#5b5550', ['talk', 'blossom'], 'Remembers the flood, and both of the bridges before this one.', { wheels: true }),
+  P('Hari Adhikari', 61, 'adhikari', 'priest', 1.65, 1.0, '#a9764f', grey, '#d8c39a', '#e6ddc8', ['pray', 'talk'], 'Came from the hills of Gorkha and keeps the lamps at the temple.'),
+  P('Maya Adhikari', 57, 'adhikari', 'tea', 1.54, 1.02, '#a9764f', dark, '#8f2f3a', '#6a3a52', ['talk', 'garden'], 'Her tea has ginger in it, and she knows everybody’s news.'),
+  P('Bishal Adhikari', 33, 'adhikari', 'weaver', 1.70, .98, '#9c6a46', black, '#4c6a58', '#4a4640', ['river', 'talk'], 'Weaves carrying baskets from the bamboo behind the reed bed.'),
+  P('Sita Adhikari', 30, 'adhikari', 'veg', 1.58, .94, '#a9764f', black, '#b8453a', '#7a3a4a', ['garden', 'pray'], 'Grows marigolds between the vegetables and strings them into garlands.'),
+  P('Asmi Adhikari', 8, 'adhikari', 'pupil', 1.26, .85, '#a9764f', black, '#d98a2c', '#7a4a6a', ['play', 'blossom'], 'Speaks three languages, often in one sentence.'),
   P('Taro Hayashi', 50, 'hara', 'waste', 1.69, 1.04, tan, black, '#6a7a4a', '#454a48', ['walk', 'garden'], 'Turns the village’s scraps into next year’s soil.'),
 ];
 export const JOBS = {
   rice: 'rice farmer', veg: 'market gardener', herd: 'livestock keeper', fisher: 'river keeper and fisher', forest: 'forester', carpenter: 'carpenter', smith: 'smith and electrician', miller: 'miller and power keeper', shop: 'shopkeeper', cook: 'cook',
-  doctor: 'doctor', nurse: 'nurse and pharmacist', teacher: 'teacher', driver: 'bus driver', waste: 'compost and recycling', water: 'water keeper', hall: 'hall coordinator', elder: 'retired', pupil: 'pupil', student: 'high-school student',
+  doctor: 'doctor', nurse: 'nurse and pharmacist', teacher: 'teacher', driver: 'bus driver', waste: 'compost and recycling', water: 'water keeper', hall: 'hall coordinator', elder: 'retired', pupil: 'pupil', student: 'high-school student', priest: 'temple priest', tea: 'tea-stall keeper', weaver: 'bamboo weaver',
 };
-// Work hours, and who pays: the co-op pays for what is brought in, the village pays for what everyone needs.
-export const HOURS = { rice: [7, 17], veg: [6.8, 16.5], herd: [5.2, 17.8], fisher: [6, 15.5], forest: [7.5, 16.2], carpenter: [8, 17], smith: [8.5, 17.2], miller: [8, 17], shop: [8.4, 18.2], cook: [9.4, 14.2], doctor: [8.5, 17], nurse: [8.4, 17.2], teacher: [8.2, 15.6], driver: [6.8, 17.6], waste: [7.8, 16], water: [8, 16], hall: [8.6, 17.4], pupil: [8.5, 15.1], student: [7.2, 17.2], elder: [8, 11.4] };
-export const WAGES = { doctor: 5200, nurse: 4600, teacher: 4300, driver: 4100, waste: 3700, water: 3700, hall: 3900, miller: 3900, cook: 2600, smith: 2200, carpenter: 2200, forest: 2400, fisher: 1500, rice: 900, veg: 900, herd: 900, shop: 0 };
+// Work hours. What the work is worth, in shares of the storehouse, is in market.js.
+export const HOURS = { rice: [7, 17], veg: [6.8, 16.5], herd: [5.2, 17.8], fisher: [6, 15.5], forest: [7.5, 16.2], carpenter: [8, 17], smith: [8.5, 17.2], miller: [8, 17], shop: [8.4, 18.2], cook: [9.4, 14.2], doctor: [8.5, 17], nurse: [8.4, 17.2], teacher: [8.2, 15.6], driver: [6.8, 17.6], waste: [7.8, 16], water: [8, 16], hall: [8.6, 17.4], pupil: [8.5, 15.1], student: [7.2, 17.2], elder: [8, 11.4], priest: [4.9, 19.8], tea: [6.6, 18.2], weaver: [8, 17] };
 export const VOLUNTEERS = ['kenjimori', 'daichiono', 'junnishi', 'shunkato', 'tomasreyes', 'takumihara', 'kojimaeda', 'benokafor'];
-export const COUPLES = [['kenjimori', 'yukimori'], ['daichiono', 'meiono'], ['genzohara', 'sachihara'], ['shunkato', 'emikato'], ['goronishi', 'kikunishi'], ['isamuueda', 'norikoueda'], ['masaendo', 'chiyoendo'], ['hirosato', 'rinsato'], ['amaraokafor', 'benokafor'], ['saburomaeda', 'fuyumaeda']];
+export const COUPLES = [['kenjimori', 'yukimori'], ['daichiono', 'meiono'], ['genzohara', 'sachihara'], ['shunkato', 'emikato'], ['goronishi', 'kikunishi'], ['isamuueda', 'norikoueda'], ['masaendo', 'chiyoendo'], ['hirosato', 'rinsato'], ['amaraokafor', 'benokafor'], ['saburomaeda', 'fuyumaeda'], ['hariadhikari', 'mayaadhikari'], ['bishaladhikari', 'sitaadhikari']];
 export const isChild = p => p.age < 16;
 const family = p => p.name.split(' ').pop();
 /** What someone is to someone else, for the card about them. */

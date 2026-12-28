@@ -1,6 +1,6 @@
 // Ways through a room: round the tables, not through them. A fine grid over each open building, with a hand's breadth kept
 // from the furniture and a little more where there is room for it, then the corners pulled straight.
-import { sites, toWorld, toLocal } from './plan.js';
+import { sites, siteAt, toWorld, toLocal } from './plan.js';
 
 const CELL = .2, BODY = .25, rooms = new Map();
 /** What each cell of a floor costs; 0 where somebody would stand in the furniture. */
@@ -14,6 +14,8 @@ function room(id) {
   }
   const r = { s, X, Z, w, h, cost }; rooms.set(id, r); return r;
 }
+/** Is this a bit of floor between the walls, with no furniture on it? */
+export function openFloor(x, z) { const id = siteAt(x, z, -.2), r = id && sites[id].open && room(id); if (!r) return false; const p = toLocal(r.s, x, z), i = Math.round((p.x + r.X) / CELL), j = Math.round((p.z + r.Z) / CELL); return i >= 0 && j >= 0 && i < r.w && j < r.h && r.cost[j * r.w + i] > 0; }
 const cellOf = (r, p) => { const i = Math.round((p.x + r.X) / CELL), j = Math.round((p.z + r.Z) / CELL); let best = -1, least = 1e9; for (let n = 0; n < 6 && best < 0; n++) for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const I = i + a, J = j + b; if (Math.max(Math.abs(a), Math.abs(b)) !== n || I < 0 || J < 0 || I >= r.w || J >= r.h || !r.cost[J * r.w + I]) continue; const d = Math.hypot(I * CELL - r.X - p.x, J * CELL - r.Z - p.z); if (d < least) { least = d; best = J * r.w + I; } } return best; };
 /** What the straight line costs, or Infinity when it goes through something. */
 function line(r, a, b) { const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / .1)); let sum = 0; for (let k = 0; k <= n; k++) { const i = Math.round((a.x + (b.x - a.x) * k / n + r.X) / CELL), j = Math.round((a.z + (b.z - a.z) * k / n + r.Z) / CELL), c = i < 0 || j < 0 || i >= r.w || j >= r.h ? 0 : r.cost[j * r.w + i]; if (!c) return Infinity; sum += c; } return sum / (n + 1) * d; }

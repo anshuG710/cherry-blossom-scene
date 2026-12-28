@@ -1,8 +1,14 @@
 import * as THREE from 'three';
-import { walkHeight, clearWalk, walkingPath } from './navigation.js';
+import { walkHeight, clearWalk, walkingPath, canWalk } from './navigation.js';
 
-export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,bump=()=>false,pass=(from,to)=>to}) {
-  let enabled=false,detour=false,felt=0,side=0,available=false,path=[],phase=0,pointer=null,arrive=null;
+/** The nearest place to stand for somebody who has ended up where nobody can. */
+export function backOn(p){if(canWalk(p.x,p.z))return null;for(let r=.15;r<2.5;r+=.15)for(let a=0;a<6.28;a+=.39){const to={x:p.x+Math.sin(a)*r,z:p.z+Math.cos(a)*r};if(canWalk(to.x,to.z))return to;}return null;}
+const TURNS=[.5,.95,1.35,1.75];
+/** The first way past an obstacle, turning a little more each time and to the left first, as everybody here does. `side` is the side already chosen: 1 left, -1 right. */
+export function stepAround(from,move,free,side=0){for(const turn of side?[...TURNS.map(a=>a*side),...TURNS.map(a=>-a*side)]:TURNS.flatMap(a=>[a,-a])){const c=Math.cos(turn),s=Math.sin(turn),to={x:from.x+move.x*c+move.z*s,z:from.z+move.z*c-move.x*s,side:Math.sign(turn)};if(free(to))return to;}return null;}
+
+export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,bump=()=>false}) {
+  let enabled=false,available=false,path=[],phase=0,pointer=null,arrive=null,held=0,asked=0,side=0;
   const stick=new THREE.Vector2(),joystick=document.getElementById('joystick'),knob=document.getElementById('joystick-knob');let stickPointer=null;
   const touches=new Set();
   const keys=new Set(), status=document.getElementById('walk-status');
@@ -64,22 +70,18 @@ export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,
       if(!move.lengthSq()&&path.length){move.set(path[0].x-p.x,0,path[0].z-p.z);if(move.length()<.12){path.shift();if(!path.length){marker.visible=false;const callback=arrive;arrive=null;if(callback){callback();return;}}move.set(0,0,0);}}
       const distance=Math.min(move.length(),dt*3.2);move.normalize().multiplyScalar(distance);
       // A wall or a table in the way: slide along it if there is room to either side of straight on.
-      let next={x:p.x+move.x,z:p.z+move.z};const free=to=>clearWalk(p,to)&&!bump(p,to);
-      // Somebody standing there: step past them, or wait until there is room.
-      const past=distance>0?pass(p,next,free):next;if(past!==next){detour=true;if(path.length&&Math.hypot(path[0].x-p.x,path[0].z-p.z)<.7){
-        path.shift();if(!path.length){marker.visible=false;const callback=arrive;arrive=null;if(callback){callback();return;}}}if(!past){avatar.walk(phase,false);return;}next=past;}
-      let moving=distance>0&&free(next);
-      if(distance>0&&!moving&&detour&&path.length){detour=false;const again=walkingPath(p,path.at(-1));if(again.length){path=again;avatar.walk(phase,false);return;}}
-      // Something small that no map knows, a bucket or a post, on a way chosen by itself: feel along it to the nearer free side.
-      if(moving){felt=Math.max(0,felt-dt*.5);if(!felt)side=0;}
-      else if(distance>0&&path.length&&felt<3){
-        felt+=dt;if(path.length>1&&Math.hypot(path[0].x-p.x,path[0].z-p.z)<.7)path.shift();const turns=[.5,.95,1.4,1.85],tries=side?[...turns.map(a=>a*side),...turns.map(a=>-a*side)]:turns.flatMap(a=>[a,-a]);
-        for(const a of tries){const c=Math.cos(a),d=Math.sin(a),to={x:p.x+move.x*c+move.z*d,z:p.z+move.z*c-move.x*d};if(free(to)){next=to;moving=true;side=Math.sign(a);break;}}
-      }
-      if(distance>0&&!moving)for(const to of [{x:next.x,z:p.z},{x:p.x,z:next.z}])if(Math.hypot(to.x-p.x,to.z-p.z)>distance*.3&&free(to)){next=to;moving=true;path=[];marker.visible=false;arrive=null;break;}
+      let next={x:p.x+move.x,z:p.z+move.z};const free=to=>clearWalk(p,to)&&!bump(p,to);let moving=distance>0&&free(next);
+      const auto=path.length>0,astray=distance>0&&!moving?backOn(p):null;if(astray){const far=Math.hypot(astray.x-p.x,astray.z-p.z),k=Math.min(1,distance/far);next={x:p.x+(astray.x-p.x)*k,z:p.z+(astray.z-p.z)*k};moving=true;}
+      else if(auto&&distance>0&&!moving){
+        // On the way somewhere and somebody is standing there: step around them, wait a moment, or look for another way.
+        // Whichever side they began with they keep to, or a post in the way would have them step left and right for ever.
+        held+=dt;if(path.length>1&&Math.hypot(path[0].x-p.x,path[0].z-p.z)<.7)path.shift();const to=stepAround(p,move,free,side);if(to){next=to;moving=true;side=to.side;}else if(held-asked>.9){asked=held;const way=walkingPath(p,path[path.length-1]);if(way.length)path=way;}
+        if(held>7){held=asked=0;clear();status.textContent='There is no getting past just now. Try again in a moment.';}
+      }else if(moving){held=asked=Math.max(0,held-dt*.5);if(!held)side=0;}
+      if(distance>0&&!moving&&!auto)for(const to of [{x:next.x,z:p.z},{x:p.x,z:next.z}])if(Math.hypot(to.x-p.x,to.z-p.z)>distance*.3&&free(to)){next=to;moving=true;path=[];marker.visible=false;arrive=null;break;}
       if(moving){delta.copy(p);p.set(next.x,walkHeight(next.x,next.z),next.z);delta.subVectors(p,delta);camera.position.add(delta);controls.target.add(delta);onMove(dt);
         const angle=Math.atan2(delta.x,delta.z);avatar.root.rotation.y+=Math.atan2(Math.sin(angle-avatar.root.rotation.y),Math.cos(angle-avatar.root.rotation.y))*Math.min(1,dt*12);phase+=dt;
-      }else if(distance>0){path=[];marker.visible=false;status.textContent='Something is in the way here. Use the bridge to cross the river.';}
+      }else if(distance>0&&!auto)status.textContent='Something is in the way here. The bridge crosses the river.';
       avatar.walk(phase,moving);
     }
   };

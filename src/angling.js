@@ -1,9 +1,9 @@
 // The play of fishing without its pictures: when a koi bites, how it fights, and what breaks a line.
-export const VARIETIES = ['Kohaku', 'Sanke', 'Yamabuki Ogon', 'Asagi', 'Ayu', 'Yamame', 'Iwana'];
+export const VARIETIES = ['Kohaku', 'Sanke', 'Yamabuki Ogon', 'Asagi', 'Ayu', 'Yamame', 'Iwana', 'Pond carp'];
 /** Four varieties of koi, then the fish of a clear stream: sweetfish, cherry trout and char. Only these fit in a pail, or belong over a fire. */
-export const KOI = 4, isKoi = kind => kind < KOI, LENGTHS = { 4: [22, 30], 5: [26, 38], 6: [29, 42] };
+export const KOI = 4, isKoi = kind => kind < KOI, LENGTHS = { 4: [22, 30], 5: [26, 38], 6: [29, 42], 7: [34, 56] };
 /** Weight in kilograms of a well-fed fish of this many centimetres. */
-export const weigh = (cm, kind = 0) => (isKoi(kind) ? 1.6e-5 : kind === 4 ? 8.4e-6 : 1.08e-5) * cm ** 3;
+export const weigh = (cm, kind = 0) => (isKoi(kind) ? 1.6e-5 : kind === 7 ? 1.4e-5 : kind === 4 ? 8.4e-6 : 1.08e-5) * cm ** 3;
 export const inWords = kilos => kilos < 1 ? `${Math.round(kilos * 100) * 10} g` : `${kilos.toFixed(1)} kg`;
 /** What swims up to the bait: a fish for the pail most of the time, and always at first; about every fourth is a koi (null: ecosystem.js picks which). */
 export function nextFish(cast, random = Math.random) {

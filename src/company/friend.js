@@ -3,14 +3,16 @@
 import * as THREE from 'three';
 import { ground } from '../landscape.js';
 import { walkHeight } from '../navigation.js';
-import { hearth, atFire, seatYaw } from '../places.js';
+import { atFire, seatYaw } from '../places.js';
 import { makeListener } from '../listener.js';
-import { makeTackle, WATER } from '../tackle.js';
+import { makeTackle } from '../tackle.js';
+import { waterBy } from '../waters.js';
 import { makePail, PAIL } from '../pail.js';
 import { makeSkewers, BITES, NEAR } from '../skewers.js';
 import { ANGLE, STRIDE, LINE, layRod, layLine, footing } from '../fishing.js';
 import { KNEEL } from '../cookout.js';
 import { isKoi } from '../angling.js';
+import { DEVOUT, PALMS } from '../village/devotee.js';
 import { spring } from '../springs.js';
 import { ONTHEWAY, shirtOf } from './wire.js';
 
@@ -19,14 +21,16 @@ const LATE = .32;                                              // seconds behind
 const SPEED = 3.2;                                             // metres a second at which walking.js takes its steps
 const swing = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(to - from)) * k;
 /** Where the fish is held in these phases, and the rod lies on its rest. */
+/** When the bell sounds, the lamp burns, the leaf floats: seconds into it, as in village/devotee.js. */
+const MOMENT = { ring: .75, light: 1.7, offer: 1.6, pray: 3.4, float: 2 };
 const LAID = { take: [0, 1.15], land: [0, 99], hold: [0, 99], keep: [0, 99], free: [0, 2.35] };
 
-export function makeFriend(id, name, { scene, benches, stream, river, ecosystem, dress = () => {}, sound = () => {}, onFire = () => {} }) {
+export function makeFriend(id, name, { scene, benches, stream, river, ecosystem, dress = () => {}, sound = () => {}, onFire = () => {}, onTemple = () => {} }) {
   const avatar = makeListener(scene, { shirt: shirtOf(id) }), root = avatar.root; dress(root);
   let tackle = null, pail = null, skewers = null, mode = 'away', reports = [], state = null, clock = 0, first = true;
   const now = {}, rate = {}, open = [V(), V()], openWant = [V(), V()], a = V(), b = V(), c = V(), start = V();
-  let phase = '', t = 0, seconds = 0, turnFrom = 0, stride = 0, bench = { on: null, seconds: 0 }, sat = 0, laidBack = null, lounging = null, heard = null;
-  const line = { S: V(), E: V(), out: V(0, 0, 1), across: V(1, 0, 0), grip: V(), aim: V(0, .4, .9), target: V(), hook: V(), M: V(), drift: V(), toward: V(), bob: { p: V(), last: V() }, dip: 0, sink: 0, long: LINE, turned: 0, flying: 0, thrown: 0, v: V(), hands: 'open', spot: '' };
+  let phase = '', t = 0, seconds = 0, turnFrom = 0, stride = 0, bench = { on: null, seconds: 0 }, sat = 0, laidBack = null, lounging = null, heard = null, done = ''; const turned = new THREE.Quaternion();
+  const line = { S: V(), E: V(), out: V(0, 0, 1), across: V(1, 0, 0), grip: V(), aim: V(0, .4, .9), target: V(), hook: V(), M: V(), drift: V(), toward: V(), bob: { p: V(), last: V() }, dip: 0, sink: 0, long: LINE, water: null, brim: 0, turned: 0, flying: 0, thrown: 0, v: V(), hands: 'open', spot: '' };
   const catchOf = { fish: null, body: null, koi: null, p: V(), heading: 0, roll: 0, leaving: 0, wet: false }, served = []; let gift = null, stolen = 0;
   const far = () => ears ? root.getWorldPosition(c).distanceTo(ears.position) : 0, hear = (kind, much = 1) => { if (first) return; const k = much / (1 + (far() / 5) ** 2); if (k > .03) sound(kind, k); }; let ears = null;
   const local = (point, into) => root.worldToLocal(into.copy(point)), world = (x, y, z, into) => root.localToWorld(into.set(x, y, z));
@@ -38,7 +42,7 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
     // After a while of standing still the last word is old: they set off from there only now.
     if (last && at - last.at > .5) reports.push({ at: at - .25, state: last.state }); reports.push({ at, state: next }); if (reports.length > 24) reports.splice(0, reports.length - 24);
   }
-  const place = V(), way = { x: 0, z: 0, angle: 0, speed: 0 };
+  const way = { x: 0, z: 0, angle: 0, speed: 0 };
   /** Where they are a third of a second ago, and what they were doing. */
   function recall() {
     const when = first ? clock : clock - LATE; while (reports.length > 1 && reports[1].at <= when) reports.shift(); const [p, q] = reports; if (!p || p.at > when && !first) return state; const k = q ? clamp((when - p.at) / Math.max(.04, q.at - p.at), 0, 1) : 0, s = p.state, n = q?.state ?? s;
@@ -74,17 +78,17 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
   }
   /** Both palms under it, a hand's width either side of its middle. */
   function cradle(lower) { local(catchOf.p, a); for (const i of [0, 1]) openWant[i].set(a.x + (i ? 1 : -1) * Math.max(.070, .19 * catchOf.scale), a.y - .105 * catchOf.scale - .035 + lower, a.z - .125); }
-  function stirred(x, z, much, drops = 0) { river.stir(x, z, much); if (drops) tackle.splash(x, WATER, z, drops, .7, .13); }
+  function stirred(x, z, much, drops = 0) { river.stir(x, z, much); if (drops) tackle.splash(x, line.brim, z, drops, .7, .13); }
 
   // ── By the water ──
   function settleBy(act) {
-    const key = act.spot.join(); if (line.spot === key && tackle.own.visible) return; line.spot = key; const [x, z, yaw] = act.spot; line.S.set(x, ground(x, z), z); line.out.set(Math.sin(yaw), 0, Math.cos(yaw)); line.across.set(line.out.z, 0, -line.out.x); line.E.copy(line.S).addScaledVector(line.out, STRIDE); line.E.y = footing(line.E.x, line.E.z);
-    layRod(tackle, line.E, line.out, line.across, line.grip, line.aim); tackle.show(true); tackle.hold(false); if (pail?.carried) avatar.grip([false, true]); line.hands = 'open'; line.long = LINE; line.flying = 0; line.bob.p.copy(line.grip).addScaledVector(line.aim, 3).setY(WATER + .5); line.bob.last.copy(line.bob.p);
+    const key = act.spot.join(); if (line.spot === key && tackle.own.visible) return; line.spot = key; const [x, z, yaw] = act.spot; line.S.set(x, ground(x, z), z); line.water = waterBy(x, z); line.brim = line.water.level(x, z); tackle.level(line.brim); line.out.set(Math.sin(yaw), 0, Math.cos(yaw)); line.across.set(line.out.z, 0, -line.out.x); line.E.copy(line.S).addScaledVector(line.out, STRIDE); line.E.y = footing(line.E.x, line.E.z);
+    layRod(tackle, line.E, line.out, line.across, line.grip, line.aim); tackle.show(true); tackle.hold(false); if (pail?.carried) avatar.grip([false, true]); line.hands = 'open'; line.long = LINE; line.flying = 0; line.bob.p.copy(line.grip).addScaledVector(line.aim, 3).setY(line.brim + .5); line.bob.last.copy(line.bob.p);
   }
   function laid() { local(line.grip, a); b.copy(line.aim).applyAxisAngle(UP, -root.rotation.y); now.gx = a.x; now.gy = a.y; now.gz = a.z; now.ax = b.x; now.ay = b.y; now.az = b.z; }
   function angling(act, dt, scenery) {
-    rod(); settleBy(act); const { S, E, out, across, target, M, bob, hook, drift, toward } = line, strolling = act.phase === 'walk';
-    target.set(act.target[0], WATER, act.target[1]); const hands = strolling || act.open2 ? 'open' : 'rod'; if (hands !== line.hands) { if (hands === 'open') for (const i of [0, 1]) open[i].copy(tackle.wrists[i]); line.hands = hands; tackle.hold(hands === 'rod'); if (pail?.carried) avatar.grip([false, true]); if (!first) hear('click', .7); }
+    rod(); settleBy(act); const { S, E, across, target, M, bob, hook, drift, toward } = line, strolling = act.phase === 'walk';
+    target.set(act.target[0], line.brim, act.target[1]); const hands = strolling || act.open2 ? 'open' : 'rod'; if (hands !== line.hands) { if (hands === 'open') for (const i of [0, 1]) open[i].copy(tackle.wrists[i]); line.hands = hands; tackle.hold(hands === 'rod'); if (pail?.carried) avatar.grip([false, true]); if (!first) hear('click', .7); }
     const span = LAID[act.phase], down = strolling || span && t >= span[0] && t < span[1];
     if (!strolling) {
       ANGLE.forEach((key, i) => { spring(now, rate, key, act.want[i], act.quick, dt); }); if (down && hands === 'open') { laid(); for (const key of ANGLE.slice(0, 6)) rate[key] = 0; }
@@ -92,8 +96,8 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
     } else { for (const key of ANGLE) now[key] ??= 0; laid(); }
 
     // The throw: the line runs out as the rod comes over; from there the float flies on by itself.
-    if (act.phase === 'cast' && !line.thrown && t > .56 && now.ay < .80 && now.az > .25) { line.thrown = 1; line.flying = .80; line.v.subVectors(target, bob.p).multiplyScalar(1 / .80); line.v.y = (WATER + .04 - bob.p.y) / .80 + 4.9 * .80; hear('swish'); }
-    if (line.flying > 0) { line.flying -= dt; line.v.y -= 9.8 * dt; bob.p.addScaledVector(line.v, dt); bob.last.copy(bob.p); line.turned -= dt * 26; if (line.flying <= 0 || bob.p.y < WATER) { line.flying = 0; bob.p.copy(target); bob.last.copy(bob.p); stirred(target.x, target.z, .75, 12); hear('plop', .8); line.dip = .10; line.sink = -.6; } }
+    if (act.phase === 'cast' && !line.thrown && t > .56 && now.ay < .80 && now.az > .25) { line.thrown = 1; line.flying = .80; line.v.subVectors(target, bob.p).multiplyScalar(1 / .80); line.v.y = (line.brim + .04 - bob.p.y) / .80 + 4.9 * .80; hear('swish'); }
+    if (line.flying > 0) { line.flying -= dt; line.v.y -= 9.8 * dt; bob.p.addScaledVector(line.v, dt); bob.last.copy(bob.p); line.turned -= dt * 26; if (line.flying <= 0 || bob.p.y < line.brim) { line.flying = 0; bob.p.copy(target); bob.last.copy(bob.p); stirred(target.x, target.z, .75, 12); hear('plop', .8); line.dip = .10; line.sink = -.6; } }
     const aloft = line.flying > 0; if (act.phase === 'haul') { line.long = Math.max(LINE, line.long - (t > .3 ? dt * 4.6 : 0)); if (line.long > LINE) line.turned += dt * 30; } else if (!aloft && act.phase !== 'cast') line.long += (act.long - line.long) * Math.min(1, dt * 3);
     line.sink += ((act.dip - line.dip) * 170 - line.sink * 11) * dt; line.dip += line.sink * dt; hook.set(target.x, -.20 + .4 * act.dip, target.z + .1);
 
@@ -101,7 +105,7 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
     const told = act.fish; if (told) hooked(told); else if (catchOf.fish && !catchOf.leaving) { release(true); if (act.phase === 'free') { stirred(catchOf.p.x, catchOf.p.z, .8, 10); hear('splash', .32); } }
     for (const i of [0, 1]) openWant[i].fromArray(act.open, i * 3);
     if (told) {
-      catchOf.heading += Math.atan2(Math.sin(told.heading - catchOf.heading), Math.cos(told.heading - catchOf.heading)) * Math.min(1, dt * 6); catchOf.roll += (told.roll - catchOf.roll) * Math.min(1, dt * 6); const water = WATER - root.position.y; let grasp = null, firm = 14;
+      catchOf.heading += Math.atan2(Math.sin(told.heading - catchOf.heading), Math.cos(told.heading - catchOf.heading)) * Math.min(1, dt * 6); catchOf.roll += (told.roll - catchOf.roll) * Math.min(1, dt * 6); const water = line.brim - root.position.y; let grasp = null, firm = 14;
       if (act.phase === 'fight') { a.fromArray(act.mouth); if (catchOf.fresh || M.distanceTo(a) > 3) { M.copy(a); catchOf.fresh = false; } else M.lerp(a, 1 - Math.exp(-dt * 7)); catchOf.p.copy(M).addScaledVector(b.set(Math.sin(catchOf.heading), 0, Math.cos(catchOf.heading)), -.47 * catchOf.scale); if ((catchOf.next = (catchOf.next ?? .3) - dt) < 0 && M.y > -.12) { catchOf.next = .35 + Math.random() * .7; const s = .3 + .6 * act.taut; a.copy(catchOf.p).addScaledVector(b, -.35 * catchOf.scale); stirred(a.x, a.z, s * 1.2, Math.round(6 + 12 * s)); hear('splash', s * .7); } drawCatch(1.2 + act.taut); }
       else if (act.phase === 'land') { const up = rise(t, 1.65, 2.6); grasp = world(0, lerp(water - .05, .60, up), lerp(.59, .52, up), a); firm = t < 1.6 ? 3.2 : 14; if (t > 1.72 && !catchOf.wet) { catchOf.wet = true; stirred(catchOf.p.x, catchOf.p.z, 1, 34); hear('splash', .9); hear('flap', .7); } }
       else if (act.phase === 'hold') grasp = world(0, .60 + Math.sin(seconds * 1.4) * .008, .52, a);
@@ -112,7 +116,7 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
 
     const taut = act.phase === 'fight' ? act.taut : act.phase === 'haul' ? .16 : act.phase === 'land' ? .06 : 0; toward.copy(act.hooked && ['fight', 'land'].includes(act.phase) ? M : tackle.float.position); if (act.pull) line.turned += dt * 7.5;
     tackle.pose(dt, a.set(now.gx, now.gy, now.gz), b.set(now.ax, now.ay, now.az), toward, taut, strolling ? 0 : now.reeling, line.turned);
-    drift.set(scenery.wind.x * .35, 0, scenery.wind.z * .35); layLine(tackle, bob, { phase: aloft ? 'cast' : act.phase, t: aloft ? 0 : t, seconds, target, dip: line.dip, hook, hooked: act.hooked && !!told, mouth: M, tension: act.taut, flying: aloft, v: line.v, long: line.long, across, shown: true }, dt, drift);
+    drift.set(scenery.wind.x * .35, 0, scenery.wind.z * .35); layLine(tackle, bob, { water: line.water, brim: line.brim, phase: aloft ? 'cast' : act.phase, t: aloft ? 0 : t, seconds, target, dip: line.dip, hook, hooked: act.hooked && !!told, mouth: M, tension: act.taut, flying: aloft, v: line.v, long: line.long, across, shown: true }, dt, drift);
     tackle.light(scenery.ambient, scenery.sun, scenery.night); tackle.drops(dt, (x, z) => river.stir(x, z, .10)); if (strolling) return;
     const floor = (x, z) => { world(x, 0, z, c); return footing(c.x, c.z) - root.position.y; };
     if (hands === 'open') { for (const i of [0, 1]) open[i].lerp(openWant[i], 1 - Math.exp(-dt * 9)); avatar.free = false; avatar.angle(now, open, floor, true, STRIDE); } else tackle.follow(avatar.angle(now, tackle.wrists, floor, false, STRIDE));
@@ -128,6 +132,14 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
     const mine = act.phase === 'eat' ? served.find(item => item.hand === 2) : null; if (mine) { const bite = skewers.bitesAt(t); if (bite > mine.body.bites) { mine.body.bites = Math.min(BITES, bite); hear('bite'); } local(skewers.lips(mine, t, dt), openWant[0]); } else if (skewers.holding) skewers.letGo();
     for (const i of [0, 1]) open[i].lerp(openWant[i], 1 - Math.exp(-dt * (i || !mine ? 8 : 26))); if (pail?.carried) avatar.palm.copy(open[1]);
     avatar.free = act.phase === 'sit' || act.phase === 'grill'; avatar.angle(now, open, (x, z) => { world(x, 0, z, c); return ground(c.x, c.z) - root.position.y; }, [!skewers.holding, !pail?.carried], 0);
+  }
+  // ── At the temple ──
+  const palms = [0, 1].map(() => PALMS[0][0].clone());
+  function devout(act, dt) {
+    if (act.phase !== done && t > MOMENT[act.phase]) { done = act.phase; if (!first) onTemple(act.phase); }
+    DEVOUT.forEach((key, i) => { spring(now, rate, key, act.want[i], 9, dt); }); a.set(way.x, walkHeight(way.x, way.z), way.z); root.position.lerp(a, 1 - Math.exp(-dt * 10)); root.rotation.set(0, swing(root.rotation.y, way.angle, 1 - Math.exp(-dt * 10)), 0); root.updateWorldMatrix(true, false);
+    for (const i of [0, 1]) { open[i].lerp(openWant[i].fromArray(act.open, i * 3), 1 - Math.exp(-dt * 11)); palms[i].slerp(turned.copy(PALMS[0][i]).slerp(PALMS[act.palm][i], act.firm), 1 - Math.exp(-dt * 11)); }
+    avatar.angle(now, open, act.phase === 'float' ? (x, z) => Math.min(.06, floorOf(x, z)) : floorOf, palms, 0); avatar.grip([act.bare, !!pail?.carried]);
   }
   /** The skewers they have planted stay by the fire, also while they are away. */
   function supper(told, act, dt) {
@@ -157,6 +169,9 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
     if (was === 'bench') { root.getWorldPosition(a); turnFrom = root.rotation.y + (bench.on?.rotation.y ?? 0); put(scene); root.position.copy(a); root.rotation.set(0, turnFrom, 0); }
     start.copy(root.position); turnFrom = root.rotation.y; seconds = 0; laidBack = null;
     if (to === 'fish' || to === 'cook') { const names = to === 'fish' ? ANGLE : KNEEL; for (const key of names) rate[key] = 0; names.forEach((key, i) => { now[key] = first ? act.want[i] : ['kneel', 'step', 'brace', 'reeling', 'twist', 'sway', 'tilt'].includes(key) ? 0 : act.want[i]; }); for (const i of [0, 1]) if (first) open[i].fromArray(act.open, i * 3); else open[i].set(i ? .275 : -.275, .80, .06); if (pail?.carried) open[1].copy(avatar.palm); if (first) seconds = 9; }
+    if (was === 'temple') { done = ''; avatar.grip([false, !!pail?.carried]); }
+    if (to === 'temple') for (const key of DEVOUT) { now[key] = first ? act.want[DEVOUT.indexOf(key)] : 0; rate[key] = 0; }
+    if (to === 'temple') for (const i of [0, 1]) { open[i].set(i ? .23 : -.23, .92, .07); palms[i].copy(PALMS[0][i]); now.step = 0; }
     if (to === 'rest') sat = first ? 1 : 0; if (to === 'walk' && was === 'away') { root.position.set(way.x, walkHeight(way.x, way.z), way.z); root.rotation.set(0, way.angle, 0); }
   }
   const floorOf = (x, z) => { world(x, 0, z, c); return walkHeight(c.x, c.z) - root.position.y; };
@@ -173,7 +188,7 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
     /** `eye` is the camera; `scenery` as for fishing.js. */
     update(dt, time, eye, scenery) {
       ears = eye; clock += dt; if (!reports.length || !dt) return; const s = recall(); if (!s) return; state = s; const act = s.act, to = modeOf(s); seconds += dt; stolen = Math.max(0, stolen - dt);
-      if (first) stolen = 0; const step = act ? `${act.as}/${act.phase}` : ''; if (step !== phase) { phase = step; t = act?.t ?? 0; line.thrown = 0; if (act?.phase === 'haul' && tackle) { line.long = tackle.tip.distanceTo(tackle.float.position); line.bob.p.copy(tackle.float.position); line.bob.last.copy(line.bob.p); } if (act?.phase === 'stoke' || act?.phase === 'light') laidBack = act.phase; } else { t += dt; if (act && act !== heard && Math.abs(act.t - t) > .5) t = act.t; } heard = act;
+      if (first) stolen = 0; const step = act ? `${act.as}/${act.phase}` : ''; if (step !== phase) { phase = step; t = act?.t ?? 0; line.thrown = 0; if (act?.phase === 'haul' && tackle) { line.long = tackle.tip.distanceTo(tackle.float.position); line.bob.p.copy(tackle.float.position); line.bob.last.copy(line.bob.p); } if (act?.phase === 'stoke' || act?.phase === 'light') laidBack = act.phase; } else { t += dt; if (act && act !== heard && Math.abs(act.t - t) > .5) { if (act.t < t) done = ''; t = act.t; } } heard = act;
       // Up again from the bench or the ground before they walk off.
       if (mode === 'bench' && to !== 'bench' && to !== 'away' && bench.seconds > 0) { bench.seconds = Math.min(bench.seconds, 2.7) - dt * 3.6; if (bench.seconds > 0) { avatar.live(dt); avatar.update(bench.seconds); return; } }
       if (mode === 'rest' && to !== 'rest' && to !== 'away' && sat > 0) { sat = Math.max(0, sat - dt * 2.4); avatar.live(dt); avatar.lounge(sat, lounging, floorOf); if (sat > 0) return; }
@@ -186,7 +201,7 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
         a.set(way.x, 0, way.z); const off = Math.hypot(a.x - root.position.x, a.z - root.position.z), near = off > 5 || first ? 1 : 1 - Math.exp(-dt * 12); root.position.x += (a.x - root.position.x) * near; root.position.z += (a.z - root.position.z) * near; root.position.y = walkHeight(root.position.x, root.position.z); root.rotation.set(0, swing(root.rotation.y, way.angle, 1 - Math.exp(-dt * 14)), 0);
         const pace = Math.max(way.speed, off > .12 ? off * 4 : 0), moving = pace > .35; if (moving) stride += dt * clamp(pace / SPEED, .35, 1.25); avatar.walk(stride, moving);
         if (act?.as === 'fish') angling(act, dt, scenery);
-      } else if (to === 'fish') angling(act, dt, scenery); else if (to === 'cook') cooking(act, dt);
+      } else if (to === 'fish') angling(act, dt, scenery); else if (to === 'cook') cooking(act, dt); else if (to === 'temple') devout(act, dt);
       if (laidBack && t > (laidBack === 'light' ? 1.25 : .95)) { onFire(laidBack); laidBack = null; } swimOff(dt); supper(s.supper, act, dt); pail?.update(dt, time); first = false;
     },
     /** Gone home: everything of theirs with them. */

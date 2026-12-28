@@ -18,6 +18,11 @@ export const seats = [
   })),
   ...parkBenches.flatMap(b => [-.42, .42].map(o => { const s = Math.sin(b.angle), c = Math.cos(b.angle), x = b.x + c * o - s * .08, z = b.z - s * o - c * .08; return { x, z, yaw: b.angle, high: BENCH, log: false, from: { x: x + s * .72, z: z + c * .72 } }; })),
 ];
+/** Where feet land on getting up from a garden bench: straight ahead, or a little to the side where a wall or the water is too close. */
+export function upFrom(bench, offset) {
+  const c = Math.cos(bench.angle), d = Math.sin(bench.angle), at = (x, z) => ({ x: bench.x + x * c + z * d, z: bench.z - x * d + z * c }), side = Math.sign(offset) || 1;
+  for (const front of [1.6, 1.3, 1.05]) for (const by of [0, -.35, -.7, .35]) { const p = at(offset + by * side, front); if (canWalk(p.x, p.z)) return p; } return at(offset, 1.6);
+}
 /** Where somebody standing at `p`, looking towards `yaw`, sits down. `taken` are people who already sit there. */
 export function seatNear(p, yaw, taken = [], reach = REACH) {
   const free = s => taken.every(o => flat(o, s) > .5), near = seats.filter(s => (flat(p, s) < reach || flat(p, s.from) < reach * .6) && free(s) && canWalk(s.from.x, s.from.z)).sort((a, b) => flat(p, a) - flat(p, b))[0];
@@ -29,11 +34,11 @@ export function seatNear(p, yaw, taken = [], reach = REACH) {
   const warm = Math.hypot(p.x - hearth.x, p.z - hearth.z) < 3.2; return { x: p.x, z: p.z, yaw: warm ? Math.atan2(hearth.x - p.x, hearth.z - p.z) : yaw, high: 0, hang: false, from: { x: p.x, z: p.z } };
 }
 
-export function makeResting({ avatar, walking, camera, controls, taken = () => [], begin = () => {}, changed = () => {}, risen = () => {}, say = () => {} }) {
+export function makeResting({ avatar, walking, camera, controls, taken = () => [], begin = () => {}, risen = () => {}, say = () => {} }) {
   let spot = null, k = 0, up = false, style = 0, pending = false, low = 0; const from = V(), to = V(), last = V(), c = V(); let turned = 0;
   const root = avatar.root, floor = (x, z) => { root.localToWorld(c.set(x, 0, z)); return walkHeight(c.x, c.z) - root.position.y; };
   function down(at) {
-    walking.set(false); controls.maxDistance = 18; spot = at; k = 0; up = false; low = 0; from.copy(root.position); turned = root.rotation.y; to.set(at.x, at.high > .2 ? ground(at.x, at.z) : walkHeight(at.x, at.z), at.z); style = at.style ?? (Math.random() < .5 ? 0 : 1); pending = false; changed(true);
+    walking.set(false); controls.maxDistance = 18; spot = at; k = 0; up = false; low = 0; from.copy(root.position); turned = root.rotation.y; to.set(at.x, at.high > .2 ? ground(at.x, at.z) : walkHeight(at.x, at.z), at.z); style = at.style ?? (Math.random() < .5 ? 0 : 1); pending = false; 
   }
   return {
     get active() { return !!spot && !up || pending; }, get seated() { return !!spot && !up; }, get busy() { return !!spot || pending; }, get spot() { return spot; },
@@ -43,7 +48,7 @@ export function makeResting({ avatar, walking, camera, controls, taken = () => [
       if (flat(p, at.from) < .35) return down(at); pending = true; if (!walking.goTo(at.from, () => down(at))) { pending = false; if (where) say('There is no way to that place from here.'); else down({ ...at, x: p.x, z: p.z, high: 0, hang: false, yaw: root.rotation.y, from: { x: p.x, z: p.z } }); }
     },
     /** On their feet again, where they stood before. `at once` when they are about to do something else. */
-    stand(atOnce = false) { if (pending) { pending = false; if (walking.pending) walking.goTo(null); changed(false); } if (!spot || up && !atOnce) return; if (atOnce) { root.position.set(spot.from.x, walkHeight(spot.from.x, spot.from.z), spot.from.z); spot = null; avatar.walk(0, false); } else { up = true; from.set(spot.from.x, walkHeight(spot.from.x, spot.from.z), spot.from.z); } changed(false); },
+    stand(atOnce = false) { if (pending) { pending = false; if (walking.pending) walking.goTo(null); } if (!spot || up && !atOnce) return; if (atOnce) { root.position.set(spot.from.x, walkHeight(spot.from.x, spot.from.z), spot.from.z); spot = null; avatar.walk(0, false); } else { up = true; from.set(spot.from.x, walkHeight(spot.from.x, spot.from.z), spot.from.z); } },
     tell: () => spot && !up ? { high: spot.high, hang: spot.hang, style } : null,
     update(dt) {
       if (pending && !walking.pending && !spot) pending = false; if (!spot || !dt) return; last.copy(root.position); k = up ? Math.max(0, k - dt * 2.6) : Math.min(1, k + dt / 1.2); const s = up ? rise(k, 0, 1) : rise(k, 0, .8);

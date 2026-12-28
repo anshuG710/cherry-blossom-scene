@@ -6,6 +6,8 @@ import { play, clip, overlay } from './motion.js';
 import { SIZE, HIP, PELVIS, TRUNK, HEAD, FOOT, HAND, TOOL, CHEST, SHRUG, TOE, KNEE, CURL, THUMB, POLE, GRIP, AXIS, ANKLE, UPPER, ARMS, lerp, sm, clamp, ankleOver, mirror } from './skeleton.js';
 
 const { sin, cos, PI, abs, max, min, floor, hypot, sqrt } = Math, V = () => new THREE.Vector3(), v = V(), w = V(), was = [V(), V()];
+/** Palm against palm, fingers up: the wrists bend back while the forearms come in from both sides. `x` is how far each palm is from the middle. */
+export const PALMS = { x: -.012, bend: 0, twist: 0, flex: -.74, out: .5, py: .1, curl: .03, thumb: .05, grip: 1, axis: [0, .14, -1] };
 const scratch = new Float32Array(SIZE), second = new Float32Array(SIZE), scratch2 = new Float32Array(SIZE), ALL = [...scratch.keys()]; let rig = null; export const useRig = solve => { rig = solve; };
 /** Rises and falls again between a and d, flat from b to c. */
 export const span = (x, a, b, c, d) => sm((x - a) / max(1e-4, b - a)) * (1 - sm((x - c) / max(1e-4, d - c)));
@@ -176,7 +178,7 @@ export const POSES = {
   /** At a shrine: two bows, two claps, a wish, one bow. */
   pray(P, a) {
     base(P, a, 'stand'); const c = beat(a.t + a.luck * 24, 24) * 24, bow = max(span(c, 1, 2.2, 2.9, 4.1), span(c, 4.6, 5.8, 6.5, 7.7), span(c, 18, 19.3, 20.2, 21.6)), palms = span(c, 7.8, 8.7, 17, 18.1), clap = max(span(c, 9.0, 9.35, 9.36, 9.50), span(c, 9.75, 10.1, 10.11, 10.25)), wish = span(c, 10.6, 11.2, 16.4, 17.2); lean(P, bow * .82 + wish * .14, bow * .16 + wish * .06, bow * .16 + wish * .12, 0, 0, .4); P[HIP + 2] -= bow * .11; P[HEAD + 1] *= 1 - palms;
-    for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * .125, lerp(.92, .74, 1), .19, { bend: 0, twist: 1.2, flex: 0, out: .4, curl: .1, thumb: .1 }, bow); hand(P, i, q * (.016 + clap * .16), 1.40 - wish * .02, .27, { bend: 0, twist: 0, flex: 0, out: 1.0, py: .1, curl: .03, thumb: .05, grip: 1, axis: [0, .12, -1] }, palms); } a.closed = max(a.closed, wish, bow * .6); balance(P, 1 - palms);
+    for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * .125, lerp(.92, .74, 1), .19, { bend: 0, twist: 1.2, flex: 0, out: .4, curl: .1, thumb: .1 }, bow); hand(P, i, q * (PALMS.x + clap * .16), 1.40 - wish * .02, .27, PALMS, palms); } a.closed = max(a.closed, wish, bow * .6); balance(P, 1 - palms);
   },
   scythe(P, a) { const c = beat(a.t + a.luck * 2, 2.3), g = c < .32 ? sm(c / .32) : 1 - sm((c - .32) / .68), bunch = 1 - g; stoopDown(P, a, .74, .5); lean(P, 0, 0, 0, lerp(-.30, .25, g)); look(P, -.06, lerp(-.1, .1, g)); feet(P, 1, .19, 0, .20, 0, .15, .1); feet(P, 0, -.18, 0, -.16, .25, .4, .2); shaft(P, lerp(-.44, .10, g), lerp(.30, .15, g), lerp(.66, .60, g), lerp(-.05, -.75, g), lerp(.62, .38, g), -.42, .50 * a.k, null); hand(P, 1, lerp(.14, .22, bunch), .44, .58, { bend: .1, twist: .5, flex: .3, out: .8, curl: .72, thumb: .7, grip: 1, axis: [.1, .95, .25] }); a.use('sickle'); a.hold(1, 'stalks'); balance(P); },
   reach(P, a) {

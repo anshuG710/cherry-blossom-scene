@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { kit, settle, raise, box, paint, round, strand, crate, timber, thing } from './build.js';
 import { gather, objectMaterial, place } from './objects.js';
+import { makeBazaar } from './bazaar.js';
 import { sites, stalls, hydrants, toWorld } from './plan.js';
 import { makeFeast } from './feast.js';
 import { busPose } from './life-paths.js';
@@ -72,12 +73,6 @@ function makeWashing(parent, world) {
   } };
 }
 
-/** What the three stalls have out, crate by crate as the stock goes down. */
-function makeMarket(parent, world) {
-  const BINS = [['#d8b34a', '#5f8a3f', '#7a3f61'], ['#c4572e', '#c4682e', '#c4572e'], ['#cdb77e', '#8fae58', '#cdb77e']], bins = []; stalls.forEach((s, i) => BINS[i].forEach((crop, j) => { const k = kit(), group = new THREE.Group(), m = matrixAt(s.x, s.z, s.angle), y = ground(s.x, s.z), piles = {}; crate(k, -.76 + j * .76, .81, .1, .66, .2, .44, crop); thing(k, 'basket', -.6 + j * .62, 0, 1.0 - (j % 2) * .1, j * 2, 1.1); settle(k, piles, m, y); raise(group, piles, { name: 'produce', still: false }); if (k.things?.length) { const mesh = new THREE.Mesh(gather(k.things.map(t => ({ name: t.name, matrix: m.clone().multiply(place(t.x, t.y, t.z, t.ry, t.scale, t.rx, t.rz)), base: -9 })), build.lite), objectMaterial()); mesh.castShadow = mesh.receiveShadow = true; group.add(mesh); } group.visible = false; group.name = 'market stall goods'; parent.add(group); bins.push({ group, i, j }); }));
-  return { update() { const stock = world.market.stock.stalls ?? {}, open = [stock.veg ?? 0, stock.fruit ?? 0, stock.soy ?? 0]; for (const { group, i, j } of bins) group.visible = open[i] > .4 + j * 7; } };
-}
-
 /** Smoke, flames and hose water. One shader each; `power` per source, set from who has a fire lit. */
 function makeSmoke(parent, sources, light) {
   const PUFFS = build.lite ? 14 : 26, FIRE = sources.length, all = FIRE + 1, n = all * PUFFS + (build.lite ? 40 : 110), from = new Float32Array(n * 4), seed = new Float32Array(n * 4), power = new Float32Array(all), base = new THREE.PlaneGeometry(1, 1), g = new THREE.InstancedBufferGeometry(); g.index = base.index; for (const k of ['position', 'uv']) g.setAttribute(k, base.attributes[k]);
@@ -125,10 +120,10 @@ function makeSmoke(parent, sources, light) {
 /** Everything above together. `roofs(id)` tells how high a building stands; `light` is the colour smoke takes. */
 export function makeLife(parent, world, chimneys, roof) {
   const root = new THREE.Group(); root.name = 'signs of life'; parent.add(root); const light = { value: new THREE.Color(1, 1, 1) };
-  const thatch = HOMES.filter(id => !chimneys.some(c => c.id === id)).map(id => { const s = sites[id]; return { id, x: s.x, y: ground(s.x, s.z) + roof(id) - .25, z: s.z, thatch: true }; }), sources = [...chimneys, ...thatch], smoke = makeSmoke(root, sources, light), bus = makeBus(root), washing = makeWashing(root, world), market = makeMarket(root, world), feast = makeFeast(root); let slow = 9;
-  return { root, bus, light, smoke, sources, feast, update(dt, camera, dark, tone) { feast.update(world, dark);
+  const thatch = HOMES.filter(id => !chimneys.some(c => c.id === id)).map(id => { const s = sites[id]; return { id, x: s.x, y: ground(s.x, s.z) + roof(id) - .25, z: s.z, thatch: true }; }), sources = [...chimneys, ...thatch], smoke = makeSmoke(root, sources, light), bus = makeBus(root), washing = makeWashing(root, world), market = makeBazaar(root, world), feast = makeFeast(root); let slow = 9;
+  return { root, market, bus, light, smoke, sources, feast, update(dt, camera, dark, tone) { feast.update(world, dark);
     if (tone) light.value.copy(tone); const { now, climate, present } = world, meal = Math.max(smooth(5.8, 6.4, now.hour) * (1 - smooth(7.4, 8, now.hour)), smooth(16.8, 17.6, now.hour) * (1 - smooth(19.2, 20, now.hour)));
-    sources.forEach((s, i) => { const in1 = Math.min(1, (present[s.id] ?? 0)), of = s.of, goal = of === 'forge' ? world.people.some(p => p.at === 'workshop' && p.doing && p.pose === 'hammer') ? 1 : in1 * .15 : of === 'hall' ? world.people.some(p => p.at === 'hall' && p.pose === 'cook') ? .8 : 0 : in1 * Math.max(meal * .75, smooth(11, 2, climate.temperature) * .8) * (s.thatch ? .75 : 1) * (now.hour > 5 && now.hour < 22.8 ? 1 : .2); smoke.power[i] += (goal - smoke.power[i]) * Math.min(1, dt * .25); });
-    smoke.update(dt, world, roof); bus.update(dt, world, dark, camera.position.distanceTo(bus.root.position) < 260); if ((slow += dt) > .5) { slow = 0; washing.update(); market.update(); }
+    sources.forEach((s, i) => { const in1 = Math.min(1, (present[s.id] ?? 0)), of = s.of, goal = of === 'forge' ? world.people.some(p => p.at === 'workshop' && p.doing && p.pose === 'hammer') ? 1 : in1 * .15  : of === 'tea' ? world.people.some(p => p.at === 'tea' && p.doing && p.pose === 'cook') ? .42 : 0 : of === 'hall' ? world.people.some(p => p.at === 'hall' && p.pose === 'cook') ? .8 : 0 : in1 * Math.max(meal * .75, smooth(11, 2, climate.temperature) * .8) * (s.thatch ? .75 : 1) * (now.hour > 5 && now.hour < 22.8 ? 1 : .2); smoke.power[i] += (goal - smoke.power[i]) * Math.min(1, dt * .25); });
+    smoke.update(dt, world, roof); bus.update(dt, world, dark, camera.position.distanceTo(bus.root.position) < 260); if ((slow += dt) > .5) { slow = 0; washing.update(); } market.update(dt, camera.position);
   } };
 }

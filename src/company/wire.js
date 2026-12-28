@@ -8,16 +8,17 @@ const whole = (v, least, most) => Math.round(num(v, least, most, least)), list =
 const row = (v, n, reach) => Array.from({ length: n }, (_, i) => num(list(v)[i], -reach, reach)), flag = v => v === true;
 export const short = v => Math.round(v * 1000) / 1000, shorts = a => a.map(short);
 
-export const PHASES = { fish: ['walk', 'take', 'ready', 'cast', 'wait', 'fight', 'land', 'hold', 'keep', 'free', 'haul'], cook: ['fetch', 'lift', 'carry', 'settle', 'light', 'skewer', 'grill', 'turn', 'eat', 'stoke', 'sit'] };
+export const PHASES = { fish: ['walk', 'take', 'ready', 'cast', 'wait', 'fight', 'land', 'hold', 'keep', 'free', 'haul'], cook: ['fetch', 'lift', 'carry', 'settle', 'light', 'skewer', 'grill', 'turn', 'eat', 'stoke', 'sit'], temple: ['ring', 'light', 'offer', 'pray', 'float'] };
 /** Phases in which somebody is still on their way there. */
 export const ONTHEWAY = new Set(['walk', 'fetch', 'carry']);
-export const GOALS = { fish: 16, cook: 9 }, FEW = 5;           // springs of a pose; fish in a pail or on skewers
+export const GOALS = { fish: 16, cook: 9, temple: 8 }, FEW = 5;           // springs of a pose; fish in a pail or on skewers
 
-const KINDS = 6, fishOf = f => ({ kind: whole(f?.kind, 0, KINDS), length: whole(f?.length, 15, 110) });
+const KINDS = 7, fishOf = f => ({ kind: whole(f?.kind, 0, KINDS), length: whole(f?.length, 15, 110) });
 function doing(a) {
   const as = a?.as; if (!Object.hasOwn(PHASES, as ?? '') || !PHASES[as].includes(a.phase)) return null;
   const out = { as, phase: a.phase, t: num(a.t, 0, 900), want: row(a.want, GOALS[as], 4), quick: num(a.quick, 1, 30, 5), open: row(a.open, 6, 4) };
   if (as === 'cook') return { ...out, seat: whole(a.seat, 0, 2), bare: flag(a.bare) };
+  if (as === 'temple') return { ...out, palm: whole(a.palm, 0, 2), firm: num(a.firm, 0, 1), bare: flag(a.bare) };
   return { ...out, spot: row(a.spot, 3, 150), open2: flag(a.open2), target: row(a.target, 2, 150), dip: num(a.dip, -1, 0), hooked: flag(a.hooked), mouth: row(a.mouth, 3, 150), taut: num(a.taut, 0, 1.4), pull: flag(a.pull), long: num(a.long, 0, 8, .85), fish: a.fish ? { ...fishOf(a.fish), heading: num(a.fish.heading, -400, 400), roll: num(a.fish.roll, -4, 4) } : null };
 }
 const supper = s => s ? { seat: whole(s.seat, 0, 2), fish: list(s.fish).slice(0, FEW).map(f => ({ ...fishOf(f), slot: whole(f?.slot, 0, FEW - 1), left: num(f?.left, 0, 2), right: num(f?.right, 0, 2), phi: num(f?.phi, -200, 200), bites: whole(f?.bites, 0, 4), at: whole(f?.at, 0, 2) })) } : null;
@@ -75,7 +76,8 @@ export function beside(friend, from, others, open, gap = .78) {
 /** What somebody is up to, in words. */
 export function inShort(s) {
   if (!s?.visible) return 'online'; const a = s.act;
-  if (a?.as === 'fish') return a.phase === 'walk' ? 'on the way to the river' : a.phase === 'fight' ? 'fish on the line!' : a.phase === 'hold' || a.phase === 'land' ? 'has caught a fish' : 'fishing';
+  if (a?.as === 'fish') return a.phase === 'walk' ? 'on the way to the water' : a.phase === 'fight' ? 'fish on the line!' : a.phase === 'hold' || a.phase === 'land' ? 'has caught a fish' : 'fishing';
   if (a?.as === 'cook') return ONTHEWAY.has(a.phase) || a.phase === 'lift' ? 'on the way to the fire' : a.phase === 'eat' ? 'eating' : a.phase === 'sit' ? 'by the fire' : 'cooking at the fire';
+  if (a?.as === 'temple') return a.phase === 'ring' ? 'ringing the temple bell' : a.phase === 'pray' ? 'praying' : 'at the temple';
   return s.seated ? 'on a bench' : s.rest ? 'sitting' : s.walking ? 'walking' : 'in the valley';
 }
