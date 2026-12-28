@@ -4,15 +4,16 @@ import * as THREE from 'three';
 import table from '../assets/real/village.json' with { type: 'json' };
 import first from '../assets/real/creatures.json' with { type: 'json' };
 import { extend } from '../shared.js';
+import { humanize } from './anatomy.js';
 
-let mine = null, theirs = null; const shapes = {};
+let mine = null, theirs = null; const shapes = {}, CLAD = /^(person|skirt|coat|apron|hair)/;
 export function useBodies(village, creatures) { mine = village; theirs = creatures; }
 export const joints = name => (table[name] ?? first[name]).joints;
 export function body(name) {
   if (shapes[name]) return shapes[name]; const r = table[name] ?? first[name], buffer = table[name] ? mine : theirs, g = new THREE.InstancedBufferGeometry(), position = new Float32Array(new Int16Array(buffer, r.position, r.vertices * 3)).map(v => v / 32767 * r.size), normal = new Int8Array(buffer, r.normal, r.vertices * 4), n = new Float32Array(r.vertices * 3);
   for (let i = 0; i < r.vertices; i++) for (let k = 0; k < 3; k++) n[i * 3 + k] = normal[i * 4 + k] / 127;
-  g.setAttribute('position', new THREE.BufferAttribute(position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(buffer, r.color, r.vertices * 4), 4, true));
-  g.setAttribute('joint4', new THREE.BufferAttribute(new Uint8Array(buffer, r.bone, r.vertices * 4), 4)); g.setAttribute('weight4', new THREE.BufferAttribute(new Uint8Array(buffer, r.weight, r.vertices * 4), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, r.index, r.indices), 1));
+  let part = { position, normal: n, paint: new Uint8Array(buffer, r.color, r.vertices * 4), bone: new Uint8Array(buffer, r.bone, r.vertices * 4), weight: new Uint8Array(buffer, r.weight, r.vertices * 4), index: new Uint16Array(buffer, r.index, r.indices) }; if (CLAD.test(name)) part = humanize(name, part);
+  g.setAttribute('position', new THREE.BufferAttribute(part.position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(part.normal, 3)); g.setAttribute('paint', new THREE.BufferAttribute(part.paint, 4, true)); g.setAttribute('joint4', new THREE.BufferAttribute(part.bone, 4)); g.setAttribute('weight4', new THREE.BufferAttribute(part.weight, 4, true)); g.setIndex(new THREE.BufferAttribute(part.index, 1));
   g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e4); return shapes[name] = g;
 }
 /** `count` joints each, `extra` further texels of looks per creature. */
@@ -21,7 +22,7 @@ export function troupe(count, capacity, extra = 6) {
   const uBones = { value: map }, group = new THREE.Group(), bodies = {}, head = `attribute vec4 paint,joint4,weight4;attribute float who;uniform highp sampler2D uBones;
     mat4 jointAt(float j,int row){int x=int(j+.5)*3;vec4 a=texelFetch(uBones,ivec2(x,row),0),b=texelFetch(uBones,ivec2(x+1,row),0),c=texelFetch(uBones,ivec2(x+2,row),0);return mat4(a.x,b.x,c.x,0.,a.y,b.y,c.y,0.,a.z,b.z,c.z,0.,a.w,b.w,c.w,1.);}`,
     bend = 'int row=int(who+.5);mat4 bent=jointAt(joint4.x,row)*weight4.x;if(weight4.y>0.)bent+=jointAt(joint4.y,row)*weight4.y;if(weight4.z>0.)bent+=jointAt(joint4.z,row)*weight4.z;if(weight4.w>0.)bent+=jointAt(joint4.w,row)*weight4.w;';
-  const vertex = (shader, more = '', then = '') => { shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${head}varying vec3 vRest;varying vec4 vPaint;${more}`).replace('#include <begin_vertex>', `vec3 transformed=(bent*vec4(position,1.)).xyz;vRest=position;vPaint=paint;${then}`); shader.vertexShader = shader.vertexShader.includes('#include <beginnormal_vertex>') ? shader.vertexShader.replace('#include <beginnormal_vertex>', `${bend}vec3 objectNormal=normalize(mat3(bent)*normal);`) : shader.vertexShader; };
+  const vertex = (shader, more = '', then = '', mould = '') => { shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${head}varying vec3 vRest;varying vec4 vPaint;${more}`).replace('#include <begin_vertex>', `${then}vec3 formed=position;${mould}vec3 transformed=(bent*vec4(formed,1.)).xyz;vRest=position;vPaint=paint;`); shader.vertexShader = shader.vertexShader.includes('#include <beginnormal_vertex>') ? shader.vertexShader.replace('#include <beginnormal_vertex>', `${bend}vec3 objectNormal=normalize(mat3(bent)*normal);`) : shader.vertexShader; };
   const depth = extend(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'troupe-depth', { uBones }, shader => { shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${head}`).replace('#include <begin_vertex>', `${bend}vec3 transformed=(bent*vec4(position,1.)).xyz;`); });
   return { group, data, width, capacity, uBones, vertex, looks: count * 3,
     /** One body part: which mesh, in which material; `max` copies at once. */

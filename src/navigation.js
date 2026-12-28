@@ -14,17 +14,18 @@ export function bridgeHeight(x) {
 export function onBridge(x, z) {
   return Math.abs(x - bridge.x) <= bridge.halfLength && Math.abs(z - bridge.z) <= bridge.halfWidth;
 }
-export const onPier = (x, z) => Math.abs(z - pier.z) < .75 && x > pier.from && x < pier.to;
+export const onPier = (x, z) => Math.abs(z - pier.z) < pier.half && x > pier.from && x < pier.end;
 /** Floors lie above the ground around them. */
 export function floorAt(x, z) {
+  for (const s of STEPPED) { if (Math.abs(x - s.x) > 9 || Math.abs(z - s.z) > 9) continue; const p = toLocal(s, x, z); for (const t of s.treads) if (Math.abs(p.x - t.x) < t.w / 2 && Math.abs(p.z - t.z) < t.d / 2) return t.top + ground(s.x, s.z) - ground(x, z); }
   const id = siteAt(x, z, .1); if (id) return sites[id].floor;
   for (const s of RAMPS) { const p = toLocal(s, x, z), up = p.z - s.d / 2 - .1; if (up < s.ramp.long && up > -.1 && Math.abs(p.x - s.ramp.x) < s.ramp.wide / 2) return s.floor * (1 - Math.max(0, up) / s.ramp.long); }
   for (const s of slabs) if (within(s, x, z)) return slabTop(s) - ground(x, z); return 0;
 }
 /** Doors that everybody can roll or walk up to; the handrails on both sides are solid. */
-const RAMPS = Object.values(sites).filter(s => s.ramp);
+const RAMPS = Object.values(sites).filter(s => s.ramp), STEPPED = Object.values(sites).filter(s => s.treads);
 export const PIER = .62;
-export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? PIER : ground(x, z) + floorAt(x, z);
+export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? Math.max(PIER, ground(x, z)) : ground(x, z) + floorAt(x, z);
 const within = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.abs(p.x) < s.w / 2 + grow && Math.abs(p.z) < s.d / 2 + grow; };
 /** The village's walls, water and fences. Buildings with an open front can be entered, but only through their door. */
 function openGround(x, z) {

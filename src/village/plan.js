@@ -17,6 +17,10 @@ export function toLocal(site, x, z) {
 }
 /** A place to be: where to stand, which way to look, and what the body does there. */
 const spot = (x, z, turn = 0, pose = 'stand', tag = pose) => ({ x, z, turn, pose, tag });
+/** Somewhere to sit: x and z are where the hips rest, `up` how high the seat is over the ground of the site, `edge` how far it reaches
+ * in front of the hips. People walk up to the spot before it and let themselves down; `swivel` is for a chair at a desk, sat on sideways. */
+const seat = (x, z, turn, up, edge, pose = 'sit', tag = pose, more = {}) => { const way = turn + (more.swivel ?? 0), ahead = more.ahead ?? .38; return { ...spot(x + Math.sin(way) * ahead, z + Math.cos(way) * ahead, turn, pose, tag), seat: { x, z, up, edge, ...more } }; };
+const cushion = (x, z, turn, up, tag) => seat(x, z, turn, up, .4, 'floor', tag, { floor: true, ahead: .23 });
 const row = (n, from, to, make) => Array.from({ length: n }, (_, i) => make(from + (to - from) * (n > 1 ? i / (n - 1) : .5), i));
 
 // ── Buildings ────────────────────────────────────────────────────────────────
@@ -27,16 +31,16 @@ export const sites = {
     spots: [spot(2.6, .6, 0, 'stand', 'keeper'), spot(2.4, 2.3, N, 'stand', 'buyer'), spot(1.2, 2.5, N, 'stand', 'buyer'), spot(-1.4, 1.0, W, 'stand', 'buyer'), spot(-2.4, -1, 0, 'reach', 'stock')] },
   workshop: { name: 'Carpentry and smithy', kind: 'works', gap: [-3.4, 3.4], x: 34.5, z: 18.8, angle: N, w: 8, d: 6, floor: .1, open: true, load: 1.6,
     spots: [spot(-1.9, .5, N, 'hammer', 'work'), spot(1.7, .7, N, 'saw', 'work'), spot(0, 2.2, 0, 'stand', 'buyer')] },
-  hall: { name: 'Community hall', kind: 'hall', gap: [-2.6, 5.4], x: 55, z: 7, angle: W, w: 12, d: 8, ramp: { x: -1.6, wide: 1.7, long: 2.52 }, floor: .28, open: true, load: .5, solar: 7,
-    spots: [spot(-4.2, .2, 0, 'cook', 'cook'), ...row(4, -1.6, 3.8, x => spot(x, -.55, 0, 'floor', 'table')), ...row(4, -1.6, 3.8, x => spot(x, 1.25, N, 'floor', 'table')), ...row(4, -3.6, 4.2, x => spot(x, 3.55, 0, 'sit', 'veranda'))] },
+  hall: { name: 'Community hall', kind: 'hall', gap: [-2.6, 5.4], x: 55, z: 7, angle: W, w: 12, d: 8, ramp: { x: -1.6, wide: 1.7, long: 2.52 }, floor: .28, open: true, load: .5, solar: 7, treads: [{ x: 0, z: 3.42, w: 12, d: 1.28, top: .3625 }, ...[0, 2.6].map(x => ({ x, z: 4.42, w: 1.5, d: .5, top: .14 }))],
+    spots: [spot(-4.2, .2, 0, 'cook', 'cook'), ...row(4, -1.6, 3.8, x => cushion(x, -.55, 0, .355, 'table')), ...row(4, -1.6, 3.8, x => cushion(x, 1.25, N, .355, 'table')), ...[-.35, 2.95, .45, 2.2].map(x => seat(x, 3.88, 0, .3625, .18, 'sit', 'veranda', { roof: true }))] },
   clinic: { name: 'Clinic and pharmacy', kind: 'clinic', gap: [-1.1, 1.1], x: 54, z: 21.8, angle: W, w: 9, d: 7, ramp: { x: 0, wide: 1.9, long: 1.62 }, front: 4.62, floor: .18, open: true, load: 1.0, vital: true, solar: 4,
-    spots: [spot(-2.4, -.9, E, 'stand', 'doctor'), spot(-1.1, -.9, W, 'sit', 'patient'), spot(2.7, -.2, 0, 'stand', 'nurse'), spot(2.7, 1.5, N, 'stand', 'collect'), ...row(3, -.6, 1.4, x => spot(x, 1.9, 0, 'sit', 'wait'))] },
+    spots: [spot(-2.4, -.9, E, 'stand', 'doctor'), seat(-1.1, -.9, W, .60, .15, 'sit', 'patient'), spot(2.7, -.2, 0, 'stand', 'nurse'), spot(2.7, 1.5, N, 'stand', 'collect'), ...row(3, -.6, 1.4, x => seat(x, 1.80, 0, .655, .23, 'sit', 'wait'))] },
   school: { name: 'Village school', kind: 'school', gap: [3.5, 5.7], x: 55, z: -13, angle: W, w: 13, d: 7, ramp: { x: 4.6, wide: 2.0, long: 2.52 }, front: 5.52, level: 1.62, floor: .28, open: true, load: .9, solar: 6,
-    spots: [spot(-4.7, .1, E, 'teach', 'teacher'), ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => spot(x, z, W, 'desk', 'desk'))), spot(4.9, .2, W, 'stand', 'teacher')] },
+    spots: [spot(-4.7, .1, E, 'teach', 'teacher'), ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => seat(x + .10, z, W, .69, .18, 'desk', 'desk', { table: .965, swivel: z < 0 ? E : W }))), spot(4.9, .2, W, 'stand', 'teacher')] },
   firehouse: { name: 'Volunteer fire station', kind: 'fire', gap: [-2.5, 2.5], x: 50, z: 34.5, angle: W, w: 6, d: 6, floor: .08, open: true, load: .2, vital: true,
     spots: [spot(-1.6, 2.2, 0, 'stand', 'crew'), spot(0, 2.6, 0, 'stand', 'crew'), spot(1.6, 2.2, 0, 'stand', 'crew')] },
   busstop: { name: 'Bus stop', kind: 'bus', gap: [-1.6, 1.6], x: 44.4, z: 26.4, angle: W, w: 3.4, d: 1.7, floor: .06, open: true, load: .05,
-    spots: [spot(-.9, -.15, 0, 'sit', 'wait'), spot(0, -.15, 0, 'sit', 'wait'), spot(.9, -.15, 0, 'sit', 'wait'), spot(0, 1.5, 0, 'stand', 'wait')] },
+    spots: [...[-.9, 0, .9].map(x => seat(x, -.44, 0, .505, .21, 'sit', 'wait', { roof: true })), spot(0, 1.5, 0, 'stand', 'wait')] },
   recycling: { name: 'Recycling station', kind: 'waste', gap: [-2.3, 2.3], x: 33.5, z: 42, angle: E, w: 5, d: 3.4, floor: .05, open: true, load: .05,
     spots: [spot(-1.2, 1.4, N, 'reach', 'drop'), spot(1.2, 1.4, N, 'reach', 'drop')] },
   mill: { name: 'Water mill and micro-hydro', kind: 'mill', gap: [-1.1, 1.1], x: .3, z: 29.5, angle: W, w: 6, d: 5, floor: .3, open: true, load: .1, vital: true,
@@ -44,7 +48,7 @@ export const sites = {
   kura: { name: 'Co-op storehouse', kind: 'kura', x: -19.5, z: 25.4, angle: N, w: 6, d: 5, floor: .35, load: .1,
     spots: [spot(0, 3.3, N, 'reach', 'load'), spot(1.4, 3.3, N, 'reach', 'load')] },
   barn: { name: 'Barn', kind: 'barn', gap: [-1.9, 1.9], x: -38, z: 31, angle: E, w: 10, d: 7, floor: .06, open: true, load: .2, solar: 8,
-    spots: [spot(-2.6, .4, N, 'milk', 'milk'), spot(1.4, 1.2, N, 'fork', 'feed'), spot(3.2, 2.4, 0, 'reach', 'load')] },
+    spots: [seat(-2.42, -1.08, E, .37, .14, 'milk', 'milk', { ahead: .30, stool: true }), spot(1.4, 1.2, N, 'fork', 'feed'), spot(3.2, 2.4, 0, 'reach', 'load')] },
   coop: { name: 'Hen house', kind: 'coop', x: -29.6, z: 37.6, angle: S, w: 3, d: 2.2, floor: .5, load: .02, spots: [spot(0, 2, N, 'pick', 'eggs'), spot(1.6, 2.4, W, 'sow', 'feed')] },
   tank: { name: 'Spring, sand filter and water tank', kind: 'water', x: 50, z: -46, angle: S, w: 5, d: 5, floor: .3, load: .3, vital: true, spots: [spot(0, 3.4, N, 'reach', 'check')] },
   tower: { name: 'Fire watchtower and radio mast', kind: 'tower', x: 47.6, z: 40.6, angle: W, w: 2.6, d: 2.6, floor: .2, load: .3, vital: true, spots: [spot(0, 2, N, 'stand', 'check')] },
@@ -56,9 +60,9 @@ export const sites = {
 hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse'][i], kind: 'home', ...h, w: 6.6, d: 6.6, floor: .58, load: .26, front: 4.3, spots: [] }; });
 // What every home shares: the floor around the hearth, bedding, the garden and the step by the door.
 for (const site of Object.values(sites)) if (site.kind === 'home') {
-  const f = site.d / 2;
-  site.spots.push(...(site.open ? [spot(-1.5, -.2, E, 'floor', 'hearth'), spot(1.1, -.2, W, 'floor', 'hearth'), spot(-.2, 1.0, N, 'floor', 'hearth'), spot(-.2, -1.4, 0, 'floor', 'hearth'), spot(2.9, -1.2, W, 'cook', 'cook')] : row(5, -1, 1, x => spot(x, 0, 0, 'floor', 'hearth'))),
-    spot(-f - .4, f + 1.5, .6, 'sit', 'step'), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
+  const f = site.d / 2; if (site.open) site.treads = [{ x: -.5, z: f + .61, w: site.w * .72, d: 1.02, top: site.floor - .018 }, { x: -.3, z: f + 1.35, w: 1.4, d: .55, top: .23 }];
+  site.spots.push(...(site.open ? [cushion(-1.62, -.2, E, site.floor + .075, 'hearth'), cushion(1.22, -.2, W, site.floor + .075, 'hearth'), cushion(-.2, 1.12, N, site.floor + .075, 'hearth'), cushion(-.2, -1.52, 0, site.floor + .075, 'hearth'), spot(2.9, -1.2, W, 'cook', 'cook')] : row(5, -1, 1, x => spot(x, 0, 0, 'floor', 'hearth'))),
+    site.open ? seat(1.25, f + .92, 0, site.floor - .018, .20, 'sit', 'step') : seat(-f - .4, f + 1.5, .6, .43, .17, 'sit', 'step'), spot(f + .9, .4, E, 'hang', 'laundry'), spot(-f - 1.2, -.6, W, 'hoe', 'garden'));
 }
 /** Where a building is entered, just outside the door. */
 const middle = s => s.gap ? (s.gap[0] + s.gap[1]) / 2 : 0;
@@ -87,7 +91,7 @@ export const plaza = { x: 43, z: 12, r: 7.6, tree: { x: 43.4, z: 12.2 } };
 export const stalls = [{ x: 40.1, z: 3.9, angle: .1 }, { x: 43.1, z: 3.5, angle: 0 }, { x: 46.1, z: 3.9, angle: -.12 }];
 export const taps = [{ id: 'tapE', x: 37.4, z: 14.6, angle: E }, { id: 'tapW', x: -21.6, z: 9.4, angle: W }];
 export const hydrants = [{ x: 47.6, z: 16.4 }, { x: 37.6, z: 8 }, { x: 28, z: -13.6 }, { x: 26.5, z: -46 }, { x: -24.4, z: -24.6 }, { x: -33.6, z: -36.8 }, { x: -18.8, z: -48.6 }];
-export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2 };
+export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2, end: 8.33, half: .75 };
 /** Handcarts, left where the last load came off. */
 export const carts = [{ x: 40.2, z: 6.6, angle: .7 }, { x: -30.8, z: 33.6, angle: 2.2 }, { x: -36.2, z: 45.6, angle: 1.1 }];
 export const parkBenches = [{ x: 40.1, z: 15.2, angle: 2.3 }, { x: 46.8, z: 14.8, angle: -2.2 }, { x: 46.6, z: 8.8, angle: -.9 }, { x: 39.8, z: 9.4, angle: .8 }, { x: -29.6, z: 21.8, angle: -2 }, { x: 40.4, z: -18, angle: 1.4 }];
