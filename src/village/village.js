@@ -1,15 +1,21 @@
 // Puts the village on the ground: raises every building and yard as a few merged meshes per quarter, hides small things
 // that are too far away to see, hangs the doors, and tells the shaders how brightly each home is lit.
 import * as THREE from 'three';
+import { welcome } from './tidings.js';
+import { toGuest } from './chatter.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { sites, toWorld, siteAt } from './plan.js';
+import { sites, toWorld, siteAt, teaStall, POLES, pati, ghat, spout, shrine } from './plan.js';
 import { ground } from '../landscape.js';
 import { BUILD } from './houses.js';
-import { makeYards, POLES } from './yard.js';
+import { shelter, steps, fountain } from './shrine.js';
+import { makeYards } from './yard.js';
 import { makeFields } from './fields.js';
+import { makeSchools } from '../schools.js';
 import { makeCrowd } from './crowd.js';
 import { makeBeasts } from './beasts.js';
 import { makeLife } from './life.js';
+import { makeWaterworks } from './waterworks.js';
+import { makeTemple } from './mandir.js';
 import { gather, objectMaterial, place } from './objects.js';
 import { villageMaterials, kit, settle, raise, box, timber, slab, round, turned, paint } from './build.js';
 import { shoji } from '../joinery.js';
@@ -24,7 +30,7 @@ const quarter = (x, z) => x < 12 ? z < -20 ? 'northwest' : 'west' : z < -6 ? 'no
 /** Which floor each quarter metre belongs to. Walls count as belonging too, so a paper window knows its own house. */
 function homeMap() {
   const S = 512, data = new Uint8Array(S * S * 4);
-  for (const id of IDS) { const s = sites[id], reach = Math.hypot(s.w, s.d) / 2 + 1, open = s.open && s.gap; for (let j = 0; j < S; j++) { const z = -76 + (j + .5) / 4; if (Math.abs(z - s.z) > reach + 2) continue; for (let i = 0; i < S; i++) { const x = -64 + (i + .5) / 4; if (Math.abs(x - s.x) > reach + 2) continue; const c = Math.cos(s.angle), n = Math.sin(s.angle), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c, ex = Math.abs(lx) - s.w / 2, ez = Math.abs(lz) - s.d / 2, at = (j * S + i) * 4;
+  for (const id of IDS) { const s = id === 'mandir' ? { ...sites[id], w: shrine.room * 2, d: shrine.room * 2, open: true, gap: [-shrine.door, shrine.door] } : sites[id], reach = Math.hypot(s.w, s.d) / 2 + 1, open = s.open && s.gap; for (let j = 0; j < S; j++) { const z = -76 + (j + .5) / 4; if (Math.abs(z - s.z) > reach + 2) continue; for (let i = 0; i < S; i++) { const x = -64 + (i + .5) / 4; if (Math.abs(x - s.x) > reach + 2) continue; const c = Math.cos(s.angle), n = Math.sin(s.angle), dx = x - s.x, dz = z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c, ex = Math.abs(lx) - s.w / 2, ez = Math.abs(lz) - s.d / 2, at = (j * S + i) * 4;
     if (ex < .5 && ez < .5 + (lz > 0 ? 1.2 : 0)) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; if (ex < -.12 && ez < -.12) data[at + 1] = 255; }
     // Light falls out through an open front and fades over the first two metres of ground.
     if (open && lz > s.d / 2 - .2 && lz < s.d / 2 + 2.4 && lx > s.gap[0] - .5 && lx < s.gap[1] + .5) { data[at] = INDEX[id]; data[at + 2] = clamp(ground(s.x, s.z) + s.floor, 0, 15.9) * 16; data[at + 1] = Math.max(data[at + 1], 200 * (1 - (lz - s.d / 2) / 2.4)); } } } }
@@ -39,22 +45,34 @@ function earthMaterial() {
   });
 }
 
-export function makeVillage(scene, tier, world) {
+/** The sun does not care what a wall is made of: one bare shape for a whole quarter casts the shadows of all its materials. */
+function oneShade(walls, q) {
+  const kinds = {}; for (const w of walls) if (w.castShadow) { (kinds[w.material.side] ??= []).push(w); w.castShadow = false; }
+  return Object.entries(kinds).map(([side, list]) => {
+    const total = list.reduce((n, w) => n + w.geometry.attributes.position.count, 0), at = new Float32Array(total * 3), index = []; let from = 0;
+    for (const { geometry: g } of list) { const p = g.attributes.position, n = g.index?.count ?? p.count; at.set(p.array.length === p.count * 3 ? p.array : Float32Array.from({ length: p.count * 3 }, (_, i) => p.getComponent(Math.floor(i / 3), i % 3)), from * 3); for (let i = 0; i < n; i++) index.push(from + (g.index ? g.index.getX(i) : i)); from += p.count; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(at, 3)); g.setIndex(index); g.computeBoundingSphere();
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ side: Number(side) })); m.name = `shade ${q}`; m.castShadow = true; m.raycast = () => {}; return m;
+  });
+}
+export function makeVillage(scene, tier, world, river) {
   const root = new THREE.Group(); root.name = 'village'; scene.add(root);
   const materials = Object.assign(villageMaterials(), { earth: earthMaterial(), bark: scan('bark', { color: '#a99a90', roughness: 1.05, normal: 1.6, vertexColors: true }), wire: new THREE.MeshBasicMaterial({ color: '#16181b' }), streetlight: new THREE.MeshStandardMaterial({ color: '#fff0d2', emissive: '#ffbf78', emissiveIntensity: 0, vertexColors: true, roughness: .3 }) }); materials.wire.name = 'wire';
   materials.lit = materials.paper.clone(); materials.lit.name = 'lit'; materials.lit.emissive.set('#000000'); materials.lit.userData = { homeGlow: true };
   shared.uHomeMap.value = homeMap();
   const coarse = {}, fine = {}, things = {}, lamps = [], doors = [], smoke = [], pools = [], info = {}, matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
-  const at = ({ x, z, angle = 0 }, make, s = null) => { const c = kit(), f = kit(), y = ground(x, z), out = make(c, f, s); matrix.compose(new THREE.Vector3(x, y, z), turn.setFromAxisAngle(up, angle), new THREE.Vector3(1, 1, 1)); settle(c, coarse[quarter(x, z)] ??= {}, matrix, y); const cell = `${Math.round(x / 17)},${Math.round(z / 17)}`; settle(f, fine[cell] ??= {}, matrix, y);
+  const at = ({ x, z, angle = 0, rim }, make, s = null) => { const c = kit(), f = kit(), y = rim ?? ground(x, z), out = make(c, f, s); matrix.compose(new THREE.Vector3(x, y, z), turn.setFromAxisAngle(up, angle), new THREE.Vector3(1, 1, 1)); settle(c, coarse[quarter(x, z)] ??= {}, matrix, y); const cell = `${Math.round(x / 17)},${Math.round(z / 17)}`; settle(f, fine[cell] ??= {}, matrix, y);
     for (const k of [c, f]) for (const t of k.things ?? []) { const m = matrix.clone().multiply(place(t.x, t.y, t.z, t.ry, t.scale, t.rx, t.rz)), px = m.elements[12], pz = m.elements[14]; (things[`${Math.round(px / 15)},${Math.round(pz / 15)}`] ??= []).push({ name: t.name, matrix: m, base: s && Math.abs(t.x) < s.w / 2 && Math.abs(t.z) < s.d / 2 ? -9 : ground(px, pz), tint: t.tint, light: t.light, low: t.low }); } return out; };
   for (const id of IDS) {
     if (!BUILD[id]) continue; const s = sites[id], y = ground(s.x, s.z), made = at(s, BUILD[id], s); info[id] = made;
     for (const d of made.doors) doors.push({ ...d, id, site: s, y, open: 0 }); for (const [lx, ly, lz, power, reach] of made.lamps) { const p = toWorld(s, lx, lz); lamps.push({ x: p.x, y: y + ly, z: p.z, power, reach, tall: 2, color: [1, .66, .36] }); }
     if (made.smoke) { const [lx, ly, lz, of] = made.smoke, p = toWorld(s, lx, lz); smoke.push({ x: p.x, y: y + ly, z: p.z, id, of }); } if (made.pool) pools.push({ ...made.pool, ...toWorld(s, made.pool.x, made.pool.z), y: y + made.pool.y });
   }
-  const strewn = {}, yards = makeYards(at, { world: strewn }); lamps.push(...yards.lamps);
+  at(pati, shelter); at({ x: ghat.x, z: ghat.z, rim: 0 }, steps); at(spout, fountain);
+  const strewn = {}, yards = makeYards(at, { world: strewn }); lamps.push(...yards.lamps); { const p = toWorld(teaStall, -1.18, .5); smoke.push({ x: p.x, y: ground(teaStall.x, teaStall.z) + 2.75, z: p.z, id: 'tea', of: 'tea' }); }
   for (const name in strewn) for (const g of strewn[name]) { g.computeBoundingSphere(); const { x, z } = g.boundingSphere.center, q = coarse[quarter(x, z)] ??= {}; if (!g.attributes.base) g.setAttribute('base', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(ground(x, z)), 1)); (q[name] ??= []).push(g); }
-  for (const q in coarse) raise(root, coarse[q], { name: `village ${q}` });
+  const shades = new THREE.Group(); shades.name = 'shades'; shades.visible = false; root.add(shades);
+  for (const q in coarse) { const walls = raise(root, coarse[q], { name: `village ${q}` }); if (tier) shades.add(...oneShade(walls, q)); }
   const near = Object.entries(fine).filter(([, piles]) => Object.keys(piles).length).map(([cell, piles]) => { const group = new THREE.Group(), meshes = raise(group, piles, { name: 'household', shadow: tier === 2, still: false }), sphere = new THREE.Sphere(), one = new THREE.Box3(); meshes.forEach(m => one.expandByObject(m)); one.getBoundingSphere(sphere); group.name = `near things ${cell}`; root.add(group); return { group, sphere }; });
 
   // Scanned things, cell by cell: all of them close by, a light copy of the bigger ones from there to the middle distance.
@@ -76,22 +94,25 @@ export function makeVillage(scene, tier, world) {
   const crowd = makeCrowd(root, world, tier), beasts = makeBeasts(root, world, tier, POLES.map(p => ({ ...p, y: ground(p.x, p.z) })));
   crowd.herd = beasts; beasts.folk = crowd.actors;
   const life = makeLife(root, world, smoke, id => info[id]?.tall ?? (sites[id].kind === 'home' ? 6.6 : 5));
-  const lit = shared.uHomeLit.value;
+  // Whoever is walked up to says something, unless they are in the middle of a talk. Not everybody at once.
+  let spoke = -9; crowd.onGreet = p => { if (p.chat || crowd.clock - spoke < 5) return false; const line = welcome(world, p); if (!line) return false; spoke = crowd.clock; toGuest(world, p, line); return true; };
+  const schools = makeSchools(root, world, river), anglers = crowd.anglers; anglers.water = { schools, river };
+  const waterworks = makeWaterworks(root, world, river), temple = makeTemple(root, world, crowd, river, { info, water: fields.water, light: life.light }), lit = shared.uHomeLit.value;
   function showScans(eye) { for (const s of scans) { const d = eye.distanceTo(s.sphere.center) - s.sphere.radius, here = d < (s.close.visible ? 17 : 14) * (build.lite ? .55 : 1); s.close.visible = here; if (s.away) s.away.visible = !here && d < (build.lite ? 34 : 78); } } let doorsStill = false, mirrored = false;
-  /** Each frame: `dt` seconds, `dark` how far lamps are on, `guests` everyone on foot whom the villagers walk around. */
-  function update(dt, dark, camera, visitor = null, tone = null, guests = []) {
+  /** Each frame: `dt` seconds, `dark` how far lamps are on, `eye` the camera. */
+  function update(dt, dark, camera, visitor = null, tone = null) {
     const eye = camera.position;
     const { works, present, now, climate } = world; if (!mirrored) for (const { group, sphere } of near) group.visible = eye.distanceTo(sphere.center) - sphere.radius < (group.visible ? 34 : 30) * (build.lite ? .6 : 1); if (!mirrored) showScans(eye);
-    IDS.forEach(id => { const s = sites[id], here = present[id] ?? 0, up = s.kind === 'home' ? now.hour > 5.2 && now.hour < 22.6 : s.vital ? true : now.hour > 6.5 && now.hour < 21.6, own = id === 'store' && now.hour > 18 && now.hour < 22.4, day = s.open && here && up ? .16 + climate.cloud * .16 : 0, night = dark * (here && up ? 1 : own ? .8 : s.kind === 'home' && !up ? .06 : s.vital || id === 'busstop' ? .3 : .02), goal = works.on[id] * Math.max(day, night) * (s.kind === 'home' ? .85 : 1); lit[INDEX[id]] += (goal - lit[INDEX[id]]) * Math.min(1, dt * 1.6); });
+    IDS.forEach(id => { const s = sites[id], here = present[id] ?? 0, up = s.kind === 'home' ? now.hour > 5.2 && now.hour < 22.6 : s.vital ? true : now.hour > 6.5 && now.hour < 21.6, own = id === 'store' && now.hour > 18 && now.hour < 22.4, day = s.open && here && up ? .16 + climate.cloud * .16 : 0, night = dark * (here && up ? 1 : own ? .8 : s.kind === 'home' && !up ? .06 : s.vital || id === 'busstop' ? .3 : .02), goal = id === 'mandir' ? Math.min(1, world.mandir.lamp * 3) * (.30 + dark * .45) + (world.mandir.aarti ? .22 : 0) : works.on[id] * Math.max(day, night) * (s.kind === 'home' ? .85 : 1); lit[INDEX[id]] += (goal - lit[INDEX[id]]) * Math.min(1, dt * 1.6); });
     materials.streetlight.emissiveIntensity = dark * 4.5 * (works.lamps ?? 1);
     let moved = !doorsStill; for (const d of doors) { const s = d.site, busy = world.people.some(p => !p.away && !p.hidden && Math.abs(p.x - s.x) < 9 && Math.abs(p.z - s.z) < 9 && nearDoor(d, p)) || (visitor && nearDoor(d, visitor)), here = present[d.id] ?? 0, airy = climate.temperature > (s.kind === 'home' ? 13 : 9) && climate.rain < 1 && !climate.snowfall && climate.storm < .3, hours = now.hour > (s.kind === 'home' ? 6.6 : 7.6) && now.hour < 18.3, goal = busy || (here && airy && hours) || (d.id === 'firehouse' && world.fire?.known) || (d.id === 'barn' && now.hour > 5.5 && now.hour < 18.5 && climate.storm < .5) || (d.id === 'store' && here && hours) ? 1 : 0; if (Math.abs(goal - d.open) > .001) { d.open = clamp(d.open + Math.sign(goal - d.open) * dt * 1.1); moved = true; } }
     if (moved) { hangDoors(); doorsStill = true; } spin.rotation.z -= dt * (.35 + works.flow * .5) * (1 - world.wild.debris * .6) * (climate.temperature < -3 ? .3 : 1);
-    fields.update(world); crowd.update(dt, camera, visitor, dark, guests); beasts.update(dt, camera, visitor, dark); life.update(dt, camera, dark, tone); if (life.smoke.burn > .02) lit[INDEX[world.fire?.at ?? 'barn']] = Math.max(lit[INDEX[world.fire?.at ?? 'barn']], life.smoke.burn * (2.2 + Math.sin(shared.uTime.value * 13) * .5 + Math.sin(shared.uTime.value * 7.3) * .5));
+    waterworks.update(dt, camera); fields.update(world); crowd.update(dt, camera, visitor, dark); temple.update(dt, camera, dark); schools.update(dt, camera, visitor); beasts.update(dt, camera, visitor, dark); life.update(dt, camera, dark, tone); if (life.smoke.burn > .02) lit[INDEX[world.fire?.at ?? 'barn']] = Math.max(lit[INDEX[world.fire?.at ?? 'barn']], life.smoke.burn * (2.2 + Math.sin(shared.uTime.value * 13) * .5 + Math.sin(shared.uTime.value * 7.3) * .5));
   }
   const nearDoor = (d, p) => { const s = d.site, c = Math.cos(s.angle), n = Math.sin(s.angle), dx = p.x - s.x, dz = p.z - s.z, lx = dx * c - dz * n, lz = dx * n + dz * c; return lx > d.x0 - .4 && lx < d.x1 + .4 && Math.abs(lz - d.z) < 1.5; };
-  return { root, crowd, beasts, life, lamps, solid: [...near.flatMap(n => n.group.children), ...scans.map(s => s.close)].filter(m => m?.isMesh), smoke, info, doors, fields, near, wheel, update, materials, poles: POLES,
+  return { root, shades, crowd, beasts, life, schools, anglers, temple, lamps, solid: [...near.flatMap(n => n.group.children), ...scans.map(s => s.close)].filter(m => m?.isMesh), smoke, info, doors, fields, near, wheel, waterworks, update, materials, poles: POLES,
     /** Buildings the camera should rise over: x, z, reach, height. */
     roofs: IDS.filter(id => BUILD[id] && sites[id].kind !== 'bus' && sites[id].kind !== 'waste').map(id => [sites[id].x, sites[id].z, Math.hypot(sites[id].w, sites[id].d) / 2 + 1.6, info[id].tall + 1.6]),
-    mirror(on) { mirrored = on; for (const { group } of near) if (on) { group.userData.was = group.visible; group.visible = false; } else group.visible = group.userData.was ?? group.visible; for (const s of scans) for (const m of [s.close, s.away]) if (m) { if (on) { m.userData.was = m.visible; m.visible = false; } else m.visible = m.userData.was ?? m.visible; } fields.mirror(on); crowd.mirror(on); beasts.mirror(on); } };
+    mirror(on) { mirrored = on; for (const { group } of near) if (on) { group.userData.was = group.visible; group.visible = false; } else group.visible = group.userData.was ?? group.visible; for (const s of scans) for (const m of [s.close, s.away]) if (m) { if (on) { m.userData.was = m.visible; m.visible = false; } else m.visible = m.userData.was ?? m.visible; } fields.mirror(on); crowd.mirror(on); beasts.mirror(on); life.market.root.visible = !on && life.market.near; if (on) schools.mesh.userData.was = schools.mesh.visible; schools.mesh.visible = !on && schools.mesh.userData.was; temple.mirror(on); } };
 }
 export const siteIndex = INDEX; export { siteAt, smooth };

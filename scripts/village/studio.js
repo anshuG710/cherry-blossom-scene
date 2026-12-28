@@ -9,6 +9,9 @@ import { makeSolver } from '../../src/village/rig.js';
 import * as skeleton from '../../src/village/skeleton.js';
 import * as moves from '../../src/village/motion.js';
 import * as poses from '../../src/village/poses.js';
+import * as rites from '../../src/village/rites.js';
+import { GESTURES } from '../../src/village/gestures.js';
+import { newFace } from '../../src/village/faces.js';
 import { makeProps } from '../../src/village/props.js';
 import { useObjects } from '../../src/village/objects.js';
 import { handy, makeStage } from '../../src/village/things.js';
@@ -24,8 +27,8 @@ const crew = troupe(skeleton.BONES, 64, 8), solve = makeSolver(joints('person'))
 for (const [name, as] of [['person', 'near'], ['person-mid', 'mid'], ['person-far', 'far'], ['skirt', 'skirt'], ['coat', 'coat'], ['apron', 'apron']]) crew.wear(name, material, { as, shadow: false }); scene.add(crew.group); const props = makeProps(scene, 64, false), stage = makeStage(props, crew); poses.useRig(solve);
 let bars = []; const root = new THREE.Matrix4();
 /** Somebody to try poses on. */
-const someone = (more = {}) => handy({ p: { id: 'x', health: 1, build: 1, job: 'rice', ...more.p }, size: .87, luck: .3, age: 40, kid: false, stoop: 0, energy: 1, mood: .6, habit: 'stand', lefty: 0, headSize: 1, pace: 0, phase: 0, wheel: 0, t: 0, since: 0, greet: 9, food: .7, nod: 0, jaw: 0, round: 0, smile: 0, closed: 0, cheek: 0, press: 0, swallow: 0, speak: 0, yaw: 0, load: [1, 1], root: new THREE.Matrix4(), P: new Float32Array(skeleton.SIZE), ...more, k: 1 / (more.size ?? .87) });
-window.studio = { THREE, poses, props, someone,
+const someone = (more = {}) => handy({ p: { id: 'x', health: 1, build: 1, job: 'rice', ...more.p }, size: .87, luck: .3, age: 40, kid: false, stoop: 0, energy: 1, mood: .6, habit: 'stand', lefty: 0, headSize: 1, pace: 0, phase: 0, wheel: 0, t: 0, since: 0, greet: 9, food: .7, nod: 0, jaw: 0, round: 0, smile: 0, closed: 0, cheek: 0, press: 0, swallow: 0, speak: 0, yaw: 0, clock: 0, mien: newFace(.3), load: [1, 1], root: new THREE.Matrix4(), P: new Float32Array(skeleton.SIZE), ...more, k: 1 / (more.size ?? .87) });
+window.studio = { THREE, poses, rites, GESTURES, props, someone,
   /** Draw actors: [{ do(P, a), x, z, yaw, y, wear, ...actor }]. */
   act(list, view, width, height) {
     crew.begin(); props.begin(); list.forEach((o, i) => { const a = someone(o); a.x = o.x ?? 0; a.z = o.z ?? 0; a.y = o.y ?? 0; a.yaw = o.yaw ?? 0; a.root.makeRotationY(a.yaw).scale(new THREE.Vector3().setScalar(a.size)).setPosition(a.x, a.y, a.z); o.do(a.P, a); const S = solve(crew, i, a.root, a.P, { headSize: a.headSize }); crew.show('near', i); for (const w of o.wear ?? []) crew.show(w, i); stage(a, S); }); crew.end(); props.end();

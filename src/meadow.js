@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ground, riverX, riverWidth } from './landscape.js';
 import { hutPlaces } from './places.js';
-import { taken } from './village/plan.js';
+import { taken, waterBoxes, sites, toLocal, weir, ghat } from './village/plan.js';
 import table from './assets/real/rocks.json';
 import { shared, extend, translucent, matte, bakedNoise, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { packedNormals } from './materials.js';
@@ -204,14 +204,14 @@ export function makeMeadow(scene, assets, tier, land) {
   // ── Scanned rocks along the banks, in the shallows and scattered through the meadow ──
   const rocks = rockMaterial(assets), full = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), shapes = lite ? full.map(g => coarse(g, 4)) : full, small = full.map(g => coarse(g, lite ? 2 : 5)), beds = [...shapes, ...small].map(() => []), stones = [];
   const place = (x, z, s, sink, y = ground(x, z)) => {
-    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone());
+    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); if (Math.abs(z - weir.z - .6) < 4.4 && Math.abs(x - riverX(z)) < riverWidth(z) + 2 || [...waterBoxes, sites.hydro].some(b => { const p = toLocal(b, x, z); return Math.abs(p.x) < b.w / 2 + .5 && Math.abs(p.z) < b.d / 2 + .5; })) return; beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone());
   };
   const many = [210, 320, 640][tier];
   for (let i = 0; i < many; i++) {                             // boulders gather in groups at the bends
     const z = range(-140, 60), side = rand() > .5 ? 1 : -1, cluster = Math.sin(z * .37 + side * 2) * .5 + .5, off = range(-.75, .9) + (rand() < .25 ? range(0, 3) : 0), s = (.10 + .38 * rand() ** 2.6) * (.6 + cluster * .9);
-    if (Math.abs(z - 9) < 2.6 && off < 1 || side < 0 && Math.abs(z - 29.5) < 4 || side < 0 && Math.abs(z - 39.4) < 2) continue; place(riverX(z) + side * (riverWidth(z) + off), z, s, .32);
+    if (Math.abs(z - 9) < 2.6 && off < 1 || side < 0 && Math.abs(z - 29.5) < 4 || side < 0 && Math.abs(z - 39.4) < 2 || side > 0 && Math.abs(z - ghat.z) < ghat.half + 1.1) continue; place(riverX(z) + side * (riverWidth(z) + off), z, s, .32);
   }
-  for (let i = 0; i < 34; i++) { const z = range(-62, 40), side = i % 2 ? 1 : -1, r = range(.24, .62); if (Math.abs(z - 9) < 3) continue; const x = riverX(z) + side * riverWidth(z) * range(.6, .92); place(x, z, r, .30, .12); stones.push({ x, z, r }); }
+  for (let i = 0; i < 34; i++) { const far = range(-62, 40), z = far < -44 ? far + 21 : far, side = i % 2 ? 1 : -1, r = range(.24, .62); if (Math.abs(z - 9) < 3) continue; const x = riverX(z) + side * riverWidth(z) * range(.6, .92); if (side > 0 && Math.abs(z - ghat.z) < ghat.half + 1.4) continue; place(x, z, r, .30, .12); stones.push({ x, z, r }); }
   for (let i = 0; i < 46; i++) { const x = range(-44, 46), z = range(-60, 40); if (Math.abs(x - riverX(z)) < riverWidth(z) + 3 || land.plan.grass(x, z) < .9 || taken(x, z, 1)) continue; place(x, z, range(.18, .62), .36); }
   const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.userData.still = list.length > 0; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
 

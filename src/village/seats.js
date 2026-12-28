@@ -3,12 +3,14 @@
 import { walkHeight } from '../navigation.js';
 const WATER = .19;                                             // the river's level (river.js)
 
-const SITS = new Set(['sit', 'desk', 'milk', 'floor', 'sleep']), { sin, cos, abs } = Math;
+/** Done on the floor: on a mat, a cushion or the bare boards. */
+export const FLOOR = new Set(['floor', 'singing', 'madal', 'jhyali', 'read']);
+const SITS = new Set(['sit', 'desk', 'milk', 'sleep', ...FLOOR]), { sin, cos, abs } = Math;
 /** The seat of whoever is at work or at rest on one, or null: nobody sits on air. */
 export function seatOf(p, spots) {
   if (p.wheels || p.hidden || !p.doing || p.moving) return null; const spot = p.spot >= 0 ? spots[p.at]?.spots[p.spot] : null, s = spot?.seat;
-  if (s?.ledge) return p.pose === 'fish' || p.pose === 'sit' ? s : p.pose === 'floor' ? inland(s) : null; if (!SITS.has(p.pose)) return null; if (s) return !!s.floor === (p.pose === 'floor' || p.pose === 'sleep') || p.pose !== 'floor' ? s : null;
-  return p.pose === 'floor' && spot ? spot.kneel ??= { x: spot.x - sin(spot.turn) * .22, z: spot.z - cos(spot.turn) * .22, turn: spot.turn, y: walkHeight(spot.x, spot.z), edge: .4, floor: true, ahead: .22, bare: true } : null;
+  if (s?.ledge) return p.pose === 'fish' || p.pose === 'sit' ? s : FLOOR.has(p.pose) ? inland(s) : null; if (!SITS.has(p.pose)) return null; if (s) return s.floor || !FLOOR.has(p.pose) ? s : null;
+  return FLOOR.has(p.pose) && spot ? spot.kneel ??= { x: spot.x - sin(spot.turn) * .22, z: spot.z - cos(spot.turn) * .22, turn: spot.turn, y: walkHeight(spot.x, spot.z), edge: .4, floor: true, ahead: .22, bare: true } : null;
 }
 /** Kneeling on the boards is done a step back from the water. */
 const inland = s => s.kneel ??= { x: s.x - sin(s.turn) * 1.2, z: s.z - cos(s.turn) * 1.2, turn: s.turn, y: s.y, edge: .4, floor: true, ahead: .22, bare: true };

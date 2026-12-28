@@ -75,6 +75,7 @@ const lathe = (profile, sides, tints) => { const g = new THREE.LatheGeometry(pro
 
 /** Everything that is held, thrown or laid down. `avatar` is the visitor from listener.js. */
 export function makeTackle(scene, avatar) {
+  let brim = WATER;
   const gear = new THREE.Group(), handle = new THREE.Group(), own = new THREE.Group(); avatar.root.add(gear); gear.add(handle); scene.add(own); gear.visible = own.visible = false;
   const rod = makeRod(); gear.add(rod.mesh); const shade = !build.lite, mesh = (geometry, material, parent, name) => { const m = new THREE.Mesh(geometry, material); m.castShadow = shade; m.name = name; parent.add(m); return m; };
   // A centre-pin reel turned from cherry wood, with a brass rim and two knobs.
@@ -138,14 +139,16 @@ export function makeTackle(scene, avatar) {
     },
     /** Throw up `count` drops from a point. */
     splash(x, y, z, count, force = 1, spread = .1) { for (let i = 0; i < count; i++) { const k = drops.next = (drops.next + 1) % DROPS, a = Math.random() * 6.283, out = Math.random() ** .6; drops.p.set([x + Math.cos(a) * spread * out, y, z + Math.sin(a) * spread * out], k * 3); drops.v.set([Math.cos(a) * out * 1.1 * force, (1.0 + Math.random() * 1.9) * force, Math.sin(a) * out * 1.1 * force], k * 3); drops.life[k] = 1.6; drops.size[k] = .008 + .017 * Math.random() ** 2; } drops.live = 1.7; },
+    /** How high the water stands where this rod is used. */
+    level(y) { brim = y; },
     drip(p) { const k = drops.next = (drops.next + 1) % DROPS; drops.p.set([p.x, p.y, p.z], k * 3); drops.v.set([0, -.1, 0], k * 3); drops.life[k] = 1.2; drops.size[k] = .010; drops.live = 1.3; },
     drops(dt, landed) {
       spray.visible = drops.live > 0; if (!spray.visible) return; drops.live -= dt;
-      for (let k = 0; k < DROPS; k++) { if (drops.life[k] <= 0) continue; drops.life[k] -= dt; const i = k * 3; drops.v[i + 1] -= 9.8 * dt; for (let j = 0; j < 3; j++) drops.p[i + j] += drops.v[i + j] * dt; if (drops.life[k] <= 0 || drops.p[i + 1] < WATER) { if (drops.p[i + 1] < WATER && drops.size[k] > .02) landed?.(drops.p[i], drops.p[i + 2]); drops.life[k] = 0; drops.size[k] = 0; } }
+      for (let k = 0; k < DROPS; k++) { if (drops.life[k] <= 0) continue; drops.life[k] -= dt; const i = k * 3; drops.v[i + 1] -= 9.8 * dt; for (let j = 0; j < 3; j++) drops.p[i + j] += drops.v[i + j] * dt; if (drops.life[k] <= 0 || drops.p[i + 1] < brim) { if (drops.p[i + 1] < brim && drops.size[k] > .02) landed?.(drops.p[i], drops.p[i + 2]); drops.life[k] = 0; drops.size[k] = 0; } }
       spray.geometry.attributes.position.needsUpdate = spray.geometry.attributes.size.needsUpdate = true;
     },
     /** Line and drops take the colour of the hour; after dark the float's tip glows, as night anglers' floats do. */
     light(ambient, sun, night) { line.material.color.setRGB(Math.min(1, ambient.r * .85 + sun.r * .4), Math.min(1, ambient.g * .85 + sun.g * .4), Math.min(1, ambient.b * .85 + sun.b * .4)); spray.material.uniforms.tint.value.setRGB(ambient.r * .8 + sun.r * .35, ambient.g * .8 + sun.g * .35, ambient.b * .8 + sun.b * .35); glow.emissiveIntensity = night * 2.2;
-      halo.visible = night > .02; halo.material.uniforms.shine.value = night * .9 * THREE.MathUtils.clamp((float.position.y + crown * 1.2 - WATER) / .06, .3, 1); },
+      halo.visible = night > .02; halo.material.uniforms.shine.value = night * .9 * THREE.MathUtils.clamp((float.position.y + crown * 1.2 - brim) / .06, .3, 1); },
   };
 }

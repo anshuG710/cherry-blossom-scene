@@ -4,13 +4,14 @@ import * as THREE from 'three';
 import table from '../assets/real/village.json' with { type: 'json' };
 import first from '../assets/real/creatures.json' with { type: 'json' };
 import { extend } from '../shared.js';
+import { sewApron } from './apron.js';
 import { humanize } from './anatomy.js';
 
 let mine = null, theirs = null; const shapes = {}, CLAD = /^(person|skirt|coat|apron|hair)/;
 export function useBodies(village, creatures) { mine = village; theirs = creatures; }
 export const joints = name => (table[name] ?? first[name]).joints;
 export function body(name) {
-  if (shapes[name]) return shapes[name]; const r = table[name] ?? first[name], buffer = table[name] ? mine : theirs, g = new THREE.InstancedBufferGeometry(), position = new Float32Array(new Int16Array(buffer, r.position, r.vertices * 3)).map(v => v / 32767 * r.size), normal = new Int8Array(buffer, r.normal, r.vertices * 4), n = new Float32Array(r.vertices * 3);
+  if (shapes[name]) return shapes[name]; if (name === 'apron') return shapes[name] = sewApron(); const r = table[name] ?? first[name], buffer = table[name] ? mine : theirs, g = new THREE.InstancedBufferGeometry(), position = new Float32Array(new Int16Array(buffer, r.position, r.vertices * 3)).map(v => v / 32767 * r.size), normal = new Int8Array(buffer, r.normal, r.vertices * 4), n = new Float32Array(r.vertices * 3);
   for (let i = 0; i < r.vertices; i++) for (let k = 0; k < 3; k++) n[i * 3 + k] = normal[i * 4 + k] / 127;
   let part = { position, normal: n, paint: new Uint8Array(buffer, r.color, r.vertices * 4), bone: new Uint8Array(buffer, r.bone, r.vertices * 4), weight: new Uint8Array(buffer, r.weight, r.vertices * 4), index: new Uint16Array(buffer, r.index, r.indices) }; if (CLAD.test(name)) part = humanize(name, part);
   g.setAttribute('position', new THREE.BufferAttribute(part.position, 3)); g.setAttribute('normal', new THREE.BufferAttribute(part.normal, 3)); g.setAttribute('paint', new THREE.BufferAttribute(part.paint, 4, true)); g.setAttribute('joint4', new THREE.BufferAttribute(part.bone, 4)); g.setAttribute('weight4', new THREE.BufferAttribute(part.weight, 4, true)); g.setIndex(new THREE.BufferAttribute(part.index, 1));

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { useBodies, joints } from '../src/village/troupe.js';
+import { useBodies, joints, body } from '../src/village/troupe.js';
 import { useMotion } from '../src/village/motion.js';
 import { makeCrowd } from '../src/village/crowd.js';
 import { createWorld } from '../src/village/world.js';
@@ -15,6 +15,8 @@ import { sites, hallOf, toWorld, toLocal } from '../src/village/plan.js';
 
 const real = name => { const b = readFileSync(new URL(`../src/assets/real/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 useBodies(real('village'), real('creatures')); useMotion(real('motion'));
+// Every point of the skin belongs to its bones entirely: one part in 255 too much stretches a finger by a hand's breadth, forty metres from the middle of the map.
+for (const name of ['person', 'person-mid', 'person-far', 'skirt', 'coat', 'apron', 'hair-long', 'hair-bob', 'hair-bun', 'hair-tail']) { const w = body(name).attributes.weight4.array; for (let i = 0; i < w.length; i += 4) assert.equal(w[i] + w[i + 1] + w[i + 2] + w[i + 3], 255, `${name}: point ${i / 4} hangs on its bones`); }
 // The small habits come by chance: here always by the same chance.
 let seed = 12345; Math.random = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
@@ -69,13 +71,16 @@ console.log(`Bodies stay whole through ${leaps} moments after leaps in time, and
 // ── Fishing from the edge of the pier ────────────────────────────────────────
 for (const p of world.people) { p.away = true; p.talk = p.carry = p.plan = null; }
 const p = world.people.find(p => p.id === 'shunkato'), spot = T.pier.spots.findIndex(s => s.seat?.ledge), q = T.pier.spots[spot], gate = T.pier.gate; above(q.x, q.z);
-Object.assign(p, { away: false, hidden: false, inside: false, moving: false, doing: true, at: 'pier', spot, x: q.x, z: q.z, turn: q.turn, pose: 'fish', path: [], carry: null, plan: { kind: 'work', title: '', steps: [{ at: 'pier', tag: 'fish', min: 60 }], i: 0 }, left: 60 });
-const a = crowd.of(p.id), modes = new Set(), back = new THREE.Matrix4(); a.here = false; let still = 0;
+Object.assign(p, { away: false, hidden: false, inside: false, moving: false, doing: true, at: 'pier', spot, x: q.x, z: q.z, turn: q.turn, pose: 'fish', path: [], carry: null, catch: null, plan: { kind: 'work', title: '', steps: [{ at: 'pier', tag: 'fish', min: 60 }], i: 0 }, left: 60 });
+const a = crowd.of(p.id), modes = new Set(), back = new THREE.Matrix4(); a.here = false; let still = 0, caught = null, highest = -9;
 for (let t = 0; t < 120; t += DT) {
+  // What the simulation says was caught comes up on this line, once.
+  if (t > 50 && !p.catch) p.catch = { id: 'ayu', kind: 2, cm: 24, back: false, t: world.t }; if (a.rod.bite) { caught ??= a.rod.bite; if (a.rod.mode === 'land') highest = Math.max(highest, a.rod.end.y); }
   crowd.update(DT, camera, null, 0); if (t < 8) continue; assert(a.sits?.ledge && a.down >= 1 && a.base === 'fish', 'the fisher sits on the edge of the deck'); modes.add(a.rod.mode); const hip = at(a, J.pelvis, G[0]);
   assert(Math.abs(hip.y - PIER - .1 * a.size) < .04, `hips on the boards, not in the air (${(hip.y - PIER).toFixed(3)} m)`); for (const i of [0, 1]) { const f = sole(a, i).p; assert(f.y < PIER - .10 && f.y > .19, `legs hang below the deck and above the water (${f.y.toFixed(3)} m)`); }
   // Both palms are round the rod while waiting: their distance from its axis, in the body's own units.
   if (a.rod.mode === 'wait' && a.rod.t > 1.5) { still++; back.copy(a.root).invert(); const P = a.P, d = new THREE.Vector3(P[TOOL + 3], P[TOOL + 4], P[TOOL + 5]).normalize(), from = new THREE.Vector3(P[TOOL], P[TOOL + 1], P[TOOL + 2]); for (const i of [0, 1]) { const w = G[J.hand + i], s = i ? 1 : -1, palm = at(a, J.hand + i, [w[0] - s * PALM[0], w[1] + PALM[1], w[2] + PALM[2]]).applyMatrix4(back).sub(from); const off = palm.clone().sub(d.clone().multiplyScalar(palm.dot(d))).length(); assert(off < .06, `hand ${i} holds the rod (${off.toFixed(3)})`); } }
 }
 assert(still > 100 && ['cast', 'wait'].every(m => modes.has(m)) && modes.size >= 4, `a whole story of fishing: ${[...modes].join(', ')}`);
+assert(caught === p.catch && highest > PIER + .3 && ['fight', 'land', 'admire'].every(m => modes.has(m)), `the fish of the simulation is fought, lifted and looked at (${highest.toFixed(2)} m)`); assert(!a.rod.bite && a.rod.had === p.catch.t, 'and put away, and not caught twice');
 console.log(`Fishing: hips on the deck, legs over the water, both hands on the rod through ${[...modes].join(', ')}.`);
