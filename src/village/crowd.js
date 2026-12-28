@@ -10,6 +10,7 @@ import { build } from '../performance.js';
 import { clamp, smooth } from './random.js';
 import { isChild } from './people.js';
 import { blobMesh } from './beasts.js';
+import { makePassing } from './passing.js';
 
 const WEAR = { // hair, clothes over the shirt, hat, colour of the outer garment
   yukimori: ['bun', 'apron', 'straw', '#6f8078'], hanamori: ['tail', 'skirt', null, '#5a5d85'], tomimori: ['bun', 'coat', null, '#5b5468'], meiono: ['bob', 'skirt', null, '#4a5268'], sachihara: ['bun', 'apron', null, '#d8d2c2'], genzohara: ['', 'coat', 'cap', '#3f4650'], takumihara: ['', '', 'straw'], kenjimori: ['', '', 'straw'], kojimaeda: ['', '', 'cap', '#b7a26a'],
@@ -54,23 +55,25 @@ export function makeCrowd(parent, world, tier) {
   const props = makeProps(root, 44, !lite), rest = joints('person'), solve = makeSolver(rest), hsl = {}, C = (c, into = new THREE.Color()) => { into.set(c).getHSL(hsl); return into.setHSL(hsl.h, hsl.s * .72, hsl.l); };
   const actors = world.people.map((p, i) => { const size = p.height / 1.985, wear = WEAR[p.id] ?? ['', '', null], luck = ((i * .6180339) % 1), kid = isChild(p); const a = { p, row: i, size, k: 1 / size, luck, age: p.age, stoop: p.age > 74 ? .16 : p.age > 62 ? .05 : 0, phase: luck * 6, pace: 0, x: p.x, y: 0, z: p.z, yaw: p.turn, cur: new Float32Array(SIZE), goal: new Float32Array(SIZE), from: new Float32Array(SIZE), clip: '', mix: 1, blink: luck * 4, greet: 9, met: -200, t: 0, hair: wear[0] && `hair-${wear[0]}`, over: wear[1], hat: wear[2], wide: 1 + (p.build - 1) * .9 - (kid ? .02 : 0), headSize: 1 + clamp((1.62 - p.height) * .42, 0, .24), root: new THREE.Matrix4(), seen: false, near: 99, umbrella: C(['#7c2f35', '#2f4a63', '#3f5a48', '#c9b27a', '#5b4a6b', '#d6d1c2'][i % 6]), satchel: SATCHEL[p.id] && C(SATCHEL[p.id]), hatColor: C(wear[3] ?? '#5a5f52'), lift: [0, 0] };
     crew.look(i, 0, C(p.top), 1); crew.look(i, 1, C(p.legs), p.scarf ? 1 : 0); crew.look(i, 2, new THREE.Color(p.skin), i % 7 === 2 ? 1 : 0); crew.look(i, 3, C(p.scarf ?? p.hair), luck); crew.look(i, 4, C(wear[3] ?? '#6a6257')); crew.look(i, 5, C(SHOES[i % SHOES.length])); return a; });
-  const frustum = new THREE.Frustum(), M = new THREE.Matrix4(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ball = new THREE.Sphere(new THREE.Vector3(), 2.6), tint = new THREE.Color(), angle = d => Math.atan2(Math.sin(d), Math.cos(d));
+  const passing = makePassing(actors), frustum = new THREE.Frustum(), M = new THREE.Matrix4(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ball = new THREE.Sphere(new THREE.Vector3(), 2.6), tint = new THREE.Color(), angle = d => Math.atan2(Math.sin(d), Math.cos(d));
   const placed = (a, x, y, z, ry = 0, size = a.size) => { v.set(x * a.size, y * a.size, z * a.size).applyAxisAngle(up, a.yaw).add(w.set(a.x, a.y, a.z)); return m2.compose(v, q.setFromAxisAngle(up, a.yaw + ry), one.set(size, size, size)); };
   const along = (a, P, size = 1) => { v.set(P[TOOL], P[TOOL + 1], P[TOOL + 2]).applyMatrix4(a.root); w.set(P[TOOL + 3], P[TOOL + 4], P[TOOL + 5]).applyAxisAngle(up, a.yaw).normalize(); m1.makeRotationY(a.yaw); q.setFromUnitVectors(up, w); m2.makeRotationFromQuaternion(q).multiply(m1); return m2.scale(one.setScalar(size)).setPosition(v); };
   const palm = (a, hand, ry = 0, size = 1) => { jointMatrix(crew, a.row, 14 + hand, M); v.set(hand ? .272 : -.272, .835, .055).applyMatrix4(M); return m2.compose(v, q.setFromAxisAngle(up, a.yaw + ry), one.setScalar(size)); };
   const worn = (a, joint) => jointMatrix(crew, a.row, joint, M);
   let clock = 0, shown = 0; const blobs = lite ? blobMesh(world.people.length) : null, flat = new THREE.Matrix4(); if (blobs) root.add(blobs);
-  function update(dt, camera, visitor, dark) {
-    clock += dt; const { climate, now } = world, wetOut = climate.rain > .7, sunny = climate.rain < .3 && now.hour > 6 && now.hour < 18 && climate.temperature > 12, still = 1 - Math.exp(-dt * 11); M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(M); crew.begin(); props.begin(); shown = 0; if (blobs) blobs.count = 0; let fullLeft = 8;
+  function update(dt, camera, visitor, dark, guests = []) {
+    for (const a of actors) { a.wasX = a.x; a.wasZ = a.z; } passing.step(dt, guests);
+    clock += dt; const { climate, now } = world, wetOut = climate.rain > .7, sunny = climate.rain < .3 && now.hour > 6 && now.hour < 18 && climate.temperature > 12; M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(M); crew.begin(); props.begin(); shown = 0; if (blobs) blobs.count = 0; let fullLeft = 8;
     propMaterials().glow.emissiveIntensity = dark * 2.6;
     for (const a of actors) {
       const p = a.p; if (p.hidden || p.away) { a.seen = false; a.clip = ''; continue; }
-      const gone = Math.hypot(p.x - a.x, p.z - a.z); if (gone > 4 || !a.seen) { a.x = p.x; a.z = p.z; a.yaw = p.turn; a.y = walkHeight(p.x, p.z); a.seen = true; } const ox = a.x, oz = a.z; a.x += (p.x - a.x) * still; a.z += (p.z - a.z) * still; const went = Math.hypot(a.x - ox, a.z - oz); a.speed = went / Math.max(dt, .001);
+      if (a.fresh || !a.seen) { a.wasX = a.x; a.wasZ = a.z; a.yaw = p.turn; a.y = walkHeight(a.x, a.z); a.seen = true; } const vx = a.x - a.wasX, vz = a.z - a.wasZ, went = Math.hypot(vx, vz); a.speed = went / Math.max(dt, .001);
       const far = Math.hypot(a.x - camera.position.x, a.y + 1 - camera.position.y, a.z - camera.position.z); a.near = far; const pace = clamp(a.speed / (.8 * a.size)); a.pace += (pace - a.pace) * (1 - Math.exp(-dt * 9)); a.phase += Math.min(went * 4.36 / a.size, dt * 15);
       ball.center.set(a.x, a.y + .9, a.z); if (far > REACH[2] || !frustum.intersectsSphere(ball)) { a.clip = ''; continue; }
       if (blobs && far < 40) { const s = a.size * (p.pose === 'sit' ? .62 : .5); blobs.setMatrixAt(blobs.count++, flat.makeScale(s, 1, s).setPosition(a.x, a.y + .025, a.z)); }
       // Which way to face: where they are going, whoever they are talking to, or a visitor who has just walked up.
       let turn = p.turn, meet = false; const friend = p.talk && world.people.find(o => o.id === p.talk), idle = !p.moving && !BUSY.has(p.pose), dv = visitor ? Math.hypot(visitor.x - a.x, visitor.z - a.z) : 99; if (friend && !p.moving && p.pose === 'stand') turn = Math.atan2(friend.x - a.x, friend.z - a.z);
+      if (p.moving && a.speed > .5) turn += clamp(angle(Math.atan2(vx, vz) - turn), -.7, .7);       // stepping round somebody
       if (dv < 2.9 && clock - a.met > 75 && !p.moving && !['hose', 'fish'].includes(p.pose)) { a.met = clock; a.greet = 0; api.onGreet?.(p); } if (dv > 9) a.met = Math.min(a.met, clock - 60); a.greet += dt / 2.4; meet = a.greet < 1 && idle && p.pose === 'stand'; if (meet && dv < 5) turn = Math.atan2(visitor.x - a.x, visitor.z - a.z); a.yaw += angle(turn - a.yaw) * (1 - Math.exp(-dt * 7));
       const ground = walkHeight(a.x, a.z); a.y += (ground - a.y) * (1 - Math.exp(-dt * 14)); a.root.makeRotationY(a.yaw).scale(one.setScalar(a.size)).setPosition(a.x, a.y, a.z); a.t = clock;
       // What the body is doing.
@@ -95,7 +98,9 @@ export function makeCrowd(parent, world, tier) {
     crew.end(); props.end(); if (blobs) blobs.instanceMatrix.needsUpdate = true;
   }
   const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3();
-  const api = { root, update, actors, onGreet: null, get shown() { return shown; }, mirror(on) { root.visible = !on; }, of: id => actors.find(a => a.p.id === id),
+  const api = { root, update, actors, onGreet: null,
+    /** Bodies within `reach` of a spot. */
+    around: (x, z, reach) => actors.filter(a => a.here && Math.abs(a.x - x) < reach && Math.abs(a.z - z) < reach), get shown() { return shown; }, mirror(on) { root.visible = !on; }, of: id => actors.find(a => a.p.id === id),
     /** The villager under a ray, if one is nearer than `limit`. */
     pick(raycaster, limit = 90) { let best = null, near = limit; for (const a of actors) { if (!a.seen || a.p.hidden || a.p.away) continue; const tall = a.size * 1.95; for (const f of [.25, .55, .85]) { hitSphere.set(ray.set(a.x, a.y + tall * f, a.z), Math.max(.30, a.near * .012)); if (raycaster.ray.intersectSphere(hitSphere, out)) { const d = out.distanceTo(raycaster.ray.origin); if (d < near) { near = d; best = a; } } } } return best; } };
   return api;

@@ -13,6 +13,7 @@ Thirty-eight people, ten households, nine rice paddies and a river. The village 
 - **Time** runs by itself: a day takes 48 minutes and a year 32 days, eight to a season. Picking an hour runs the village forward to it, chores and all, and holds the light there until you let time go again.
 - **Weather** follows the seasons, or can be pinned. Rain sends people indoors, fills the pond and lays the dust; it does not only change the picture.
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
+- **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `passing.js` and only moves the bodies on screen: the simulation itself, and so a village year, is unchanged apart from those short waits.
 - The village is remembered in the visitor's own browser and carries on from there.
 
 ## How it is put together
@@ -57,6 +58,7 @@ Some of the loops that come out of this:
 | --- | --- |
 | `houses.js`, `build.js`, `yard.js` | Buildings with real rooms, and everything between them. The desk is where the pupil sits; the counter is where the shopkeeper stands |
 | `fields.js` | Rice, vegetables, reeds, orchard, pond and channels at the stage the soil says |
+| `passing.js` | How bodies pass one another: looking ahead, stepping aside, waiting for room, never standing in the same place |
 | `objects.js` | 73 photoscanned objects in one atlas and one material, with a lighter copy for the middle distance |
 | `troupe.js`, `rig.js`, `crowd.js`, `beasts.js` | People and animals. Each body is a row in a float texture holding its joints; elbows and knees are solved from where hands and feet should be, so hands stay on handles and feet on the ground |
 | `hours.js`, `storm.js`, `life.js`, `feast.js` | The sun on the village clock, lightning, smoke, washing, the bus, market produce, fire and hoses, lanterns |
@@ -93,7 +95,7 @@ A new kind of object needs a line in `models.json` (triangles for near and far, 
 
 ## Checks
 
-`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and no money is made or lost, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should.
+`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and no money is made or lost, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. `test/passing.test.js` has people meet head-on on the bridge, sends a visitor running at them, and watches a village morning for anyone standing in somebody else.
 
 After moving buildings, bake the sky map again: start `npm run dev`, then `node scripts/realism/bake-open.cjs <port>`.
 

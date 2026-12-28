@@ -53,6 +53,7 @@ import { makeStorm } from './village/storm.js';
 import { plaza } from './village/plan.js';
 import { feastLamps } from './village/feast.js';
 import { makeVillagePanel } from './village/panel.js';
+import { roundPeople } from './village/passing.js';
 import './village/village.css';
 import { siteAt } from './village/plan.js';
 import { clearSpell } from './village/climate.js';
@@ -110,7 +111,7 @@ const world=createWorld(undefined,remembered());
 if(world.now.day||world.now.hour>6.2)world.advance((((6.1-world.now.hour)%24+24)%24)*60);
 const storm=makeStorm(scene),village=makeVillage(scene,tier,world);
 listener.root.visible=false;
-const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,bump:(from,to)=>bumps(from,to),onStart:()=>{stand();villagers.leave();walking.set(true);},onMove:dt=>zoom.follow(dt)});
+const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,bump:(from,to)=>bumps(from,to),pass:(from,to,free)=>roundPeople(from,to,[...village.crowd.around(from.x,from.z,2),...others()],free),onStart:()=>{stand();villagers.leave();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const pad=makePad(),stream=makeStreamFish(scene),pail=makePail(scene,listener,stream),fire=makeHearth(scene);
 const outing={scene,avatar:listener,pad,pail,stream,walking,camera,controls,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
  begin(){villagers.leave();window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}};
@@ -316,7 +317,9 @@ window.addEventListener('anshu:peer-state',event=>{
  if(state.seated){benches[state.bench].add(remote.root);remote.root.position.x=state.offset;remote.root.rotation.y=0;remote.update(10,true);}
  else{scene.add(remote.root);remote.walk(performance.now()*.001,state.walking);remote.root.position.set(state.x,state.y,state.z);remote.root.rotation.y=state.angle;}
 });
-const remoteAvatars=new Map();
+const remoteAvatars=new Map(),others=()=>[...remoteAvatars.values()].filter(r=>r.root.visible).map(({root:{position:{x,z}}})=>({x,z,size:1,p:{}}));
+/** The visitor and whoever else is walking about, for the villagers to step aside for. */
+const afoot=()=>[['me',listener],...remoteAvatars].filter(([,one])=>one.root.visible&&one.root.parent===scene).map(([id,{root:{position:{x,z}}}])=>({id,x,z}));
 window.addEventListener('anshu:peer-left',event=>{const remote=remoteAvatars.get(event.detail);if(remote){remote.root.removeFromParent();remote.root.traverse(o=>{o.geometry?.dispose();if(o.material)o.material.dispose();});remoteAvatars.delete(event.detail);}});
 $('fullscreen').addEventListener('click',async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{$('fullscreen').title='Fullscreen is unavailable in this preview';}});
 document.addEventListener('fullscreenchange',()=>{$('fullscreen').setAttribute('aria-label',document.fullscreenElement?'Exit fullscreen':'Enter fullscreen');});
@@ -389,7 +392,7 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4)*shed,settings.river);petals.resting.visible=petals.raft.visible=shed>.04;
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
- const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);shelters.update(lamps,elapsed);const dark=afterDark(settings.day);village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,onFoot()?listener.root.position:null,clouded);lightGate(dark,village.life.feast.lit);japan.update(lamps,elapsed,dark);
+ const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);shelters.update(lamps,elapsed);const dark=afterDark(settings.day);village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,onFoot()?listener.root.position:null,clouded,afoot());lightGate(dark,village.life.feast.lit);japan.update(lamps,elapsed,dark);
  if(listenerActive){
   listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
   if(listenShot){const t=THREE.MathUtils.clamp(listenerSeconds/4.6,0,1),smooth=t*t*t*(t*(t*6-15)+10);
