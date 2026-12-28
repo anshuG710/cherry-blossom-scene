@@ -80,6 +80,9 @@ function search(start, end, clear, rough) {
       const I = i + dx, J = j + dz; if (I < 0 || J < 0 || I >= W || J >= H) continue; const m = at(I, J), c = grid[m]; if (!c || done[m] === stamp) continue;
       if (dx && dz && (!grid[at(I, j)] || !grid[at(i, J)])) continue;                 // no squeezing past corners
       if (deck[n] !== deck[m] && overRail(i, j, I, J)) continue;
+      // Nor over what is thinner than a cell and stands between two of them. The railings of the bridge hold everybody, so it is entered and left at its
+      // ends; at doors and fences elsewhere villagers have manners of their own (steer.js), while the visitor would be left standing there.
+      const hx = X0 + i + dx / 2, hz = Z0 + j + dz / 2; if ((clear || onBridge(hx, hz)) && !free(hx, hz)) continue;
       const k = best[n] + l * ((c > 1 ? c * rough : c) + grid[n]) / 2; if (seen[m] === stamp && best[m] <= k) continue; best[m] = k; seen[m] = stamp; from[m] = n; push(m, k + guess(m));
     }
   }

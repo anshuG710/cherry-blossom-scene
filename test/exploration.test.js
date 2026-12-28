@@ -6,7 +6,8 @@ const benchScript=readFileSync(new URL('../src/bench-social.js',import.meta.url)
 for(const [,id] of benchScript.matchAll(/\$\('([^']+)'\)/g)){
   assert.ok(pageHtml.includes(`id="${id}"`),`Bench initialization requires #${id} in index.html.`);
 }
-import { bridge, bridgeHeight, canWalk, clearWalk, walkingPath } from '../src/navigation.js';
+import { bridge, bridgeHeight, canWalk, clearWalk, onBridge, walkHeight, walkingPath } from '../src/navigation.js';
+import { findPath } from '../src/village/paths.js';
 import { initialQuality, adaptiveQuality, litePacer, liteSteps, clearest, framePacer } from '../src/performance.js';
 import * as THREE from 'three';
 import { makeScenery } from '../src/scenery.js';
@@ -18,7 +19,7 @@ import { hutPlaces, benchPlaces, secondTree, torii, torches, hearth, byHearth } 
 import { makeGas, swirlBytes, BANDS } from '../src/gas.js';
 import { makeCombustion, onLog, FIREWOOD } from '../src/combustion.js';
 import { newRoast, roast, turnOver, advice, verdict, GOLDEN, DARK } from '../src/roast.js';
-import { riverX, riverWidth } from '../src/landscape.js';
+import { ground, riverX, riverWidth } from '../src/landscape.js';
 import { afterDark } from '../src/weather.js';
 
 // Fishing: when a koi bites, how the fight goes for different anglers, and where one can stand.
@@ -90,6 +91,18 @@ assert.ok(route.length>1,'Opposite banks must route over the bridge.');
 let from=start;
 for(const point of route){assert.ok(clearWalk(from,point),'Every path segment must stay on walkable ground.');from=point;}
 assert.deepEqual(route.at(-1),end);
+// The deck lies up to 1.7 m above the banks beside it, behind a railing: every way over the river steps on and off at the ends, where the two meet.
+const crossings=(from,path)=>{const found=[];let a=from,was=onBridge(a.x,a.z),high=walkHeight(a.x,a.z);for(const b of path){const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/.05));
+  for(let i=1;i<=n;i++){const x=a.x+(b.x-a.x)*i/n,z=a.z+(b.z-a.z)*i/n,on=onBridge(x,z),y=walkHeight(x,z);if(on!==was)found.push({x,z,gap:Math.abs(bridgeHeight(x)-ground(x,z)),step:Math.abs(y-high),fromEnd:Math.abs(Math.abs(x-bridge.x)-bridge.halfLength)});was=on;high=y;}a=b;}return found;};
+{const bank={x:15.6,z:3.1},fire=byHearth(0,-.98);assert.equal(clearWalk({x:17,z:7},{x:17,z:8}),false,'The railing is solid.');
+  for(const [a,b] of [[bank,fire],[fire,bank]]){const path=walkingPath(a,b),met=crossings(a,path);assert.deepEqual(path.at(-1),b);assert.equal(met.length,2,'Once on to the bridge and once off it.');
+    for(const {x,z,gap,step} of met)assert.ok(gap<.4&&step<.2,`From the fishing bank to the fire and back, deck and ground meet where one steps across (${gap.toFixed(2)} m apart at ${x.toFixed(1)}, ${z.toFixed(1)}).`);
+    let at=a;for(const p of path){assert.ok(clearWalk(at,p),'Nothing stands in the way of any step.');at=p;}}}
+let ways=0;for(let x=-4;x<=24;x+=1.3)for(let z=2;z<=16;z+=1.3){if(!canWalk(x,z)||onBridge(x,z))continue;const here={x,z};
+  for(const there of [{x:-8,z:4},{x:25,z:9}])for(const [a,b] of [[here,there],[there,here]])for(const [who,way] of [['visitor',walkingPath],['villager',findPath]]){const path=way(a,b);ways++;assert.ok(path?.length,`The ${who} gets from ${a.x}, ${a.z} to ${b.x}, ${b.z}.`);
+    for(const m of crossings(a,path))assert.ok(m.fromEnd<.3&&m.gap<.6,`The ${who} steps over the railing at ${m.x.toFixed(1)}, ${m.z.toFixed(1)}, ${m.gap.toFixed(1)} m between deck and ground.`);
+    if(who==='visitor'){let at=a;for(const p of path){assert.ok(clearWalk(at,p),`The visitor is stopped between ${at.x}, ${at.z} and ${p.x}, ${p.z}.`);at=p;}}}}
+assert.ok(ways>400);
 assert.equal(canWalk(bridge.x,bridge.z+5),false,'Cannot walk into the river.');
 assert.equal(canWalk(bridge.x,bridge.z),true);
 assert.equal(canWalk(-18,-18),false,'House walls are solid.');
