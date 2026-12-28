@@ -14,7 +14,7 @@ const ease = (dt, rate) => 1 - exp(-dt * rate), spot = {}, NEAR = 14, STEPS = 30
 /** Someone's body, standing where they are. */
 export function makeActor(p, i, kid) {
   const size = p.height / 1.985, n = (i * .6180339) % 1, face = { jaw: 0, round: 0, smile: 0, closed: 0, cheek: 0, press: 0, swallow: 0, speak: 0, brow: 0 };
-  return handy({ p, row: i, size, k: 1 / size, luck: n, age: p.age, kid, stoop: p.age > 74 ? .16 : p.age > 62 ? .05 : 0, lefty: luck(i, 3) < .11 ? 1 : 0, ladder: i % 2, x: p.x, y: 0, z: p.z, yaw: p.turn, spin: 0, way: p.turn, speed: 0, cruise: 1.3, trail: [], px: p.x, pz: p.z, sim: 0, here: false, dodge: 0, shift: { x: 0, z: 0 }, push: { x: 0, z: 0 }, facing: null,
+  return handy({ p, row: i, size, k: 1 / size, luck: n, age: p.age, kid, stoop: p.age > 74 ? .16 : p.age > 62 ? .05 : 0, lefty: luck(i, 3) < .11 ? 1 : 0, ladder: i % 2, x: p.x, y: 0, z: p.z, yaw: p.turn, spin: 0, way: p.turn, speed: 0, cruise: 1.3, trail: [], px: p.x, pz: p.z, sim: 0, here: false, dodge: 0, waited: 0, shift: { x: 0, z: 0 }, push: { x: 0, z: 0 }, facing: null,
     phase: n * 3, pace: 0, wheel: 0, t: n * 40, since: 0, puff: 0, seat: null, sits: null, down: 0, turned: 0, P: new Float32Array(SIZE), Q: new Float32Array(SIZE), V: new Float32Array(SIZE), was: new Float32Array(SIZE), off: new Float32Array(SIZE), rate: new Float32Array(SIZE), age0: 9, key: '', base: '', fresh: true, load: [1, 1],
     feet: [0, 1].map(() => ({ x: 0, z: 0, yaw: 0, on: false, step: -1, long: .35, fx: 0, fz: 0, fyaw: 0, ox: 0, oz: 0, oyaw: 0, y: 0, pitch: 0, roll: 0, ready: false })), ground: [0, 1].map(() => ({ y: 0, pitch: 0, roll: 0 })), trod: 0, energy: 1, mood: .6, habit: 'stand', stays: 0, greet: 9, met: -200, food: 1, eats: false, game: null, act: null, nod: 0, toward: 0, talk: null, gazeAt: null, gaze: { yaw: 0, pitch: 0, vy: 0, vp: 0, eyeX: 0, eyeY: 0 }, fidget: null, next: 6 + n * 20, face, ...face, root: null });
 }
@@ -29,7 +29,7 @@ function settle(a, way) { before(a.sits, a.size, spot, way); a.x = spot.x; a.z =
 /** How long it takes to get down and up again, in seconds. */
 const lowering = (a, s) => (s.ledge ? 5.2 : s.floor ? 2.5 : 1.8) * (a.age > 66 ? 1.45 : a.kid ? .8 : 1), rising = (a, s) => (s.ledge ? 4.4 : s.floor ? 2.2 : 1.5) * (a.age > 66 ? 1.45 : a.kid ? .8 : 1);
 export function travel(a, dt, spots, others, open) {
-  const p = a.p, jump = hypot(p.x - a.px, p.z - a.pz); a.px = p.x; a.pz = p.z; a.sim += ((dt > 0 ? jump / dt : 0) - a.sim) * ease(dt, 5); a.t += dt; a.since += dt;
+  const p = a.p, jump = hypot(p.x - a.px, p.z - a.pz); a.px = p.x; a.pz = p.z; p.held = false; a.sim += ((dt > 0 ? jump / dt : 0) - a.sim) * ease(dt, 5); a.t += dt; a.since += dt;
   const seat = a.wants = a.waits ? null : seatOf(p, spots), rush = a.sim > 5; a.floor0 = a.y;
   // Up from the last seat before going anywhere, and down onto the next one.
   if (a.sits) {
@@ -56,7 +56,8 @@ export function travel(a, dt, spots, others, open) {
   while (a.trail.length > 1 && (hypot(a.trail[0].x - a.x, a.trail[0].z - a.z) < max(.24, a.speed * .22) || past(a, a.trail[0], a.trail[1]))) a.trail.shift();
   if (a.trail.length) {
     let ahead = .32 + a.speed * .26, x = a.x, z = a.z, tx = a.trail[0].x, tz = a.trail[0].z; for (const q of a.trail) { const d = hypot(q.x - x, q.z - z); tx = q.x; tz = q.z; if (d >= ahead) { tx = x + (q.x - x) * ahead / d; tz = z + (q.z - z) * ahead / d; break; } ahead -= d; x = q.x; z = q.z; }
-    let dx = tx - a.x, dz = tz - a.z; const d = hypot(dx, dz) || 1e-6; dx /= d; dz /= d; step(a, dt, dx, dz, p.moving ? left + 4 : left, others, open); if (abs(a.dodge) > .01) { const k = a.dodge / (.5 + .35 * a.speed); const nx = dx + dz * k, nz = dz - dx * k, l = hypot(nx, nz) || 1; dx = nx / l; dz = nz / l; } want *= 1 - .6 * a.yields;
+    let dx = tx - a.x, dz = tz - a.z; const d = hypot(dx, dz) || 1e-6; dx /= d; dz /= d; step(a, dt, dx, dz, p.moving ? left + 4 : left, others, open); a.waited = a.yields > .5 ? a.waited + dt : max(0, a.waited - dt * .5); p.held = p.moving && left > 1.1 && a.waited > 0 && a.waited < 5;      // the simulation waits for a body that waits
+    if (abs(a.dodge) > .01) { const k = a.dodge / (.5 + .35 * a.speed); const nx = dx + dz * k, nz = dz - dx * k, l = hypot(nx, nz) || 1; dx = nx / l; dz = nz / l; } want *= 1 - .6 * a.yields;
     const to = atan2(dx, dz), off = turnBy(to - a.yaw); if (d > .06) { swing(a, dt, to, p.wheels ? 3.6 : 6.5, a.speed < .3 ? 3.2 : 4.4); a.way += turnBy(to - a.way) * ease(dt, a.speed < .25 ? 30 : 11); } want *= a.speed < .5 ? clamp((1.35 - abs(off)) / .7) : clamp(1.35 - abs(off) * .7, .3, 1);
     a.speed += clamp(want - a.speed, -dt * (rush ? 40 : 3), dt * (rush ? 40 : 2.1 + (a.cruise > 2 ? 1.6 : 0))); let go = a.speed * dt; const last = a.trail.length === 1; if (last && !p.moving) go = min(go, d); a.x += sin(a.way) * go; a.z += cos(a.way) * go;
     if (!p.moving && last && hypot(a.trail[0].x - a.x, a.trail[0].z - a.z) < .07) a.trail.length = 0;
@@ -150,9 +151,11 @@ export function plant(a, dt, kind, near = 0) {
 /** Further off it is enough that no foot is in the ground or over it. */
 function rough(a, c, s) { for (let i = 0; i < 2; i++) { const f = FOOT[i], x = a.P[f] * a.size, z = a.P[f + 2] * a.size; a.ground[i].y = clamp((walkHeight(a.x + x * c + z * s, a.z - x * s + z * c) - a.y) * a.k, -.3, .3); } }
 /** Nobody stands in anybody: idle bodies move apart, a little at a time. */
-export function spread(list, dt) {
+export function spread(list, dt, guests = []) {
   for (const a of list) { a.push.x *= exp(-dt * .5); a.push.z *= exp(-dt * .5); }
-  for (let i = 0; i < list.length; i++) { const a = list[i]; if (!a.here || a.sits) continue; for (let j = i + 1; j < list.length; j++) { const b = list[j]; if (!b.here || b.sits && a.speed > .2 || a.p.hidden || b.p.hidden) continue; const dx = b.x - a.x, dz = b.z - a.z; if (abs(dx) > 1 || abs(dz) > 1) continue; const d = hypot(dx, dz), room = .31 * (a.size + b.size) + (a.p.wheels || b.p.wheels ? .25 : 0); if (d >= room) continue; const k = (room - d) * ease(dt, 4), ux = d > .01 ? dx / d : cos(i), uz = d > .01 ? dz / d : sin(i), hold = q => q.p.moving || q.sits ? 0 : 1, m = hold(a) + hold(b) || 1; move(a, -ux * k * hold(a) / m, -uz * k * hold(a) / m); move(b, ux * k * hold(b) / m, uz * k * hold(b) / m); const most = .7 * dt, go = min(k, most); edge(a, -ux * go, -uz * go); edge(b, ux * go, uz * go); } }
+  for (let i = 0; i < list.length; i++) { const a = list[i]; if (!a.here || a.sits) continue; for (let j = i + 1; j < list.length; j++) { const b = list[j]; if (!b.here || b.sits && a.speed > .2 || a.p.hidden || b.p.hidden) continue; const dx = b.x - a.x, dz = b.z - a.z; if (abs(dx) > 1 || abs(dz) > 1) continue; const d = hypot(dx, dz), room = .31 * (a.size + b.size) + (a.p.wheels || b.p.wheels ? .25 : 0); if (d >= room) continue; const k = (room - d) * ease(dt, 4), ux = d > .01 ? dx / d : cos(i), uz = d > .01 ? dz / d : sin(i), hold = q => q.p.moving || q.sits ? 0 : 1, m = hold(a) + hold(b) || 1; move(a, -ux * k * hold(a) / m, -uz * k * hold(a) / m); move(b, ux * k * hold(b) / m, uz * k * hold(b) / m); const by = hold(a) !== hold(b) && max(a.speed, b.speed) > .5, go = by ? min(room - d, 2.2 * dt) : min(k, .7 * dt); edge(a, -ux * go, -uz * go); edge(b, ux * go, uz * go); } }
+  // Nor in a visitor, who is never pushed: only those who are not sitting or at work make room.
+  for (const a of list) if (a.here && !a.sits && !a.p.hidden) for (const g of guests) { const dx = a.x - g.x, dz = a.z - g.z, d = hypot(dx, dz), room = .13 + .18 * a.size + .27; if (d >= room) continue; const go = min(room - d, 2.6 * dt), ux = d > .01 ? dx / d : 1, uz = d > .01 ? dz / d : 0; if (a.p.moving || a.trail.length) edge(a, ux * go, uz * go); else move(a, ux * go, uz * go); }
 }
 /** Shoulders make room even in passing. */
 const edge = (a, x, z) => { if ((a.p.moving || a.trail.length) && !a.sits && (a.p.inside || canWalk(a.x + x, a.z + z))) { a.x += x; a.z += z; } };

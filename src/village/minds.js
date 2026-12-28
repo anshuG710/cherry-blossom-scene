@@ -68,6 +68,7 @@ export function give(p, plan) { p.plan = { ...plan, steps: plan.steps.map(s => (
 export function movePerson(w, p, minutes) {
   if (p.pause > 0) { p.pause -= minutes; return; } if (!p.plan) return; if (!p.toAt && !p.doing) { begin(w, p); if (!p.toAt) return; }
   if (!p.doing) {
+    if (p.held && minutes < .1) return;                               // somebody is in the way (passing.js)
     let go = pace(w, p) * minutes; p.moving = true; p.hidden = false;
     while (go > 0 && p.path.length) { const q = p.path[0], dx = q.x - p.x, dz = q.z - p.z, d = Math.hypot(dx, dz); if (d > .02) p.turn = Math.atan2(dx, dz); if (d <= go) { p.x = q.x; p.z = q.z; go -= d; p.path.shift(); if (p.exit > 0 && !--p.exit) { p.at = null; p.inside = false; } } else { p.x += dx / d * go; p.z += dz / d * go; go = 0; } p.walked += Math.min(d, pace(w, p) * minutes); }
     if (p.path.length) return;

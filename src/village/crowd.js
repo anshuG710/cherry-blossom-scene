@@ -19,6 +19,7 @@ import { build } from '../performance.js';
 import { clamp, smooth } from './random.js';
 import { isChild } from './people.js';
 import { blobMesh } from './beasts.js';
+import { makeGuests } from './passing.js';
 
 const WEAR = { // hair, clothes over the shirt, hat, colour of the outer garment
   yukimori: ['bun', 'apron', 'straw', '#6f8078'], hanamori: ['tail', 'skirt', null, '#5a5d85'], tomimori: ['bun', 'coat', null, '#5b5468'], meiono: ['bob', 'skirt', null, '#4a5268'], sachihara: ['bun', 'apron', null, '#d8d2c2'], genzohara: ['', 'coat', 'cap', '#3f4650'], takumihara: ['', '', 'straw'], kenjimori: ['', '', 'straw'], kojimaeda: ['', '', 'cap', '#b7a26a'],
@@ -94,16 +95,17 @@ export function makeCrowd(parent, world, tier) {
     const o = (a.row * crew.width + crew.looks) * 4, d = crew.data; for (let i = 0; i < 8; i++) d[o + 24 + i] = L[i]; a.blink -= dt; if (a.blink < -.14) a.blink = Math.random() < .14 ? .12 : 1.2 + Math.random() * 4.6 * (a.talkWith ? .7 : 1); if ((a.dartIn = (a.dartIn ?? 1) - dt) < 0) { a.dart = (Math.random() - .5) * .16; a.dartIn = .3 + Math.random() * 1.8; if (Math.abs(a.gaze.eyeX) > .4 && Math.random() < .5) a.blink = 0; }
     const shut = a.blink < 0 ? Math.abs(a.blink + .07) / .07 : 1, base = (a.p.pose === 'pray' && a.base === 'pray' ? .08 : a.p.age > 70 ? .74 : 1) * (.80 + .20 * a.energy); d[o + 3] = base * (.06 + .94 * shut) * (1 - clamp(a.closed) * .92);
   }
-  function update(dt, camera, visitor, dark) {
+  const afoot = makeGuests();
+  function update(dt, camera, visitor, dark, visitors = NONE) {
     clock += dt; dt = Math.min(dt, .25); const { climate, now } = world, spots = places(), wetOut = climate.rain > .7, sunny = climate.rain < .3 && now.hour > 6 && now.hour < 18 && climate.temperature > 12, eye = camera.position; M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(M); crew.begin(); props.begin(); anglers.begin(); shown = 0; if (blobs) blobs.count = 0; let fullLeft = 8;
     Object.assign(sky, { cold: smooth(9, 0, climate.temperature), hot: smooth(24, 31, climate.temperature), bright: sunny ? 1 - climate.cloud * .8 : 0, late: now.hour > 20.5 || now.hour < 6.5 ? 1 : 0 }); propMaterials().glow.emissiveIntensity = dark * 2.6;
     // Where everybody is. Whoever goes indoors out of sight still walks up to the door.
     present.length = 0; for (const a of actors) {
-      const p = a.p; if (p.away) { a.here = false; continue; } if (p.hidden) { if (!a.here) continue; a.leaving = (a.leaving ?? 0) + dt; if (a.leaving > 2.5 || !a.trail.length && !a.sits || a.near > 50) { a.here = false; a.leaving = 0; continue; } } else a.leaving = 0;
+      const p = a.p; if (p.away) { a.here = p.held = false; continue; } if (p.hidden) { if (!a.here) continue; a.leaving = (a.leaving ?? 0) + dt; if (a.leaving > 2.5 || !a.trail.length && !a.sits || a.near > 50) { a.here = false; a.leaving = 0; continue; } } else a.leaving = 0;
       a.waits = p.pose === 'milk' && p.doing && !!api.herd && !api.herd.milking; if (!a.here) place(a, spots); present.push(a); a.near = Math.hypot(a.x - eye.x, a.y + 1 - eye.y, a.z - eye.z);
     }
-    inWay.length = 0; inWay.push(...present); if (api.herd) for (const b of [...api.herd.cows, ...api.herd.goats]) inWay.push(b);
-    for (const a of present) { const pushy = a.near < 60; travel(a, dt, spots, pushy ? inWay : NONE, pushy); feel(a, dt, sky); } if (dt > 0) spread(present, dt); chatter.update(dt, present, of); for (const a of present) meet(a, dt, a.p.inside ? null : canWalk);
+    const guests = afoot(visitors, dt); inWay.length = 0; inWay.push(...present, ...guests); if (api.herd) for (const b of [...api.herd.cows, ...api.herd.goats]) inWay.push(b);
+    for (const a of present) { const pushy = a.near < 60; travel(a, dt, spots, pushy ? inWay : NONE, pushy); feel(a, dt, sky); } if (dt > 0) spread(present, dt, guests); chatter.update(dt, present, of); for (const a of present) meet(a, dt, a.p.inside ? null : canWalk);
     for (const a of present) {
       const p = a.p; ball.center.set(a.x, a.y + .9, a.z); const far = a.near; if (far > REACH[2] || !frustum.intersectsSphere(ball)) { a.drawn = false; a.fresh = true; a.greet += dt / 2.6; speakUp(a, dt); continue; } if (!a.drawn) { a.drawn = true; a.stamp++; }
       if (blobs && far < 40) { const s = a.size * (a.sits ? .62 : .5); blobs.setMatrixAt(blobs.count++, flat.makeScale(s, 1, s).setPosition(a.x, a.y + .025, a.z)); }
@@ -126,6 +128,8 @@ export function makeCrowd(parent, world, tier) {
   }
   const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3(), drop = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
   const api = { root, update, actors, onGreet: null, herd: null, get shown() { return shown; }, mirror(on) { root.visible = !on; }, of,
+    /** Bodies within `reach` of a spot. */
+    around: (x, z, reach) => actors.filter(a => a.here && !a.p.hidden && Math.abs(a.x - x) < reach && Math.abs(a.z - z) < reach),
     /** Let seats be felt for with rays among everything solid (solids.js). */
     feel(solids) { touch = (x, y, z, far) => { drop.origin.set(x, y, z); return solids.cast(drop, far)?.point.y ?? null; }; },
     /** Where joint `j` of a body is in the world, as drawn (skeleton.js). */

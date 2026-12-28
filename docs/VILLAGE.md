@@ -13,6 +13,7 @@ Thirty-eight people, ten households, nine rice paddies and a river. The village 
 - **Time** runs by itself: a day takes 48 minutes and a year 32 days, eight to a season. Picking an hour runs the village forward to it, chores and all, and holds the light there until you let time go again.
 - **Weather** follows the seasons, or can be pinned. Rain sends people indoors, fills the pond and lays the dust; it does not only change the picture.
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
+- **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. Only the bodies on screen do this (`actor.js`, `passing.js`): the simulation itself, and so a village year, is unchanged apart from those short waits.
 - **Every visit opens on today's date**, on a clear morning, in the season it really is. The date then counts on faster than outside: a village day covers about a week of spring and two weeks of winter.
 - Friendships and what people have learned are remembered in the visitor's own browser. Fields, stores and weather start each visit as they are on that date.
 
@@ -25,7 +26,7 @@ plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, 
    │        │              the simulation: plain numbers, no graphics, runs in Node
    │        ▼
    └──► village.js: houses, yard, fields, crowd, beasts, life, feast, storm, sounds, panel
-                    the view: reads the simulation, never writes to it
+                    the view: reads the simulation and changes nothing in it (someone waiting for room holds up their own walk)
 ```
 
 `src/village/plan.js` is the one place that says what stands where. The terrain, the path finder, the simulation and the builders all read it, so moving a building there moves its terrace, its door, its lamps and the people who work in it.
@@ -77,6 +78,7 @@ The simulation only says where somebody is and what they are doing. The body fol
 | `poses.js`, `things.js` | Every activity, and what is held while doing it. Things are placed from the solved palms; food gets smaller with each bite, and cups empty |
 | `chatter.js`, `manners.js` | Taking turns in talk, with mouths that move in the rhythm of the voices, nods, laughter and gestures; where the eyes go, blinking, yawns, scratching, shifting weight. All of it depends on age, mood, tiredness, work and weather |
 | `angler.js` | Fishing: cast, wait, bite, strike, the fight, the catch. Rod, line and float are springs that pull on the same hands that hold them |
+| `passing.js` | Visitors on foot, as somebody to walk round, and how a visitor's own steps lead round the villagers |
 | `rooms.js` | Ways through rooms, round the furniture that `plan.js` lists |
 
 `scripts/village/studio.html` (with `npm run dev`) shows any activity from any side.
@@ -114,7 +116,7 @@ A new kind of object needs a line in `models.json` (triangles for near and far, 
 
 The village as it stands on each morning of the year is lived through beforehand by `node scripts/village/bake-year.mjs` and kept in `src/assets/real/year/`; a visitor fetches only today's, about 10 KB. Run it again after changing how the village lives.
 
-`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and no money is made or lost, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should.
+`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and no money is made or lost, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. `test/passing.test.js` has people meet head-on on the bridge, sends a visitor running at them, and watches a village morning for anyone standing in somebody else.
 
 It also measures the bodies: 38 villagers through a morning, noon and evening. Feet that bear weight must not slide or sink, hips must lie on their seats, nobody may jump, hover, or walk through anybody else or the furniture, and the fisher on the pier must sit on the deck with both hands on the rod.
 

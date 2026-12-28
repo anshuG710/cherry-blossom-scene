@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { walkHeight, clearWalk, walkingPath } from './navigation.js';
 
-export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,bump=()=>false}) {
-  let enabled=false,available=false,path=[],phase=0,pointer=null,arrive=null;
+export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,bump=()=>false,pass=(from,to)=>to}) {
+  let enabled=false,detour=false,available=false,path=[],phase=0,pointer=null,arrive=null;
   const stick=new THREE.Vector2(),joystick=document.getElementById('joystick'),knob=document.getElementById('joystick-knob');let stickPointer=null;
   const touches=new Set();
   const keys=new Set(), status=document.getElementById('walk-status');
@@ -64,7 +64,12 @@ export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,
       if(!move.lengthSq()&&path.length){move.set(path[0].x-p.x,0,path[0].z-p.z);if(move.length()<.12){path.shift();if(!path.length){marker.visible=false;const callback=arrive;arrive=null;if(callback){callback();return;}}move.set(0,0,0);}}
       const distance=Math.min(move.length(),dt*3.2);move.normalize().multiplyScalar(distance);
       // A wall or a table in the way: slide along it if there is room to either side of straight on.
-      let next={x:p.x+move.x,z:p.z+move.z};const free=to=>clearWalk(p,to)&&!bump(p,to);let moving=distance>0&&free(next);
+      let next={x:p.x+move.x,z:p.z+move.z};const free=to=>clearWalk(p,to)&&!bump(p,to);
+      // Somebody standing there: step past them, or wait until there is room.
+      const past=distance>0?pass(p,next,free):next;if(past!==next){detour=true;if(path.length&&Math.hypot(path[0].x-p.x,path[0].z-p.z)<.7){
+        path.shift();if(!path.length){marker.visible=false;const callback=arrive;arrive=null;if(callback){callback();return;}}}if(!past){avatar.walk(phase,false);return;}next=past;}
+      let moving=distance>0&&free(next);
+      if(distance>0&&!moving&&detour&&path.length){detour=false;const again=walkingPath(p,path.at(-1));if(again.length){path=again;avatar.walk(phase,false);return;}}
       if(distance>0&&!moving)for(const to of [{x:next.x,z:p.z},{x:p.x,z:next.z}])if(Math.hypot(to.x-p.x,to.z-p.z)>distance*.3&&free(to)){next=to;moving=true;path=[];marker.visible=false;arrive=null;break;}
       if(moving){delta.copy(p);p.set(next.x,walkHeight(next.x,next.z),next.z);delta.subVectors(p,delta);camera.position.add(delta);controls.target.add(delta);onMove(dt);
         const angle=Math.atan2(delta.x,delta.z);avatar.root.rotation.y+=Math.atan2(Math.sin(angle-avatar.root.rotation.y),Math.cos(angle-avatar.root.rotation.y))*Math.min(1,dt*12);phase+=dt;
