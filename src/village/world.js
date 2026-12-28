@@ -18,6 +18,7 @@ import { sites, hydrants, roadX, stalls, called } from './plan.js';
 import { newNeeds, movePerson, moveAll, livePerson, larderDays } from './minds.js';
 import { busPose } from './life-paths.js';
 import { newChat, kindred, tickChat, minuteChat, dayChat } from './chatter.js';
+import { tickVisits } from './visit.js';
 
 export const SAVE = 3;
 const KEPT = ['t', 'lead', 'era', 'climate', 'land', 'wild', 'herd', 'works', 'market', 'build', 'bonds', 'laundry', 'meals', 'toolkit', 'mended', 'treated', 'swept', 'news', 'bus', 'fire', 'fires', 'history', 'duckDay', 'lessons', 'cups', 'guest', 'mandir', 'chat'];
@@ -62,7 +63,7 @@ function advance(w, minutes) {
   // Watched, people make room for each other a moment at a time; when time is skipped they take their paths by the minute.
   const fine = minutes < .3; let left = minutes; while (left > 1e-9) {
     const dt = Math.min(left, fine ? .05 : 1, Math.max(1e-6, w.minuteAt + 1 - w.t)); left -= dt; w.t += dt;
-    if (fine) moveAll(w, dt, guests(w, dt)); else for (const p of w.people) if (!p.away) movePerson(w, p, dt); moveBus(w, dt); tickChat(w);
+    if (fine) moveAll(w, dt, guests(w, dt)); else for (const p of w.people) if (!p.away) movePerson(w, p, dt); moveBus(w, dt); tickChat(w); tickVisits(w, dt);
     if (w.t >= w.minuteAt + 1 - 1e-7) { w.minuteAt++; w.t = Math.max(w.t, w.minuteAt); minute(w); }
   }
 }
@@ -128,7 +129,7 @@ function moveBus(w, dt) {
 }
 function leave(w) {
   const b = w.bus, m = w.market, driver = w.people.find(p => p.id === b.call); b.call = null; if (w.works.bus < .25) { w.tell('The bus stayed home: not enough charge for the road.', 'bad'); return; } b.at = 'out'; b.s = 0; b.morning = w.now.hour < 12;
-  const ride = [driver, ...w.people.filter(p => p.at === 'busstop' && p !== driver && p.doing && b.morning)]; b.riders = ride.map(p => p.id).concat(b.left ?? []); for (const p of ride) { p.away = true; p.hidden = true; p.plan = null; p.path = []; p.toAt = null; p.doing = false; }
+  const ride = [driver, ...w.people.filter(p => p.at === 'busstop' && p !== driver && p.doing && b.morning)]; b.riders = ride.map(p => p.id).concat(b.left ?? []); for (const p of ride) { p.away = true; p.hidden = true; p.plan = null; p.path = []; p.toAt = null; p.doing = false; p.visit = null; }
   // What the valley can spare goes down the road: a year of rice is kept back first.
   const people = w.people.length, spare = { paddy: has(m, 'kura', 'paddy') - people * .22 * 32 * .9, veg: has(m, 'kura', 'veg') - 55, fruit: has(m, 'kura', 'fruit') - 40, soy: has(m, 'kura', 'soy') - 30 }; b.cargo = {};
   for (const g in spare) if (spare[g] > 5) { const kg = take(m, 'kura', g, Math.min(spare[g], 120)); b.cargo[g] = kg; put(m, 'bus', g, kg); } for (const [place, g, keep] of [['store', 'milk', 16], ['store', 'egg', 7], ['store', 'fish', 6], ['store', 'dried', 5], ['workshop', 'craft', .9], ['store', 'honey', 6]]) { const kg = take(m, place, g, Math.max(0, has(m, place, g) - keep)); if (kg > .05) { b.cargo[g] = (b.cargo[g] ?? 0) + kg; put(m, 'bus', g, kg); } } b.dry = w.works.recycling; w.works.recycling = 0;

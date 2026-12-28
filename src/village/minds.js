@@ -16,6 +16,7 @@ import { harsh } from './climate.js';
 import { HOURS, isChild, VOLUNTEERS } from './people.js';
 import { worship, feast, service, keeper, rounds } from './puja.js';
 import { errands, KIND, metUp, overCounter, speak } from './chatter.js';
+import { hold, excuse } from './visit.js';
 import { risesAt, sinceBell, knocksOff, harking } from './bellcall.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
@@ -108,6 +109,7 @@ export function give(p, plan) { leaveLine(p); p.deal = null; p.plan = { ...plan,
 // ── Moving and doing, every frame ────────────────────────────────────────────
 /** Is this body on its way somewhere? Sets off on the next step of the plan if there is one. */
 function under(w, p, minutes) {
+  if (p.visit && hold(w, p)) { leaveLine(p); return false; }            // in conversation with the visitor; the place in a line goes to the next
   if (p.halt > w.t) return false;                                       // stopped on the way for a word with somebody
   if (p.hark && harking(w, p)) return false;                            // or for the bell of the hours
   if (p.pause > 0) { p.pause -= minutes; return false; } if (!p.plan) return false; if (!p.toAt && !p.doing) { if (!p.queue) begin(w, p); if (p.queue) { p.hidden = false; return wait(w, p); } if (!p.toAt) return false; }
@@ -263,6 +265,8 @@ export function livePerson(w, p) {
   p.health = clamp(p.health + ((n.food < .08 ? -.0007 : .00012) + (n.water < .05 ? -.0008 : 0) + (n.rest < .08 ? -.0003 : 0) + (p.diet - .55) * .00012) - p.sick * .00011, .05, 1); p.sick = Math.max(0, p.sick - (.00009 + p.health * .00007 + (asleep ? .00012 : 0)));
   const feels = n.food * .16 + n.water * .1 + n.rest * .16 + n.company * .17 + n.fun * .17 + n.clean * .06 + p.health * .18, sky = (1 - w.climate.cloud * .5) * .04 - (w.fire && !w.fire.drill ? .1 : 0) - (w.works.on[w.homeOf(p).place] < .3 ? .06 : 0) + (w.worry?.[p.home] > 3 ? -.03 : 0) + w.signs.blossom * .03; p.mood += (clamp(feels * 1.12 + sky) - p.mood) * .006;
   if (p.doing && p.plan?.kind === 'work' && n.water < .3 && p.flask > 0) { n.water += .32; p.flask -= .5; }          // everyone takes a bottle to work
+  // Whatever they were at waits for the end of a conversation with the visitor. The fire bell does not.
+  if (p.visit) { if (!w.fire?.known || !(VOLUNTEERS.includes(p.id) && p.health > .4 || w.fire.at === w.homeOf(p).place)) return; excuse(w, p, '[worry,point]The bell! I have to go.'); }
   if (p.doing && p.plan) work(w, p);
   if (p.pause > 0) return;
   // Break off for the bell, for weather or an alarm.

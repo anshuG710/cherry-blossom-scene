@@ -273,7 +273,9 @@ const feeler=new THREE.Ray(),trapped=()=>{feeler.direction.negate();const behind
 const bodies=new Map();function others(dt){const list=[],add=(root,r)=>{if(!root.visible)return;const p=root.position,b=bodies.get(root)??{x:p.x,z:p.z,vx:0,vz:0,r,guest:true},near=Math.hypot(p.x-b.x,p.z-b.z)<1&&dt>0;b.vx=near?(p.x-b.x)/dt*2:0;b.vz=near?(p.z-b.z)/dt*2:0;b.x=p.x;b.z=p.z;bodies.set(root,b);list.push(b);};if(onFoot())add(listener.root,.3);for(const root of company.afoot)add(root,.3);for(const d of ecosystem.deer)add(d,.42);world.visitors=list;}
 // What the villagers say, as words over their heads. A switch in the settings turns them off.
 const subtitles=makeSubtitles({world,crowd:village.crowd,camera,lite:tier.lite??lite,quiet:()=>!!panel.photo||!!listenShot||resetting||!!flight||!document.body.classList.contains("exploring")});$("subtitles").setAttribute('aria-checked',String(subtitles.on));$('subtitles').onclick=()=>{subtitles.on=!subtitles.on;$('subtitles').setAttribute('aria-checked',String(subtitles.on));};
-const villagers=makeVillagePanel({world,village,hours,camera,controls,canvas,input,solids,busy:()=>!!panel.photo||listenShot||resetting||!!flight,visitor:{at:()=>listener.root.visible&&avatarUnlocked?listener.root.position:null,fish:()=>pail.kept.map((body,i)=>({id:body,kg:weigh(body.length,body.species),words:`${VARIETIES[body.species]}, ${body.length} cm`})),give(f){stream.remove(pail.take(f.id));},goTo(to){rested();walking.goTo(to);}},onFollow(on){if(on){rested();if(walking.enabled)walking.set(false);cinematic(false);document.body.classList.add('exploring');zoom.stop();}}});
+const standsAt=new THREE.Vector3(),villagers=makeVillagePanel({world,village,hours,camera,controls,canvas,input,solids,busy:()=>!!panel.photo||listenShot||resetting||!!flight,visitor:{at:()=>listener.root.visible&&avatarUnlocked?listener.root.getWorldPosition(standsAt):null,fish:()=>pail.kept.map((body,i)=>({id:body,kg:weigh(body.length,body.species),words:`${VARIETIES[body.species]}, ${body.length} cm`})),give(f){stream.remove(pail.take(f.id));},goTo(to){rested();walking.goTo(to);},
+ // In a conversation the visitor's own figure turns to whoever they talk with, waves hello and speaks with its hands.
+ face(to,dt){if(!walking.enabled||walking.moving||atWork()||devotee.busy)return;const p=listener.root.position,r=listener.root.rotation,way=Math.atan2(to.x-p.x,to.z-p.z)-r.y;r.y+=Math.atan2(Math.sin(way),Math.cos(way))*(1-Math.exp(-dt*6));},says(what){if(!atWork()&&!devotee.busy)listener.act(what==='hello'?'wave':'talk',1.5);}},onFollow(on){if(on){rested();if(walking.enabled)walking.set(false);cinematic(false);document.body.classList.add('exploring');zoom.stop();}}});
 // Walls the camera would sink into on its way round: it rises over the roof instead. x, z, reach and height of each building.
 const roofs=[...hutPlaces.map(h=>[h.x,h.z,7,11.5]),[-18,-18,9.5,11.5],[pagoda.x,pagoda.z,9,19],...shelterPlaces.map(s=>[s.x,s.z,3.6,4.8]),...village.roofs];
 const overRoofs=p=>{let top=0;if(!onFoot()&&!listenerActive&&!villagers.following)for(const [x,z,reach,height] of roofs)top=Math.max(top,height*(1-THREE.MathUtils.smoothstep(Math.hypot(p.x-x,p.z-z),reach*.72,reach*1.7)));return top?top+ground(p.x,p.z):0;};
@@ -303,7 +305,7 @@ function returnToLandscape(){
 }
 /** Up to the bell tower: one long flight that rises over the roofs, or a plain cut for whoever wants no motion. */
 function visitBell(){
- if(listenShot||resetting||flight||panel.photo)return;if(listenerActive)stand();rested();if(walking.enabled)walking.set(false);villagers.leave();zoom.stop();cinematic(false);panel.collapse(true);document.body.classList.add('exploring');
+ if(listenShot||resetting||flight||panel.photo)return;if(listenerActive)stand();rested();if(walking.enabled)walking.set(false);villagers.depart();zoom.stop();cinematic(false);panel.collapse(true);document.body.classList.add('exploring');
  const seat=offHill(6,50);controls.enabled=false;controls.maxDistance=85;
  flight={from:camera.position.clone(),look:controls.target.clone(),to:new THREE.Vector3(seat.x,bellAt.y+6,seat.z),aim:new THREE.Vector3(bellAt.x,bellAt.y-4,bellAt.z),at:matchMedia('(prefers-reduced-motion:reduce)').matches?1:0,long:2.4+camera.position.distanceTo(bellAt)/70};
 }
@@ -373,8 +375,8 @@ $('sit-toggle').addEventListener('click',()=>{
 });
 /** Whoever joins the others online comes into the valley as well, on the bench under the old tree until they get up. */
 function arrive(){if(avatarUnlocked||listenShot)return;seatIndex=0;seatOffset=company.placeOn(0)??0;benches[0].add(listener.root);listener.root.position.set(seatOffset,0,0);listener.root.rotation.set(0,0,0);listenerSeconds=10;appear();}
-const company=makeCompany({scene,camera,avatar:listener,benches,stream,river,ecosystem,fire,pail,walking,fishing,cookout,resting,devotee,ringing:kind=>({ring:ringBell,light:lightLamp,float:floatLamp}[kind]?.(world,'friend')),dress:addAtmosphere,say:pad.say,sound:(kind,much)=>ambience.tackle(kind,much),
- me:{seat:()=>({visible:avatarUnlocked,seated:listenerActive,bench:seatIndex,offset:seatOffset}),shift,arrive,goBench,up(){stand();walking.set(true);},open:(x,z)=>canWalk(x,z)&&!bumps({x:x-.25,z},{x:x+.25,z})}});
+const beside=new THREE.Vector3(),company=makeCompany({scene,camera,avatar:listener,benches,stream,river,ecosystem,fire,pail,walking,fishing,cookout,resting,devotee,ringing:kind=>({ring:ringBell,light:lightLamp,float:floatLamp}[kind]?.(world,'friend')),dress:addAtmosphere,say:pad.say,sound:(kind,much)=>ambience.tackle(kind,much),
+ me:{partner:()=>{const a=villagers.partner;return a&&beside.set(a.x,a.y+(a.sits?1.1:1.5)*a.size,a.z);},seat:()=>({visible:avatarUnlocked,seated:listenerActive,bench:seatIndex,offset:seatOffset}),shift,arrive,goBench,up(){stand();walking.set(true);},open:(x,z)=>canWalk(x,z)&&!bumps({x:x-.25,z},{x:x+.25,z})}});
 $('benches-toggle').addEventListener('click',()=>{$('bench-panel').hidden=!$('bench-panel').hidden;$('benches-toggle').setAttribute('aria-expanded',String(!$('bench-panel').hidden));});
 $('benches-close').addEventListener('click',()=>{$('bench-panel').hidden=true;$('benches-toggle').setAttribute('aria-expanded','false');});
 window.addEventListener('anshu:bench-focus',()=>{$('bench-panel').hidden=false;$('benches-toggle').setAttribute('aria-expanded','true');});
@@ -452,7 +454,7 @@ function advance(rawDt){
  river.update(dt,settings.river*(1+weather.rain*.5),wind);
  petals.update(dt,elapsed,wind,Math.min(1.2,settings.petals+weather.storm*.4)*shed,settings.river);petals.resting.visible=petals.raft.visible=shed>.04;
  ecosystem.update(dt,elapsed,{...settings,wind,rain:weather.rain});nightSky.update(elapsed,camera);sky.update(dt,wind);
- const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);shelters.update(lamps,elapsed);const dark=afterDark(settings.day);village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,onFoot()?listener.root.position:null,clouded);lightGate(dark,village.life.feast.lit);japan.update(lamps,elapsed,dark);
+ const lamps=lampTime();shared.uLamps.value=THREE.MathUtils.smoothstep(lamps,.56,.9)*1.6*(1+Math.sin(elapsed*2.1)*.012);house.update({...settings,day:lamps},elapsed);scenery.update(lamps,elapsed);shelters.update(lamps,elapsed);const dark=afterDark(settings.day);village.update(dt,THREE.MathUtils.smoothstep(lamps,.56,.9),camera,onFoot()?listener.root.position:villagers.partner?listener.root.getWorldPosition(standsAt):null,clouded);lightGate(dark,village.life.feast.lit);japan.update(lamps,elapsed,dark);
  strikeHour(dt,lamps,dark);
  if(listenerActive){
   listenerSeconds+=dt;listener.update(listenerSeconds,musicPlaying);
