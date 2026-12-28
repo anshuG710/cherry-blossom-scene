@@ -7,15 +7,15 @@ const KEEP = 'safe-place-controls';
  * `look`: 'drag' – the pointer turns the camera only with a button held; 'walk' – also without one, for as long as a walking
  * key is down; 'free' – always while on foot, with the pointer captured. The three sensitivities are factors, `smoothing`
  * goes from none to a long glide, and `deadzone` is the part of a gamepad stick's way that counts as rest.
- * `told`: the word about touchpads that fall silent has been said once.
+ * `hinted`: the word about touchpads that fall silent has been said once.
  */
-export const DEFAULTS = { look: 'walk', pointer: 1, touch: 1, turn: 1, smoothing: .3, deadzone: .15, invert: false, told: false };
+export const DEFAULTS = { look: 'walk', pointer: 1, touch: 1, turn: 1, smoothing: .3, deadzone: .15, invert: false, hinted: false };
 export const LOOKS = ['drag', 'walk', 'free'], LIMITS = { pointer: [.2, 3], touch: [.2, 3], turn: [.2, 3], smoothing: [0, 1], deadzone: [.02, .5] };
 const usual = () => Object.fromEntries(Object.entries(ACTIONS).map(([action, { keys }]) => [action, [...keys]]));
 
 export function checked(raw) {
   const values = { ...DEFAULTS }, keys = usual(); if (!raw || typeof raw !== 'object') return { values, keys };
-  if (LOOKS.includes(raw.look)) values.look = raw.look; for (const name of ['invert', 'told']) if (typeof raw[name] === 'boolean') values[name] = raw[name];
+  if (LOOKS.includes(raw.look)) values.look = raw.look; for (const name of ['invert', 'hinted']) if (typeof raw[name] === 'boolean') values[name] = raw[name];
   for (const [name, [least, most]] of Object.entries(LIMITS)) if (Number.isFinite(raw[name])) values[name] = Math.min(most, Math.max(least, raw[name]));
   for (const action of Object.keys(ACTIONS)) if (Array.isArray(raw.keys?.[action])) keys[action] = raw.keys[action].filter(code => typeof code === 'string' && bindable(code)).slice(0, SLOTS);
   return { values, keys };
