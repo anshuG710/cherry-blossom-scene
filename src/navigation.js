@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
 import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
-import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, taps, plots, ridge, waterBoxes, POLES, siteAt, court, inCourt, courtBoxes, shrineFloor, shrineOpen, pati, onGhat, ghatHeight, ghat } from './village/plan.js';
+import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, taps, plots, ridge, waterBoxes, unplanned, POLES, siteAt, court, inCourt, courtBoxes, shrineFloor, shrineOpen, pati, onGhat, ghatHeight, ghat } from './village/plan.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
 
@@ -64,7 +64,10 @@ function openGround(x, z) {
 }
 /** Logs to sit on around the fire: where, seen from it, and which way they lie. */
 export const logs = [{ at: [0, -1.85], along: 0 }, { at: [-1.75, .1], along: Math.PI / 2 }];
-export function canWalk(x, z) {
+/** Where anybody can stand. */
+export function canWalk(x, z) { return villageGround(x, z) && !unplanned.some(b => within(b, x, z, .18)); }
+/** The ground as the villagers' ways were planned on it, without what `unplanned` lists. Only for planning: paths.js asks this so that those ways stay where they are. */
+export function villageGround(x, z) {
   if (!Number.isFinite(x + z) || x < -62.5 || x > 62.5 || z < -58 || z > 50.5) return false;
   // The four end posts of the bridge, and the stones they stand on where these stick out beside the deck.
   { const e = Math.abs(x - bridge.x) - bridge.halfLength, f = Math.abs(z - bridge.z) - bridge.halfWidth; if (Math.hypot(e, f) < .3 || e <= 0 && e > -.62 && f > 0 && f < .5) return false; }
@@ -105,7 +108,7 @@ export function clearWalk(a, b, open = canWalk) {
 /** The way there for the visitor: the same path finder the villagers use, kept only where every step is clear. */
 export function walkingPath(start, end, open = canWalk) {
   if (open !== canWalk) return pastureWay(start, end, open);
-  if (!canWalk(end.x, end.z)) return [];
+  if (!villageGround(end.x, end.z)) return [];     // sent to the straw or the chute, the visitor stops beside it
   if (clearWalk(start, end)) return [end];
   return findPath(start, end, { clear: clearWalk }) ?? [];
 }

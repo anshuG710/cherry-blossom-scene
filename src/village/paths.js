@@ -1,11 +1,11 @@
 // How feet find their way: A* over a one-metre grid of the whole valley floor, then the corners pulled straight.
 // Worn ways cost least, so people keep to them and cut across the grass only when it is worth it, as real paths come about.
-import { canWalk, onBridge, onVeranda } from '../navigation.js';
+import { canWalk, villageGround, onBridge, onVeranda } from '../navigation.js';
 import { ways, plaza, plots, toLocal, roadX, inCourt } from './plan.js';
 import { hutPlaces, eastRoad } from '../places.js';
 
 const X0 = -63, Z0 = -58, W = 127, H = 109, STEP = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
-let cost = null; const deck = new Uint8Array(W * H);
+let cost = null; const deck = new Uint8Array(W * H), shut = new Uint8Array(W * H);
 const col = x => Math.round(x - X0), rowOf = z => Math.round(z - Z0), at = (i, j) => j * W + i;
 
 /** The old roads of land.js, as lines. */
@@ -22,11 +22,11 @@ function wayMap() {
 }
 /** Where the bus stands most of the day. Nobody is stopped from crossing it when it is out, but no way leads through it. */
 const bay = (x, z) => Math.abs(x - 40.9) < 1.5 && Math.abs(z - 26.4) < 3.4;
-/** What a step costs in every cell; 0 means nobody can stand there. */
+/** What a step costs in every cell; 0 means nobody can stand there. `shut` marks the cells that only villagers plan their ways over. */
 export function costGrid() {
   if (cost) return cost; const grid = new Float32Array(W * H), near = wayMap();
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-    const x = X0 + i, z = Z0 + j; if (!canWalk(x, z) || bay(x, z)) continue;
+    const x = X0 + i, z = Z0 + j; if (!villageGround(x, z) || bay(x, z)) continue; if (!canWalk(x, z)) shut[at(i, j)] = 1;
     if (onBridge(x, z)) { grid[at(i, j)] = 1; deck[at(i, j)] = 1; continue; }
     const d = Math.min(near[at(i, j)], Math.max(0, Math.hypot(x - plaza.x, z - plaza.z) - plaza.r + 1));
     let c = d < .9 || inCourt(x, z) ? 1 : d < 1.8 ? 1.35 : 2.1;
@@ -38,7 +38,7 @@ export function costGrid() {
 // Walls are asked about every half metre, and each answer is kept.
 const known = new Uint8Array(W * H * 4);
 const veranda = (x, z) => { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2); return known[j * W * 2 + i] === 3; };
-function free(x, z) { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2), n = j * W * 2 + i; if (i < 0 || j < 0 || i >= W * 2 || j >= H * 2) return false; if (!known[n]) known[n] = canWalk(X0 + i / 2, Z0 + j / 2) && !bay(X0 + i / 2, Z0 + j / 2) ? onVeranda(X0 + i / 2, Z0 + j / 2) ? 3 : 1 : 2; return known[n] !== 2; }
+function free(x, z) { const i = Math.round((x - X0) * 2), j = Math.round((z - Z0) * 2), n = j * W * 2 + i; if (i < 0 || j < 0 || i >= W * 2 || j >= H * 2) return false; if (!known[n]) known[n] = villageGround(X0 + i / 2, Z0 + j / 2) && !bay(X0 + i / 2, Z0 + j / 2) ? onVeranda(X0 + i / 2, Z0 + j / 2) ? 3 : 1 : 2; return known[n] !== 2; }
 
 // Search state is kept between calls: a stamp says which entries belong to this search.
 const best = new Float32Array(W * H), from = new Int32Array(W * H), seen = new Uint32Array(W * H), done = new Uint32Array(W * H); let stamp = 0;
@@ -46,9 +46,16 @@ const heap = [], keys = [];
 function push(n, k) { let i = heap.length; heap.push(n); keys.push(k); while (i) { const p = (i - 1) >> 1; if (keys[p] <= k) break; heap[i] = heap[p]; keys[i] = keys[p]; i = p; } heap[i] = n; keys[i] = k; }
 function pop() { const top = heap[0], n = heap.pop(), k = keys.pop(), size = heap.length; if (size) { let i = 0; for (;;) { let c = i * 2 + 1; if (c >= size) break; if (c + 1 < size && keys[c + 1] < keys[c]) c++; if (keys[c] >= k) break; heap[i] = heap[c]; keys[i] = keys[c]; i = c; } heap[i] = n; keys[i] = k; } return top; }
 
-/** The nearest cell one can stand in, in case someone starts beside a wall. */
-function standing(x, z, grid) {
-  const i = col(x), j = rowOf(z); for (let r = 0; r < 5; r++) { let found = -1, near = 1e9; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= W || J >= H || !grid[at(I, J)]) continue; const d = Math.hypot(X0 + I - x, Z0 + J - z); if (d < near) { near = d; found = at(I, J); } } if (found >= 0) return found; } return -1;
+/** The nearest cell one can stand in, in case someone starts beside a wall. `ok` narrows the choice. */
+function standing(x, z, grid, ok = () => true) {
+  const i = col(x), j = rowOf(z); for (let r = 0; r < 5; r++) { let found = -1, near = 1e9; for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const I = i + a, J = j + b; if (I < 0 || J < 0 || I >= W || J >= H || !grid[at(I, J)] || !ok(at(I, J))) continue; const d = Math.hypot(X0 + I - x, Z0 + J - z); if (d < near) { near = d; found = at(I, J); } } if (found >= 0) return found; } return -1;
+}
+/** The same for the visitor: a cell with nothing in between, or -1. */
+const inReach = (p, grid, clear) => standing(p.x, p.z, grid, n => !shut[n] && clear(p, point(n)));
+/** Some gaps between buildings are so narrow that no cell lies in them. For somebody in one of those: the nearest point, straight on, from where a cell is in reach. */
+function mouth(p, clear) {
+  const grid = costGrid(); if (!canWalk(p.x, p.z) || inReach(p, grid, clear) >= 0) return null;
+  for (let r = .5; r <= 8; r += .5) for (let a = 0; a < 16; a++) { const to = { x: p.x + Math.sin(a * Math.PI / 8) * r, z: p.z + Math.cos(a * Math.PI / 8) * r }; if (clear(p, to) && inReach(to, grid, clear) >= 0) return to; } return null;
 }
 const point = n => ({ x: X0 + n % W, z: Z0 + Math.floor(n / W) });
 /** What a straight line costs, or Infinity where something is in the way. */
@@ -62,6 +69,7 @@ function overRail(i, j, I, J) { for (let k = 1; k < 10; k++) if (!canWalk(X0 + i
 /** Points from `start` (left out) to `end`, or null when there is no way. `rough` above 1 keeps wheels on the made ways. */
 /* `clear` is the visitor's own test for a straight step. */
 export function findPath(start, end, { clear = null, rough = 1 } = {}) {
+  if (clear) { const a = mouth(start, clear), b = mouth(end, clear); if (a || b) { const way = findPath(a ?? start, b ?? end, { clear, rough }); return way && [...a ? [a] : [], ...way, ...b ? [{ x: end.x, z: end.z }] : []]; } }
   // Fences are thinner than a cell. Where a way turns out to lead through one, that step and those next to it are remembered as barred, and the search goes on without them.
   let raw = null; for (let tries = clear ? 24 : 1; tries; tries--) { raw = search(start, end, clear, rough); if (!raw) return null; if (!clear || !raw.reduce((shut, p, i) => i && !clear(raw[i - 1], p) ? bar(raw[i - 1], p, clear) : shut, false)) break; }
   return tighten(raw, start, end, clear);
@@ -70,14 +78,14 @@ const barred = new Set(), side = (a, b) => at(col(a.x), rowOf(a.z)) * 9 + (b.x -
   for (const p of [a, b]) for (const [dx, dz] of STEP) { const q = { x: p.x + dx, z: p.z + dz }; if (canWalk(q.x, q.z) && !barred.has(side(p, q)) && !clear(p, q)) barred.add(side(p, q)).add(side(q, p)); } return true;
 };
 function search(start, end, clear, rough) {
-  const grid = costGrid(), s = standing(start.x, start.z, grid), e = standing(end.x, end.z, grid); if (s < 0 || e < 0) return null;
+  const grid = costGrid(), [s, e] = [start, end].map(p => { const near = clear ? inReach(p, grid, clear) : -1; return near < 0 ? standing(p.x, p.z, grid, n => !clear || !shut[n]) : near; }); if (s < 0 || e < 0) return null;
   stamp++; heap.length = keys.length = 0; const guess = n => { const dx = Math.abs(n % W - e % W), dz = Math.abs(Math.floor(n / W) - Math.floor(e / W)); return Math.max(dx, dz) + .4142 * Math.min(dx, dz); };
   best[s] = 0; from[s] = -1; seen[s] = stamp; push(s, guess(s)); let found = false;
   while (heap.length) {
     const n = pop(); if (n === e) { found = true; break; } if (done[n] === stamp) continue; done[n] = stamp; const i = n % W, j = (n - i) / W;
     for (const [dx, dz, l] of STEP) {
       if (clear && barred.has(n * 9 + (dx + 1) * 3 + dz + 1)) continue;
-      const I = i + dx, J = j + dz; if (I < 0 || J < 0 || I >= W || J >= H) continue; const m = at(I, J), c = grid[m]; if (!c || done[m] === stamp) continue;
+      const I = i + dx, J = j + dz; if (I < 0 || J < 0 || I >= W || J >= H) continue; const m = at(I, J), c = grid[m]; if (!c || done[m] === stamp || clear && shut[m]) continue;
       if (dx && dz && (!grid[at(I, j)] || !grid[at(i, J)])) continue;                 // no squeezing past corners
       if (deck[n] !== deck[m] && overRail(i, j, I, J)) continue;
       // Nor over what is thinner than a cell and stands between two of them. The railings of the bridge hold everybody, so it is entered and left at its
@@ -90,7 +98,7 @@ function search(start, end, clear, rough) {
   const raw = []; for (let n = e; n >= 0; n = from[n]) raw.push(point(n)); return raw.reverse();
 }
 function tighten(raw, start, end, clear) {
-  const grid = costGrid(), last = raw.length - 1; if (canWalk(end.x, end.z)) { const to = { x: end.x, z: end.z }; if (clear && last && !clear(raw[last - 1], to)) raw.push(to); else raw[last] = to; }
+  const grid = costGrid(), last = raw.length - 1; if (canWalk(end.x, end.z)) { const to = { x: end.x, z: end.z }; if (clear && !clear(last ? raw[last - 1] : start, to)) raw.push(to); else raw[last] = to; }
   const path = []; let here = { x: start.x, z: start.z }, i = raw.length > 1 ? 1 : 0;
   if (clear && !clear(here, raw[i])) { path.push(raw[0]); here = raw[0]; }
   // Pull the string tight, but only while the short cut is no dearer than the way it replaces.

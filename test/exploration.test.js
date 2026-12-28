@@ -146,3 +146,32 @@ console.log('Bridge routing, collision boundaries, adaptive quality and phone pa
 { let seed = 1, walks = 0, shut = 0; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647, spot = () => ({ x: r() * 100 - 50, z: r() * 90 - 45 }), lead = (a, path) => path.every((q, i) => nav.clearWalk(i ? path[i - 1] : a, q));
   while (walks < 300) { const a = spot(), b = spot(); if (!nav.canWalk(a.x, a.z) || !nav.canWalk(b.x, b.z)) continue; walks++; const path = nav.walkingPath(a, b); if (!path.length || !lead(a, path)) shut++; } assert(shut <= 3, `${shut} of ${walks} ways lead through something`);
   const fire = { x: -10.4, z: 8.6 }; assert(lead(fire, nav.walkingPath(fire, { x: 1.65, z: 4.7 })), 'from the fire to the bank, not over the rail of the bridge'); }
+
+// What is drawn as solid is solid on the map too: the chute that takes the forebay's spare water back to the river, and the straw in the barn. Before, the visitor was led
+// through both and left standing in front of them. The walks are tried against the stones and bales themselves, with the same two rays the page sends ahead of every step.
+import { buildWaterworks } from '../src/village/waterworks.js';
+import { BUILD } from '../src/village/houses.js';
+import { kit } from '../src/village/build.js';
+import { sites, toWorld, waterworks } from '../src/village/plan.js';
+import { makeSolids } from '../src/solids.js';
+{ const solids=makeSolids(),yard=new THREE.Group(),put=geometry=>{const mesh=new THREE.Mesh(geometry);yard.add(mesh);solids.add(mesh);},corners=(geometry,visit)=>{const p=geometry.attributes.position;for(let i=0;i<p.count;i++)visit(p.getX(i),p.getY(i),p.getZ(i));};
+  const {chute}=waterworks,barn=sites.barn,straw=toWorld(barn,3.45,-2.02);let stones=0,bales=0;
+  buildWaterworks((material,geometry)=>{if(!['stone','wood','pale','metal'].includes(material))return;put(geometry);let own=0,all=0;corners(geometry,(x,y,z)=>{all++;if(Math.abs(x-chute.x)<1.7&&Math.abs(z-chute.z)<.8)own++;});
+    if(own===all)corners(geometry,(x,y,z)=>{stones++;assert.equal(canWalk(x,z),false,`The stone of the chute at ${x.toFixed(2)}, ${z.toFixed(2)} is solid.`);});});
+  const pieces=kit();BUILD.barn(pieces,kit());const {thatch}=pieces.merge();corners(thatch,(x,y,z)=>{bales++;const p=toWorld(barn,x,z);assert.equal(canWalk(p.x,p.z),false,`The straw at ${p.x.toFixed(2)}, ${p.z.toFixed(2)} is solid.`);});
+  put(thatch.applyMatrix4(new THREE.Matrix4().makeRotationY(barn.angle).setPosition(barn.x,ground(barn.x,barn.z),barn.z)));assert.ok(stones>50&&bales>1000,'Chute and straw were found.');
+  const ray=new THREE.Ray(),bumps=(x,z,dx,dz)=>{const y=Math.max(walkHeight(x,z),walkHeight(x+dx*.4,z+dz*.4));return [.46,1].some(h=>{ray.origin.set(x,y+h,z);ray.direction.set(dx,0,dz);return solids.cast(ray,.4);});};
+  const arrives=(from,to,within=0)=>{const path=walkingPath(from,to),name=`from ${from.x}, ${from.z} to ${to.x}, ${to.z}`;assert.ok(path.length,`There is a way ${name}.`);let a=from;
+    for(const b of path){const far=Math.hypot(b.x-a.x,b.z-a.z),dx=(b.x-a.x)/far,dz=(b.z-a.z)/far;if(canWalk(a.x,a.z))assert.ok(clearWalk(a,b),`Every step is clear ${name}, also ${a.x}, ${a.z} to ${b.x}, ${b.z}.`);
+      for(let l=0;l<far;l+=.1)assert.ok(!bumps(a.x+dx*l,a.z+dz*l,dx,dz),`Nothing is walked into ${name}, at ${(a.x+dx*l).toFixed(1)}, ${(a.z+dz*l).toFixed(1)}.`);a=b;}
+    assert.ok(Math.hypot(a.x-to.x,a.z-to.z)<=within,`The walk ${name} ends at ${a.x}, ${a.z}.`);assert.ok(canWalk(a.x,a.z));};
+  assert.ok(bumps(-6,-39.8,0,-1)&&[27.9,28,28.1,28.2].some(z=>bumps(-38.4,z,-1,0)),'The rays do find the chute and the straw.');
+  for(const from of [{x:-6,z:-39.5},{x:-5.5,z:-39},{x:20,z:0}])for(const to of [{x:-6,z:-41.8},{x:-4.5,z:-43.8}]){arrives(from,to);arrives(to,from);}
+  for(const from of [{x:-39.3,z:29.5},{x:-34,z:25},{x:22,z:10}])arrives(from,{x:-39.5,z:28.1},1.6);                // into the straw: as far as its edge
+  arrives({x:-39.501,z:30.201},{x:22,z:10});arrives({x:22,z:10},{x:-39.501,z:30.201});                          // out from beside the hay, and back
+  arrives({x:33.5,z:-15.4},{x:-29.6,z:24.2});arrives({x:-29.6,z:24.2},{x:33.5,z:-15.4});                       // round the corner of the house by the lane
+  arrives({x:22,z:10},{x:55.86,z:8.51});arrives({x:55.81,z:10.53},{x:-29.7,z:-33.1});                         // behind the school, where the gap is narrower than the grid
+  // The villagers' ways between places were there first and stay where they are.
+  const old=findPath({x:-24,z:24},{x:-42.7,z:31.2}),near=(p,b)=>Math.hypot(p.x-b.x,p.z-b.z)<2;assert.ok(old.some(p=>near(p,straw)),'The way to the pasture still leads across the barn.');
+}
+console.log('Walks round the chute, the straw and the house by the lane verified.');
