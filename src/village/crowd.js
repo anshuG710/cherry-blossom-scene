@@ -1,16 +1,25 @@
 // The villagers on screen. The simulation says where someone is and what they are doing; this gives them a body that walks
-// there, clothes and tools for the job, an umbrella when it rains, and a look or a bow for a visitor who comes close.
+// there (actor.js), clothes and tools for the job, an umbrella when it rains, a face, and a look or a bow for a visitor who comes close.
 import * as THREE from 'three';
 import { troupe, joints, jointMatrix } from './troupe.js';
-import { POSES, LOADS, SIZE, TRUNK, HEAD, HAND, TOOL, makeSolver } from './rig.js';
+import { makeSolver } from './rig.js';
+import { BONES, J } from './skeleton.js';
+import { LOADS, useRig } from './poses.js';
+import { BUSY, makeActor, place, travel, pose, plant, spread } from './actor.js';
+import { makeChatter, meet, speakUp } from './chatter.js';
+import { feel, breath, fidget, converse, nods, gaze, interest } from './manners.js';
+import { makeAnglers, newRod, think } from './angler.js';
+import { probe } from './seats.js';
+import { places } from './spots.js';
 import { makeProps, propMaterials } from './props.js';
-import { walkHeight, onPier } from '../navigation.js';
+import { makeStage } from './things.js';
+import { canWalk } from '../navigation.js';
 import { extend, shared, hashGLSL } from '../shared.js';
 import { build } from '../performance.js';
 import { clamp, smooth } from './random.js';
 import { isChild } from './people.js';
 import { blobMesh } from './beasts.js';
-import { makePassing } from './passing.js';
+import { makeGuests } from './passing.js';
 
 const WEAR = { // hair, clothes over the shirt, hat, colour of the outer garment
   yukimori: ['bun', 'apron', 'straw', '#6f8078'], hanamori: ['tail', 'skirt', null, '#5a5d85'], tomimori: ['bun', 'coat', null, '#5b5468'], meiono: ['bob', 'skirt', null, '#4a5268'], sachihara: ['bun', 'apron', null, '#d8d2c2'], genzohara: ['', 'coat', 'cap', '#3f4650'], takumihara: ['', '', 'straw'], kenjimori: ['', '', 'straw'], kojimaeda: ['', '', 'cap', '#b7a26a'],
@@ -19,12 +28,21 @@ const WEAR = { // hair, clothes over the shirt, hat, colour of the outer garment
 };
 const GLASSES = ['meiono', 'masaendo', 'amaraokafor', 'genzohara', 'renkato', 'hirosato'], SATCHEL = { hanamori: '#b0332e', soramori: '#2c3d5c', rikuono: '#2b2b30', renkato: '#4a4f58', naokato: '#2c5a7a', ayaendo: '#b86a86', zolaokafor: '#7a4a2a', ifeokafor: '#b0332e', kaisato: '#33383f' }, SHOES = ['#d8d2c4', '#4a3a2c', '#2d2f33', '#6b5a45', '#5a3a34'];
 const PRODUCE = { greens: '#6f9c45', summer: '#c2452e', soy: '#b9a45c', daikon: '#ece8dc', paddy: '#c9a653', rice: '#efeadb', fruit: '#dd6f22', honey: '#d9962c', egg: '#e6cdb0', milk: '#f4f2ea', fish: '#8f9ba3', dung: '#4a3822', compost: '#3b2b1d', leaves: '#7c6a35', scraps: '#6f7a42', dry: '#a9b4ba', wood: '#7d6147', hay: '#c7ab5e', bag: '#cdb98f' };
-const HANDS = { hammer: 'hammer', saw: 'saw', cook: 'ladle', hoe: 'hoe', fork: 'fork', scythe: 'sickle', sweep: 'broom', fish: 'rod', hose: 'nozzle' }, BUSY = new Set(['hammer', 'saw', 'cook', 'hoe', 'fork', 'scythe', 'sweep', 'fish', 'hose', 'water', 'sow', 'plant', 'hang', 'milk', 'desk', 'pick', 'reach', 'exercise', 'dance', 'play', 'pray', 'floor', 'teach']);
 
+// A face that moves: the jaw hangs from below the ears, the corners of the mouth pull back and up, cheeks fill, brows lift.
+const MOULD = `if(position.z>.0&&position.y>1.695&&position.y<1.90&&paint.a*255.<256.){
+  float x=abs(position.x),side=sign(position.x),front=smoothstep(.0,.05,position.z),lower=(1.-smoothstep(1.7765,1.7835,position.y))*smoothstep(1.700,1.735,position.y)*front*(1.-smoothstep(.045,.075,x)*.6);
+  formed.y-=vLips.x*.0165*lower;formed.z-=vLips.x*.0050*lower;
+  float corner=exp(-(pow(x-.024,2.)/.00016+pow(position.y-1.781,2.)/.00016))*front;formed+=corner*vec3(side*(.0045*vLips.y-.0050*vLips.z),.0050*vLips.y,-.0025*vLips.y+.002*vLips.z);
+  float lips=exp(-(x*x/.00040+pow(position.y-1.780,2.)/.00012))*front;formed.z+=lips*(.0065*vLips.z-.0030*vLips.y);
+  float cheek=exp(-(pow(x-.043,2.)/.00030+pow(position.y-1.797,2.)/.00045))*front;formed+=cheek*vec3(side*.004*vGaze.z,.0042*vLips.y,.0038*vLips.y+.004*vGaze.z);
+  float brow=exp(-(pow(x-.034,2.)/.00050+pow(position.y-1.876,2.)/.00012))*front;formed.y+=brow*vLips.w*.0065;}`;
+// What is worn under a coat or a skirt lies close to the body, or it would come through at every step.
+const TUCK = L => `{float cover=texelFetch(uBones,ivec2(${L + 5},row),0).a,sort=paint.a*255.;if(cover>.5){float denim=step(118.,sort)*step(sort,160.),knit=step(70.,sort)*step(sort,100.)*step(abs(position.x),.23);formed-=normal*(cover<1.5?denim*.038*smoothstep(.84,.95,position.y)+knit*.014*smoothstep(.92,1.,position.y)*smoothstep(1.42,1.36,position.y):denim*.034*smoothstep(.41,.62,position.y)+knit*.016*smoothstep(.2,.9,position.y)*smoothstep(1.12,1.07,position.y));}}`;
 function villagerMaterial(crew) {
-  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), L = crew.looks; const five = 'flat varying vec3 vTop,vLegs,vSkin,vHair,vOver,vShoe;flat varying vec4 vMood;flat varying float vSeated;';
+  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), L = crew.looks; const five = 'flat varying vec3 vTop,vLegs,vSkin,vHair,vOver,vShoe;flat varying vec4 vMood;flat varying float vSeated;flat varying vec4 vLips,vGaze;';
   material.userData.bare = true; return extend(material, 'villager', { uBones: crew.uBones, uWet: shared.uWet }, shader => {
-    crew.vertex(shader, five, `{vec4 l0=texelFetch(uBones,ivec2(${L},row),0),l1=texelFetch(uBones,ivec2(${L + 1},row),0),l2=texelFetch(uBones,ivec2(${L + 2},row),0),l3=texelFetch(uBones,ivec2(${L + 3},row),0),l4=texelFetch(uBones,ivec2(${L + 4},row),0),l5=texelFetch(uBones,ivec2(${L + 5},row),0);vTop=l0.rgb;vLegs=l1.rgb;vSkin=l2.rgb;vHair=l3.rgb;vOver=l4.rgb;vShoe=l5.rgb;vMood=vec4(l0.a,l1.a,l2.a,l3.a);vSeated=l4.a;}`);
+    crew.vertex(shader, five, `{vec4 l0=texelFetch(uBones,ivec2(${L},row),0),l1=texelFetch(uBones,ivec2(${L + 1},row),0),l2=texelFetch(uBones,ivec2(${L + 2},row),0),l3=texelFetch(uBones,ivec2(${L + 3},row),0),l4=texelFetch(uBones,ivec2(${L + 4},row),0),l5=texelFetch(uBones,ivec2(${L + 5},row),0);vTop=l0.rgb;vLegs=l1.rgb;vSkin=l2.rgb;vHair=l3.rgb;vOver=l4.rgb;vShoe=l5.rgb;vMood=vec4(l0.a,l1.a,l2.a,l3.a);vSeated=l4.a;vLips=texelFetch(uBones,ivec2(${L + 6},row),0);vGaze=texelFetch(uBones,ivec2(${L + 7},row),0);}`, MOULD + TUCK(L));
     // A skirt lies over the knees of someone sitting: cloth is drawn a hand's breadth nearer than the legs under it.
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif(vSeated>.5&&vPaint.a>.41&&vPaint.a<.455)gl_Position.z-=.11*projectionMatrix[3][2]/(projectionMatrix[2][2]-1.)/gl_Position.w;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;${five}uniform float uWet;${hashGLSL}`)
@@ -37,10 +55,14 @@ function villagerMaterial(crew) {
         float around=atan(vRest.x,vRest.z+.001),strand=vnoise(vec2(around*46.,vRest.y*9.))*.6+vnoise(vec2(around*120.,vRest.y*16.))*.4;if(isHair>.5)base=vHair*(vMood.y>.5?.8+.3*crease:.5+1.1*strand);
         float wetEye=0.;if(isSkin>.5){vec3 usual=pow(vec3(.82,.65,.565),vec3(2.2));base=vSkin*clamp(base/usual,.55,1.35)*(.95+.09*vnoise(vRest.xy*160.));}
         vec2 mouth=vec2(abs(vRest.x),vRest.y-1.7802);float front=step(.05,vRest.z)*step(1.70,vRest.y)*step(.1,isSkin+isHair);
-        if(isSkin>.5){float line=mouth.y-mouth.x*mouth.x*(4.+9.*vMood.x*0.+7.);base*=mix(vec3(1.),vec3(.80,.50,.50),front*.75*smoothstep(1.25,.75,length((mouth-vec2(0.,-.0006))/vec2(.0215,.0090))));base*=1.-.55*front*smoothstep(.0020,.0004,abs(line))*smoothstep(.0245,.0170,mouth.x);}
+        // The mouth: closed it is a line between the lips; open there is dark behind it, teeth above, a tongue below.
+        if(isSkin>.5&&front>.5){float jaw=vLips.x,smile=vLips.y,round=vLips.z,wide=.0225*(1.-.42*round+.20*smile),bow=mouth.x*mouth.x*(9.+16.*smile),tall=.0006+jaw*.0088+round*.0018,sunk=-.0004-tall*.72;vec2 g=vec2(mouth.x/(wide*.94),(mouth.y-bow-sunk)/tall);float hole=dot(g,g),gap=smoothstep(.02,.10,jaw+round*.35);
+          vec2 l=vec2(mouth.x/(wide+.0022),(mouth.y-bow*.85-sunk)/(tall+.0072-.0012*smile));base*=mix(vec3(1.),vec3(.80,.50,.50),.78*smoothstep(1.25,.75,dot(l,l)));float line=mouth.y-bow;base*=1.-.55*(1.-gap)*smoothstep(.0020,.0004,abs(line))*smoothstep(wide+.0025,wide-.004,mouth.x);
+          float inside=gap*smoothstep(1.06,.92,hole);if(inside>.0){vec3 deep=mix(vec3(.045,.012,.012),vec3(.30,.075,.070),smoothstep(.1,-.8,g.y)*.8);float top=smoothstep(.0,.10,g.y-(.50-.45*smile))*step(mouth.x,wide*.80);deep=mix(deep,vec3(.68,.64,.56),top*smoothstep(.10,.28,jaw+smile*.3));base=mix(base,deep,inside);}
+          base*=1.-.16*smile*smoothstep(.0035,.0,abs(length(vec2(mouth.x-.012,mouth.y-.010))-.0265))*step(.018,mouth.x)*step(-.004,mouth.y);}
         // Open eyes are painted on the lids; a blink closes them for a moment.
         vec2 lid=vec2(abs(vRest.x)-.0338,vRest.y-1.8505);float open=vMood.x,near=front*step(1.832,vRest.y)*step(vRest.y,1.8685)*step(.066,vRest.z);
-        if(near>.5&&open>.05){if(isHair>.5&&abs(vRest.x)<.056)base=vSkin*.86;float edge=.0084*open*(1.-pow(abs(lid.x)/.0168,2.2)),inside=smoothstep(-.0006,.0006,edge-abs(lid.y-.0008))*step(abs(lid.x),.0168);vec2 g=vec2(lid.x,lid.y-.0012);float iris=smoothstep(.0071,.0064,length(g)),pupil=smoothstep(.0034,.0028,length(g));vec3 eye=mix(vec3(.72,.70,.67),mix(vec3(.10,.050,.025),vec3(.012),pupil),iris);eye*=mix(.45,1.,smoothstep(.0,.0045,edge-(lid.y-.0008)));eye+=vec3(.7)*smoothstep(.0016,.0008,length(g-vec2(.0022,.0026)));base=mix(base,eye,inside);wetEye=inside;float lashes=smoothstep(.0022,.0008,abs(lid.y-.0008-edge))*step(abs(lid.x),.0180);base=mix(base,vec3(.018,.013,.011),lashes*.85*(1.-inside*.3));}
+        if(near>.5&&open>.05){if(isHair>.5&&abs(vRest.x)<.056)base=vSkin*.86;float edge=.0084*open*(1.-pow(abs(lid.x)/.0168,2.2)),low=edge*(1.-.55*vGaze.w),inside=smoothstep(-.0006,.0006,lid.y>.0008?edge-(lid.y-.0008):low+(lid.y-.0008))*step(abs(lid.x),.0168);vec2 g=vec2(lid.x-sign(vRest.x)*vGaze.x*.0088,lid.y-.0012+vGaze.y*.0060);float iris=smoothstep(.0071,.0064,length(g)),pupil=smoothstep(.0034,.0028,length(g));vec3 eye=mix(vec3(.72,.70,.67),mix(vec3(.10,.050,.025),vec3(.012),pupil),iris);eye*=mix(.45,1.,smoothstep(.0,.0045,edge-(lid.y-.0008)));eye+=vec3(.7)*smoothstep(.0016,.0008,length(g-vec2(.0022*sign(vRest.x),.0026)));base=mix(base,eye,inside);wetEye=inside;float lashes=smoothstep(.0022,.0008,abs(lid.y-.0008-edge))*step(abs(lid.x),.0180);base=mix(base,vec3(.018,.013,.011),lashes*.85*(1.-inside*.3));}
         diffuseColor.rgb=base*(1.-.35*uWet*(1.-isSkin));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(isSkin>.5?.55:isHair>.5&&vMood.y<.5?.48:mix(.93,.6,uWet),.08,wetEye);')
       .replace('#include <normal_fragment_begin>', 'float faceDirection=gl_FrontFacing?1.:-1.;vec3 normal=normalize(vNormal)*faceDirection;vec3 nonPerturbedNormal=normal;')
@@ -49,59 +71,71 @@ function villagerMaterial(crew) {
   });
 }
 
+/** Clothes for the weather and the hour, tools for the job. */
 export function makeCrowd(parent, world, tier) {
-  const lite = build.lite, crew = troupe(16, world.people.length, 6), root = crew.group; root.name = 'villagers'; parent.add(root); const material = villagerMaterial(crew), REACH = lite ? [0, 12, 70] : [9, 34, 135];
+  const lite = build.lite, crew = troupe(BONES, world.people.length, 8), root = crew.group; root.name = 'villagers'; parent.add(root); const material = villagerMaterial(crew), REACH = lite ? [0, 12, 70] : [9, 34, 135];
   if (!lite) crew.wear('person', material, { max: 8, as: 'near' }); crew.wear('person-mid', material, { as: 'mid', shadow: !lite }); crew.wear('person-far', material, { as: 'far', shadow: !lite }); for (const name of ['skirt', 'coat', 'apron', 'hair-long', 'hair-bob', 'hair-bun', 'hair-tail']) crew.wear(name, material, { shadow: !lite && !name.startsWith('hair') });
-  const props = makeProps(root, 44, !lite), rest = joints('person'), solve = makeSolver(rest), hsl = {}, C = (c, into = new THREE.Color()) => { into.set(c).getHSL(hsl); return into.setHSL(hsl.h, hsl.s * .72, hsl.l); };
-  const actors = world.people.map((p, i) => { const size = p.height / 1.985, wear = WEAR[p.id] ?? ['', '', null], luck = ((i * .6180339) % 1), kid = isChild(p); const a = { p, row: i, size, k: 1 / size, luck, age: p.age, stoop: p.age > 74 ? .16 : p.age > 62 ? .05 : 0, phase: luck * 6, pace: 0, x: p.x, y: 0, z: p.z, yaw: p.turn, cur: new Float32Array(SIZE), goal: new Float32Array(SIZE), from: new Float32Array(SIZE), clip: '', mix: 1, blink: luck * 4, greet: 9, met: -200, t: 0, hair: wear[0] && `hair-${wear[0]}`, over: wear[1], hat: wear[2], wide: 1 + (p.build - 1) * .9 - (kid ? .02 : 0), headSize: 1 + clamp((1.62 - p.height) * .42, 0, .24), root: new THREE.Matrix4(), seen: false, near: 99, umbrella: C(['#7c2f35', '#2f4a63', '#3f5a48', '#c9b27a', '#5b4a6b', '#d6d1c2'][i % 6]), satchel: SATCHEL[p.id] && C(SATCHEL[p.id]), hatColor: C(wear[3] ?? '#5a5f52'), lift: [0, 0] };
-    crew.look(i, 0, C(p.top), 1); crew.look(i, 1, C(p.legs), p.scarf ? 1 : 0); crew.look(i, 2, new THREE.Color(p.skin), i % 7 === 2 ? 1 : 0); crew.look(i, 3, C(p.scarf ?? p.hair), luck); crew.look(i, 4, C(wear[3] ?? '#6a6257')); crew.look(i, 5, C(SHOES[i % SHOES.length])); return a; });
-  const passing = makePassing(actors), frustum = new THREE.Frustum(), M = new THREE.Matrix4(), m1 = new THREE.Matrix4(), m2 = new THREE.Matrix4(), v = new THREE.Vector3(), w = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), one = new THREE.Vector3(1, 1, 1), ball = new THREE.Sphere(new THREE.Vector3(), 2.6), tint = new THREE.Color(), angle = d => Math.atan2(Math.sin(d), Math.cos(d));
-  const placed = (a, x, y, z, ry = 0, size = a.size) => { v.set(x * a.size, y * a.size, z * a.size).applyAxisAngle(up, a.yaw).add(w.set(a.x, a.y, a.z)); return m2.compose(v, q.setFromAxisAngle(up, a.yaw + ry), one.set(size, size, size)); };
-  const along = (a, P, size = 1) => { v.set(P[TOOL], P[TOOL + 1], P[TOOL + 2]).applyMatrix4(a.root); w.set(P[TOOL + 3], P[TOOL + 4], P[TOOL + 5]).applyAxisAngle(up, a.yaw).normalize(); m1.makeRotationY(a.yaw); q.setFromUnitVectors(up, w); m2.makeRotationFromQuaternion(q).multiply(m1); return m2.scale(one.setScalar(size)).setPosition(v); };
-  const palm = (a, hand, ry = 0, size = 1) => { jointMatrix(crew, a.row, 14 + hand, M); v.set(hand ? .272 : -.272, .835, .055).applyMatrix4(M); return m2.compose(v, q.setFromAxisAngle(up, a.yaw + ry), one.setScalar(size)); };
-  const worn = (a, joint) => jointMatrix(crew, a.row, joint, M);
-  let clock = 0, shown = 0; const blobs = lite ? blobMesh(world.people.length) : null, flat = new THREE.Matrix4(); if (blobs) root.add(blobs);
-  function update(dt, camera, visitor, dark, guests = []) {
-    for (const a of actors) { a.wasX = a.x; a.wasZ = a.z; } passing.step(dt, guests);
-    clock += dt; const { climate, now } = world, wetOut = climate.rain > .7, sunny = climate.rain < .3 && now.hour > 6 && now.hour < 18 && climate.temperature > 12; M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(M); crew.begin(); props.begin(); shown = 0; if (blobs) blobs.count = 0; let fullLeft = 8;
-    propMaterials().glow.emissiveIntensity = dark * 2.6;
-    for (const a of actors) {
-      const p = a.p; if (p.hidden || p.away) { a.seen = false; a.clip = ''; continue; }
-      if (a.fresh || !a.seen) { a.wasX = a.x; a.wasZ = a.z; a.yaw = p.turn; a.y = walkHeight(a.x, a.z); a.seen = true; } const vx = a.x - a.wasX, vz = a.z - a.wasZ, went = Math.hypot(vx, vz); a.speed = went / Math.max(dt, .001);
-      const far = Math.hypot(a.x - camera.position.x, a.y + 1 - camera.position.y, a.z - camera.position.z); a.near = far; const pace = clamp(a.speed / (.8 * a.size)); a.pace += (pace - a.pace) * (1 - Math.exp(-dt * 9)); a.phase += Math.min(went * 4.36 / a.size, dt * 15);
-      ball.center.set(a.x, a.y + .9, a.z); if (far > REACH[2] || !frustum.intersectsSphere(ball)) { a.clip = ''; continue; }
-      if (blobs && far < 40) { const s = a.size * (p.pose === 'sit' ? .62 : .5); blobs.setMatrixAt(blobs.count++, flat.makeScale(s, 1, s).setPosition(a.x, a.y + .025, a.z)); }
-      // Which way to face: where they are going, whoever they are talking to, or a visitor who has just walked up.
-      let turn = p.turn, meet = false; const friend = p.talk && world.people.find(o => o.id === p.talk), idle = !p.moving && !BUSY.has(p.pose), dv = visitor ? Math.hypot(visitor.x - a.x, visitor.z - a.z) : 99; if (friend && !p.moving && p.pose === 'stand') turn = Math.atan2(friend.x - a.x, friend.z - a.z);
-      if (p.moving && a.speed > .5) turn += clamp(angle(Math.atan2(vx, vz) - turn), -.7, .7);       // stepping round somebody
-      if (dv < 2.9 && clock - a.met > 75 && !p.moving && !['hose', 'fish'].includes(p.pose)) { a.met = clock; a.greet = 0; api.onGreet?.(p); } if (dv > 9) a.met = Math.min(a.met, clock - 60); a.greet += dt / 2.4; meet = a.greet < 1 && idle && p.pose === 'stand'; if (meet && dv < 5) turn = Math.atan2(visitor.x - a.x, visitor.z - a.z); a.yaw += angle(turn - a.yaw) * (1 - Math.exp(-dt * 7));
-      const ground = walkHeight(a.x, a.z); a.y += (ground - a.y) * (1 - Math.exp(-dt * 14)); a.root.makeRotationY(a.yaw).scale(one.setScalar(a.size)).setPosition(a.x, a.y, a.z); a.t = clock;
-      // What the body is doing.
-      const sits = p.pose === 'sit' || p.pose === 'fish'; a.sits = p.pose === 'fish' && onPier(p.x, p.z); a.eats = p.plan?.kind === 'eat'; const clip = p.wheels ? 'wheels' : p.moving || a.pace > .35 ? 'gait' : meet ? 'greet' : p.health < .45 ? 'hurt' : friend && p.pose === 'stand' ? 'talk' : friend && sits && p.pose === 'sit' ? 'talksit' : POSES[p.pose] ? p.pose : 'stand';
-      if (clip !== a.clip) { a.from.set(a.cur); a.mix = a.clip ? 0 : 1; a.clip = clip; } const G = a.goal; G.fill(0); if (clip === 'gait') POSES.gait(G, a, clamp((a.speed / a.size - 2.1) / 1.4)); else POSES[clip](G, clock, a);
-      const outside = !p.inside, busy = BUSY.has(clip), load = p.carry && (p.moving || !busy) ? p.carry.kind : null, brolly = wetOut && outside && !busy && load !== 'cart' && load !== 'crate' && load !== 'logs' && !p.wheels, torch = dark > .5 && outside && p.moving && !load && !brolly && !p.wheels, stick2 = p.cane && !busy && !load && !brolly && !sits && clip !== 'greet';
-      if (load && LOADS[load] && !p.wheels) LOADS[load](G, a); if (brolly) LOADS.umbrella(G, a); else if (torch) LOADS.lantern(G, a); else if (stick2 && clip !== 'talksit') LOADS.cane(G, a);
-      if (dv < 4.5 && idle && clip !== 'greet') { const see = angle(Math.atan2(visitor.x - a.x, visitor.z - a.z) - a.yaw); if (Math.abs(see) < 1.35) G[HEAD + 1] = see * .8 * smooth(4.5, 3.2, dv) + G[HEAD + 1] * (1 - smooth(4.5, 3.2, dv)); }
-      a.mix = Math.min(1, a.mix + dt / .42); const k = a.mix * a.mix * (3 - 2 * a.mix), P = a.cur; for (let i = 0; i < SIZE; i++) P[i] = a.from[i] + (G[i] - a.from[i]) * k;
-      // Feet find their own ground on slopes and steps.
-      let lift = null; if (far < 18 && outside && !sits && !p.wheels) { lift = a.lift; const c = Math.cos(a.yaw), s = Math.sin(a.yaw); for (let i = 0; i < 2; i++) { const fx = P[12 + i * 5] * a.size, fz = P[14 + i * 5] * a.size, y = walkHeight(a.x + fx * c + fz * s, a.z - fx * s + fz * c); lift[i] += (clamp((y - a.y) / a.size, -.22, .22) - lift[i]) * (1 - Math.exp(-dt * 18)); } P[1] += Math.min(lift[0], lift[1]) * .8; }
-      solve(crew, a.row, a.root, P, { wide: a.wide, headSize: a.headSize, breath: Math.sin(clock * 1.5 + a.luck * 6) * .010, lift });
-      crew.data[(a.row * crew.width + crew.looks + 4) * 4 + 3] = sits || clip === 'desk' || p.wheels ? 1 : 0; a.blink -= dt; if (a.blink < -.13) a.blink = 1.5 + ((clock * 7.3 + a.luck * 11) % 4.2); crew.data[(a.row * crew.width + crew.looks) * 4 + 3] = a.blink < 0 ? 0 : p.pose === 'pray' ? .1 : p.age > 70 ? .72 : 1;
+  const props = makeProps(root, 44, !lite), solve = makeSolver(joints('person')), stage = makeStage(props, crew), anglers = makeAnglers(root), chatter = makeChatter(), hsl = {}, C = (c, into = new THREE.Color()) => { into.set(c).getHSL(hsl); return into.setHSL(hsl.h, hsl.s * .72, hsl.l); }; useRig(solve);
+  const actors = world.people.map((p, i) => { const wear = WEAR[p.id] ?? ['', '', null], kid = isChild(p), a = makeActor(p, i, kid); Object.assign(a, { blink: a.luck * 4, hair: wear[0] && `hair-${wear[0]}`, over: wear[1], hat: wear[2], wide: 1 + (p.build - 1) * .9 - (kid ? .02 : 0), headSize: 1 + clamp((1.62 - p.height) * .42, 0, .24), root: new THREE.Matrix4(), near: 99, drawn: false, umbrella: C(['#7c2f35', '#2f4a63', '#3f5a48', '#c9b27a', '#5b4a6b', '#d6d1c2'][i % 6]), satchel: SATCHEL[p.id] && C(SATCHEL[p.id]), hatColor: C(wear[3] ?? '#5a5f52'), rod: newRod(), lips: new Float32Array(8), stamp: 0 });
+    crew.look(i, 0, C(p.top), 1); crew.look(i, 1, C(p.legs), p.scarf ? 1 : 0); crew.look(i, 2, new THREE.Color(p.skin), i % 7 === 2 ? 1 : 0); crew.look(i, 3, C(p.scarf ?? p.hair), a.luck); crew.look(i, 4, C(wear[3] ?? '#6a6257')); crew.look(i, 5, C(SHOES[i % SHOES.length]), { coat: 1, skirt: 2 }[wear[1]] ?? 0); return a; }), byId = new Map(actors.map(a => [a.p.id, a])), of = id => byId.get(id);
+  const frustum = new THREE.Frustum(), M = new THREE.Matrix4(), one = new THREE.Vector3(), ball = new THREE.Sphere(new THREE.Vector3(), 2.6), tint = new THREE.Color(), worn = (a, joint) => jointMatrix(crew, a.row, joint, M), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v = new THREE.Vector3(); let clock = 0, shown = 0, touch = null; const sky = {}, present = [], inWay = [];
+  const placed = (a, x, y, z, size = 1) => M.compose(v.set(x, y, z).applyMatrix4(a.root), q.setFromAxisAngle(up, a.yaw), one.setScalar(size)), blobs = lite ? blobMesh(world.people.length) : null, flat = new THREE.Matrix4(); if (blobs) root.add(blobs);
+
+  /** What somebody carries, wears against the rain or leans on; how they talk, fidget and look about. Laid over the pose. */
+  function manner(a, P, base, dt) {
+    const p = a.p, busy = BUSY.has(base), moving = base === 'walk', idle = base === 'stand' || base === 'sit' || base === 'floor' && !a.eats && !a.game; let key = ''; const outside = !p.inside && !a.sits?.roof, still = ['stand', 'walk'].includes(base) || base === 'greet';
+    const load = p.carry && still && p.carry.good !== 'fish' ? p.carry.kind : null, brolly = a.rainy && outside && !busy && still && !['cart', 'crate', 'logs'].includes(load) && !p.wheels, rod = still && !load && !brolly && a.angling, torch = a.dark > .5 && outside && (moving || p.moving) && !load && !brolly && !p.wheels, stick = p.cane && still && base !== 'greet' && !load && !brolly;
+    if (load && LOADS[load]) { LOADS[load](P, a); key += load; } if (brolly) { LOADS.umbrella(P, a); key += 'brolly'; } else if (rod) { LOADS.rod(P, a); key += 'rod'; } else if (torch) { LOADS.lantern(P, a); key += 'torch'; } else if (stick) { LOADS.cane(P, a); key += 'cane'; } a.arms = !!key; a.carries = rod;
+    if (a.talkWith && !busy || a.giggle > .01) converse(P, a, dt); const quiet = idle && !a.arms && !a.saying && !a.laughing && !(a.hands > .05) && a.greet >= 1 && a.act !== 'sip'; if (a.near < 26 && a.p.health >= .45) fidget(P, a, dt, quiet); nods(P, a, dt);
+    if (a.near < 26) { const eyes = a.gazeAt ?? interest(a, dt, present, a.visitor, base); gaze(P, a, dt, eyes, a.toVisitor > .02 && !a.gazeAt ? a.toVisitor : base === 'walk' ? .75 : 1); } return key;
+  }
+  /** Mouth, eyes and brows follow what the pose, the talk and the mood ask of them. */
+  function face(a, dt) {
+    const L = a.lips, k = r => 1 - Math.exp(-dt * r), to = (i, x, r) => { L[i] += (x - L[i]) * k(r); }, calm = clamp((a.mood - .45) * .5) + (a.talkWith ? .10 : 0) + (a.greet < 1 ? .2 : 0); to(0, clamp(a.jaw), 26); to(1, clamp(Math.max(a.smile, calm) - a.press * .2), 7); to(2, clamp(a.round), 20); to(3, clamp(a.brow, -1, 1), 9); L[4] = a.gaze.eyeX / .55; L[5] = a.gaze.eyeY / .4; to(6, clamp(a.cheek), 9); to(7, clamp(Math.max(a.smile * .7, a.giggle ?? 0)), 9);
+    const o = (a.row * crew.width + crew.looks) * 4, d = crew.data; for (let i = 0; i < 8; i++) d[o + 24 + i] = L[i]; a.blink -= dt; if (a.blink < -.14) a.blink = Math.random() < .14 ? .12 : 1.2 + Math.random() * 4.6 * (a.talkWith ? .7 : 1); if ((a.dartIn = (a.dartIn ?? 1) - dt) < 0) { a.dart = (Math.random() - .5) * .16; a.dartIn = .3 + Math.random() * 1.8; if (Math.abs(a.gaze.eyeX) > .4 && Math.random() < .5) a.blink = 0; }
+    const shut = a.blink < 0 ? Math.abs(a.blink + .07) / .07 : 1, base = (a.p.pose === 'pray' && a.base === 'pray' ? .08 : a.p.age > 70 ? .74 : 1) * (.80 + .20 * a.energy); d[o + 3] = base * (.06 + .94 * shut) * (1 - clamp(a.closed) * .92);
+  }
+  const afoot = makeGuests();
+  function update(dt, camera, visitor, dark, visitors = NONE) {
+    clock += dt; dt = Math.min(dt, .25); const { climate, now } = world, spots = places(), wetOut = climate.rain > .7, sunny = climate.rain < .3 && now.hour > 6 && now.hour < 18 && climate.temperature > 12, eye = camera.position; M.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(M); crew.begin(); props.begin(); anglers.begin(); shown = 0; if (blobs) blobs.count = 0; let fullLeft = 8;
+    Object.assign(sky, { cold: smooth(9, 0, climate.temperature), hot: smooth(24, 31, climate.temperature), bright: sunny ? 1 - climate.cloud * .8 : 0, late: now.hour > 20.5 || now.hour < 6.5 ? 1 : 0 }); propMaterials().glow.emissiveIntensity = dark * 2.6;
+    // Where everybody is. Whoever goes indoors out of sight still walks up to the door.
+    present.length = 0; for (const a of actors) {
+      const p = a.p; if (p.away) { a.here = p.held = false; continue; } if (p.hidden) { if (!a.here) continue; a.leaving = (a.leaving ?? 0) + dt; if (a.leaving > 2.5 || !a.trail.length && !a.sits || a.near > 50) { a.here = false; a.leaving = 0; continue; } } else a.leaving = 0;
+      a.waits = p.pose === 'milk' && p.doing && !!api.herd && !api.herd.milking; if (!a.here) place(a, spots); present.push(a); a.near = Math.hypot(a.x - eye.x, a.y + 1 - eye.y, a.z - eye.z);
+    }
+    const guests = afoot(visitors, dt); inWay.length = 0; inWay.push(...present, ...guests); if (api.herd) for (const b of [...api.herd.cows, ...api.herd.goats]) inWay.push(b);
+    for (const a of present) { const pushy = a.near < 60; travel(a, dt, spots, pushy ? inWay : NONE, pushy); feel(a, dt, sky); } if (dt > 0) spread(present, dt, guests); chatter.update(dt, present, of); for (const a of present) meet(a, dt, a.p.inside ? null : canWalk);
+    for (const a of present) {
+      const p = a.p; ball.center.set(a.x, a.y + .9, a.z); const far = a.near; if (far > REACH[2] || !frustum.intersectsSphere(ball)) { a.drawn = false; a.fresh = true; a.greet += dt / 2.6; speakUp(a, dt); continue; } if (!a.drawn) { a.drawn = true; a.stamp++; }
+      if (blobs && far < 40) { const s = a.size * (a.sits ? .62 : .5); blobs.setMatrixAt(blobs.count++, flat.makeScale(s, 1, s).setPosition(a.x, a.y + .025, a.z)); }
+      if (touch && a.sits && far < 16 && !a.sits.felt && probe(a.sits, touch) && a.down >= 1) a.fresh = false;
+      // A visitor who comes close is looked at, and greeted once in a while.
+      const dv = visitor ? Math.hypot(visitor.x - a.x, visitor.z - a.z) : 99, idle = !p.moving && !a.trail.length && !BUSY.has(p.pose); if (dv < 2.9 && clock - a.met > 75 && !p.moving && !['hose', 'fish'].includes(p.pose)) { a.met = clock; if (!a.sits) a.greet = 0; else a.nodding = { t: 0, n: 1, deep: .22 }; api.onGreet?.(p); } if (dv > 9) a.met = Math.min(a.met, clock - 60); a.greet += dt / 2.6; if (a.greet < 1 && idle && dv < 5 && !a.sits) a.facing = Math.atan2(visitor.x - a.x, visitor.z - a.z);
+      a.visitor = visitor; const see = dv < 5 ? Math.abs(Math.atan2(Math.sin(Math.atan2(visitor.x - a.x, visitor.z - a.z) - a.yaw), Math.cos(Math.atan2(visitor.x - a.x, visitor.z - a.z) - a.yaw))) : 9; a.toVisitor = (a.toVisitor ?? 0) + ((dv < 4.8 && see < 1.5 && (idle || p.moving) && (a.greet < 1.6 || !a.talkWith) ? 1 : 0) - (a.toVisitor ?? 0)) * (1 - Math.exp(-dt * 4));
+      // What is on the table and in the hand.
+      const plan = p.plan, now_ = plan?.steps?.[plan.i], meal = plan?.kind === 'eat' && p.doing; if (now_ !== a.step) { a.step = now_; a.whole = Math.max(1, p.left ?? 1); a.food = 1; } if (meal) a.food += (clamp((p.left ?? 1) / a.whole * 1.08 - .04) - a.food) * Math.min(1, dt * .8); a.eats = meal; a.game = p.pose === 'floor' && now_?.at === 'pier' ? 'net' : meal && p.pose === 'sit' ? 'onigiri' : !meal && !a.saying && ['rest', 'social'].includes(plan?.kind) && (a.sits && !a.sits.ledge) && a.luck > .5 ? 'tea' : null; a.act = p.at?.startsWith?.('tap') && p.doing && now_?.act !== 'fill' && p.pose === 'reach' ? 'sip' : null; a.angling = p.pose === 'fish' && p.doing || p.carry?.good === 'fish' || !!plan?.steps?.some(s => s.act === 'fish' && plan.i <= plan.steps.indexOf(s) + 1);
+      sky.outside = p.inside || a.sits?.roof ? 0 : 1; a.rainy = wetOut; a.dark = dark; a.gazeAt = null; const wantsRod = a.base === 'fish'; if (wantsRod) { think(a, dt, anglers.ring); a.gazeAt = a.rod.mode === 'admire' ? null : a.rod.live ? a.rod.end : null; } else if (a.rod.mode !== 'ready') { a.rod.mode = 'ready'; a.rod.t = 0; a.rod.long = 1.6; a.rod.held = null; a.rod.fish = 0; a.rod.take = 0; }
+      const feet = pose(a, dt, (a, P, base) => manner(a, P, base, dt)); speakUp(a, dt); plant(a, dt, feet, far); a.root.makeRotationY(a.yaw).scale(one.setScalar(a.size)).setPosition(a.x, a.y, a.z);
+      const S = solve(crew, a.row, a.root, a.P, { wide: a.wide, headSize: a.headSize, breath: breath(a, dt), ground: a.ground }); face(a, dt); crew.data[(a.row * crew.width + crew.looks + 4) * 4 + 3] = a.sits && !a.sits.floor && a.down > .55 || p.wheels ? 1 : 0;
       const full = !lite && far < REACH[0] && fullLeft > 0; if (full) fullLeft--; crew.show(full ? 'near' : far < REACH[1] ? 'mid' : 'far', a.row); shown++; if (far < (lite ? 26 : 60)) { if (a.over) crew.show(a.over, a.row); if (a.hair) crew.show(a.hair, a.row); }
       if (far > (lite ? 32 : 80)) continue;
       // Hats, tools and burdens.
-      const hat = p.plan?.kind === 'alarm' ? 'helmet' : a.hat === 'straw' ? (outside && sunny ? 'straw' : null) : a.hat === 'cap' ? (outside ? 'cap' : null) : a.hat; if (hat) props.put(hat, worn(a, 3), hat === 'cap' ? a.hatColor : undefined); if (far < 14 && GLASSES.includes(p.id)) props.put('glasses', worn(a, 3)); if (a.satchel && outside && ['learn', 'school', 'study'].includes(p.plan?.kind) && p.moving) props.put('satchel', worn(a, 1), a.satchel);
-      if (p.wheels) props.put('wheelchair', placed(a, 0, 0, 0, 0, 1)); const tool = !p.moving && HANDS[clip]; if (tool) props.put(tool, along(a, P)); else if (brolly) props.put('umbrella', along(a, P, isChild(p) ? .82 : 1), a.umbrella); else if (stick2) props.put('cane', along(a, P, Math.min(1, a.size * 1.12)));
-      if (torch) props.put('lantern', palm(a, 0)); if (clip === 'water') props.put('can', palm(a, 0, -Math.PI / 2)); if (clip === 'milk') { props.put('pail', placed(a, 0, .34, .52, 0, 1)); props.put('stool', placed(a, 0, 0, -.12, 0, 1)); } if (clip === 'pick' || clip === 'sow' || clip === 'plant') props.put('basket', placed(a, .42, .20, .25, .4, 1)); if (clip === 'hang' && P[HAND[0] + 1] > .7) { v.set((P[HAND[0]] + P[HAND[1]]) / 2, P[HAND[0] + 1] - .04, P[HAND[0] + 2] + .06); props.put('sheet', placed(a, v.x, v.y, v.z, 0, .8), tint.set(a.luck > .5 ? '#dfe3e4' : '#9db0c4')); } if (clip === 'teach') props.put('book', placed(a, .06, 1.10, .36, 0, 1)); if (clip === 'floor' && a.eats) props.put('cup', palm(a, 0));
-      if (load === 'crate') { props.put('crate', placed(a, 0, .93, .42, 0, 1)); props.put('heap', placed(a, 0, .93, .42, 0, 1), tint.set(PRODUCE[p.carry.good] ?? '#b59a6a')); } else if (load === 'cart') { props.put('cart', placed(a, 0, 0, .30, 0, 1)); props.put('load', placed(a, 0, 0, .30, 0, 1), tint.set(PRODUCE[p.carry.good] ?? '#8a7a50')); } else if (load === 'logs') props.put('logs', placed(a, -.21, 1.70, .02, 0, 1)); else if (load === 'basket' || load === 'bag' || load === 'churn') props.put(load, palm(a, 0, load === 'bag' ? Math.PI / 2 : 0));
+      const outside = !p.inside, hat = plan?.kind === 'alarm' ? 'helmet' : a.hat === 'straw' ? (outside && sunny ? 'straw' : null) : a.hat === 'cap' ? (outside ? 'cap' : null) : a.hat; if (hat) props.put(hat, worn(a, 3), hat === 'cap' ? a.hatColor : undefined); if (far < 14 && GLASSES.includes(p.id)) props.put('glasses', worn(a, 3)); if (a.satchel && outside && ['learn', 'school', 'study'].includes(plan?.kind) && p.moving) props.put('satchel', worn(a, J.chest), a.satchel);
+      if (a.carries || a.base === 'fish' && !a.sits || a.base === 'ledge' && a.down < .12) props.put('creel', worn(a, J.chest)); else if (a.base === 'ledge') a.lay('creelbox', .52, 0, -.34, .3); if (p.wheels) props.put('wheelchair', placed(a, 0, 0, 0)); if (p.carry?.good) tint.set(PRODUCE[p.carry.good] ?? '#b59a6a'); stage(a, S, tint); if (a.base === 'fish') anglers.draw(a, S, dt, 'held'); else if (a.base === 'ledge') anglers.draw(a, S, dt, 'lying'); else if (a.carries) anglers.draw(a, S, dt, 'carried');
     }
-    crew.end(); props.end(); if (blobs) blobs.instanceMatrix.needsUpdate = true;
+    crew.end(); props.end(); anglers.end(dt); if (blobs) blobs.instanceMatrix.needsUpdate = true;
   }
-  const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3();
-  const api = { root, update, actors, onGreet: null,
+  const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3(), drop = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
+  const api = { root, update, actors, onGreet: null, herd: null, get shown() { return shown; }, mirror(on) { root.visible = !on; }, of,
     /** Bodies within `reach` of a spot. */
-    around: (x, z, reach) => actors.filter(a => a.here && Math.abs(a.x - x) < reach && Math.abs(a.z - z) < reach), get shown() { return shown; }, mirror(on) { root.visible = !on; }, of: id => actors.find(a => a.p.id === id),
+    around: (x, z, reach) => actors.filter(a => a.here && !a.p.hidden && Math.abs(a.x - x) < reach && Math.abs(a.z - z) < reach),
+    /** Let seats be felt for with rays among everything solid (solids.js). */
+    feel(solids) { touch = (x, y, z, far) => { drop.origin.set(x, y, z); return solids.cast(drop, far)?.point.y ?? null; }; },
+    /** Where joint `j` of a body is in the world, as drawn (skeleton.js). */
+    joint: (a, j, out) => jointMatrix(crew, a.row, j, out),
     /** The villager under a ray, if one is nearer than `limit`. */
-    pick(raycaster, limit = 90) { let best = null, near = limit; for (const a of actors) { if (!a.seen || a.p.hidden || a.p.away) continue; const tall = a.size * 1.95; for (const f of [.25, .55, .85]) { hitSphere.set(ray.set(a.x, a.y + tall * f, a.z), Math.max(.30, a.near * .012)); if (raycaster.ray.intersectSphere(hitSphere, out)) { const d = out.distanceTo(raycaster.ray.origin); if (d < near) { near = d; best = a; } } } } return best; } };
+    pick(raycaster, limit = 90) { let best = null, near = limit; for (const a of actors) { if (!a.here || a.p.hidden || a.p.away) continue; const tall = a.size * (a.sits ? 1.35 : 1.95); for (const f of [.25, .55, .85]) { hitSphere.set(ray.set(a.x, a.y + tall * f, a.z), Math.max(.30, a.near * .012)); if (raycaster.ray.intersectSphere(hitSphere, out)) { const d = out.distanceTo(raycaster.ray.origin); if (d < near) { near = d; best = a; } } } } return best; } };
   return api;
 }
+const NONE = [];

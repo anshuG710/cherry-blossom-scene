@@ -27,6 +27,7 @@ import broadleafN from './assets/real/broadleaf-normal.webp';
 import rocksBin from './assets/real/rocks.bin';
 import creaturesBin from './assets/real/creatures.bin';
 import villageBin from './assets/real/village.bin';
+import motionBin from './assets/real/motion.bin';
 import propsBin from './assets/real/props.bin';
 import { mornings } from './assets/real/year/index.js';
 import objectsC from './assets/real/objects-color.webp';
@@ -138,7 +139,7 @@ export async function loadAssets(skyNames, anisotropy, onProgress, morning = nul
   for (const key of skyNames) job(out.sky, key, out.loadSky(key));
   job(out.data, 'landNormal', texture(build.lite ? smallLandNormal : landNormal, { anisotropy })); job(out.data, 'landMask', texture(build.lite ? smallLandMask : landMask));
   job(out.data, 'open', texture(open, { mips: false }));
-  job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin)); job(out.data, 'bodies', binary(villageBin)); job(out.data, 'props', binary(propsBin)); job(out.data, 'objects', texture(build.lite ? smallObjectsC : objectsC, { srgb: true, anisotropy: Math.min(4, anisotropy) })); job(out.data, 'objectSurface', texture(build.lite ? smallObjectsS : objectsS, { anisotropy: Math.min(4, anisotropy) }));
+  job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin)); job(out.data, 'bodies', binary(villageBin)); job(out.data, 'motion', binary(motionBin)); job(out.data, 'props', binary(propsBin)); job(out.data, 'objects', texture(build.lite ? smallObjectsC : objectsC, { srgb: true, anisotropy: Math.min(4, anisotropy) })); job(out.data, 'objectSurface', texture(build.lite ? smallObjectsS : objectsS, { anisotropy: Math.min(4, anisotropy) }));
   if (morning !== null) job(out.data, 'morning', fetch(mornings[morning]).then(r => r.json()).catch(() => null));                 // without it the village opens in April
   await Promise.all(jobs);
   return out;
