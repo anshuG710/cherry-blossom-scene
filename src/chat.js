@@ -342,7 +342,7 @@ async function sendMessage(content) {
   if (!trimmed) return;
 
   // Client-side cooldown
-  if (Date.now() < cooldownUntil) return;
+  if (Date.now() < cooldownUntil) { setStatus('One moment between two messages…'); return; }
 
   const sendBtn = $('chat-send');
   const input = $('chat-input');
@@ -369,8 +369,10 @@ async function sendMessage(content) {
   cooldownUntil = Date.now() + COOLDOWN_MS;
   startCooldownBar();
 
-  if (input) input.value = '';
+  if (input && input.value.trim().slice(0, MAX_MSG_LEN) === trimmed) input.value = '';     // not a draft, when the words came from the valley
   setStatus('');
+  benchSocial.speak(trimmed);
+  return true;
 }
 
 // ── Cooldown bar ─────────────────────────────────────────────────────────
@@ -530,6 +532,12 @@ if (sendBtn) {
     if (msgInput) sendMessage(msgInput.value);
   });
 }
+
+// The line to write in while out in the valley sends the same messages (company/company.js).
+window.addEventListener('anshu:say', async (e) => {
+  if (await sendMessage(e.detail.text)) e.detail.done?.();
+  else e.detail.sorry?.($('chat-status')?.textContent ?? '');
+});
 
 // Character counter
 if (msgInput) {

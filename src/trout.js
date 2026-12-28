@@ -75,7 +75,7 @@ export function troutMaterial() {
 }
 
 /** Every stream fish that can be seen, in one draw: in the river, the pail, the hand or over the fire. `add` returns a body to place freely. */
-export function makeStreamFish(scene, most = 7) {
+export function makeStreamFish(scene, most = 40) {
   const g = troutGeometry(), kind = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3), state = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); g.setAttribute('kind', kind); g.setAttribute('state', state);
   const mesh = new THREE.InstancedMesh(g, troutMaterial(), most), bodies = [], m = new THREE.Matrix4(), size = new THREE.Vector3(); mesh.name = 'stream fish'; mesh.frustumCulled = false; mesh.count = 1; mesh.visible = false; scene.add(mesh);
   return {

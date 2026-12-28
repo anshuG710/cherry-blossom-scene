@@ -5,7 +5,7 @@ import { ways, plaza, plots, toLocal, roadX } from './plan.js';
 import { hutPlaces } from '../places.js';
 
 const X0 = -63, Z0 = -58, W = 127, H = 109, STEP = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, Math.SQRT2], [1, -1, Math.SQRT2], [-1, 1, Math.SQRT2], [-1, -1, Math.SQRT2]];
-let cost = null;
+let cost = null; const deck = new Uint8Array(W * H);
 const col = x => Math.round(x - X0), rowOf = z => Math.round(z - Z0), at = (i, j) => j * W + i;
 
 /** The old roads of land.js, as lines. */
@@ -25,7 +25,7 @@ export function costGrid() {
   if (cost) return cost; const grid = new Float32Array(W * H), near = wayMap();
   for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
     const x = X0 + i, z = Z0 + j; if (!canWalk(x, z)) continue;
-    if (onBridge(x, z)) { grid[at(i, j)] = 1; continue; }
+    if (onBridge(x, z)) { grid[at(i, j)] = 1; deck[at(i, j)] = 1; continue; }
     const d = Math.min(near[at(i, j)], Math.max(0, Math.hypot(x - plaza.x, z - plaza.z) - plaza.r + 1));
     let c = d < .9 ? 1 : d < 1.8 ? 1.35 : 2.1;
     for (const p of plots) { const q = toLocal(p, x, z); if (Math.abs(q.x) < p.w / 2 && Math.abs(q.z) < p.d / 2) c = 5; }
@@ -55,22 +55,35 @@ function direct(a, b, grid) {
   for (let k = 0; k <= n; k++) { const x = a.x + (b.x - a.x) * k / n, z = a.z + (b.z - a.z) * k / n, c = grid[at(Math.min(W - 1, Math.max(0, col(x))), Math.min(H - 1, Math.max(0, rowOf(z))))]; if (!c || !free(x, z)) return Infinity; sum += veranda(x, z) ? c + 6 : c; }
   return sum / (n + 1) * d;
 }
+/** The bridge has rails thinner than a cell: nobody steps on or off it but at its ends. */
+function overRail(i, j, I, J) { for (let k = 1; k < 10; k++) if (!canWalk(X0 + i + (I - i) * k / 10, Z0 + j + (J - j) * k / 10)) return true; return false; }
 /** Points from `start` (left out) to `end`, or null when there is no way. `rough` above 1 keeps wheels on the made ways. */
 /* `clear` is the visitor's own test for a straight step. */
 export function findPath(start, end, { clear = null, rough = 1 } = {}) {
+  // Fences are thinner than a cell. Where a way turns out to lead through one, that step is remembered as barred, and the search goes on without it.
+  let raw = null; for (let tries = clear ? 24 : 1; tries; tries--) { raw = search(start, end, clear, rough); if (!raw) return null; if (!clear || !raw.reduce((shut, p, i) => i && !clear(raw[i - 1], p) ? !!bar(raw[i - 1], p) : shut, false)) break; }
+  return tighten(raw, start, end, clear);
+}
+const barred = new Set(), side = (a, b) => at(col(a.x), rowOf(a.z)) * 9 + (b.x - a.x + 1) * 3 + b.z - a.z + 1, bar = (a, b) => barred.add(side(a, b)).add(side(b, a));
+function search(start, end, clear, rough) {
   const grid = costGrid(), s = standing(start.x, start.z, grid), e = standing(end.x, end.z, grid); if (s < 0 || e < 0) return null;
-  stamp++; heap.length = keys.length = 0; const goal = point(e), guess = n => { const dx = Math.abs(n % W - e % W), dz = Math.abs(Math.floor(n / W) - Math.floor(e / W)); return Math.max(dx, dz) + .4142 * Math.min(dx, dz); };
+  stamp++; heap.length = keys.length = 0; const guess = n => { const dx = Math.abs(n % W - e % W), dz = Math.abs(Math.floor(n / W) - Math.floor(e / W)); return Math.max(dx, dz) + .4142 * Math.min(dx, dz); };
   best[s] = 0; from[s] = -1; seen[s] = stamp; push(s, guess(s)); let found = false;
   while (heap.length) {
     const n = pop(); if (n === e) { found = true; break; } if (done[n] === stamp) continue; done[n] = stamp; const i = n % W, j = (n - i) / W;
     for (const [dx, dz, l] of STEP) {
+      if (clear && barred.has(n * 9 + (dx + 1) * 3 + dz + 1)) continue;
       const I = i + dx, J = j + dz; if (I < 0 || J < 0 || I >= W || J >= H) continue; const m = at(I, J), c = grid[m]; if (!c || done[m] === stamp) continue;
       if (dx && dz && (!grid[at(I, j)] || !grid[at(i, J)])) continue;                 // no squeezing past corners
+      if (deck[n] !== deck[m] && overRail(i, j, I, J)) continue;
       const k = best[n] + l * ((c > 1 ? c * rough : c) + grid[n]) / 2; if (seen[m] === stamp && best[m] <= k) continue; best[m] = k; seen[m] = stamp; from[m] = n; push(m, k + guess(m));
     }
   }
   if (!found) return null;
-  const raw = []; for (let n = e; n >= 0; n = from[n]) raw.push(point(n)); raw.reverse(); raw[raw.length - 1] = canWalk(end.x, end.z) ? { x: end.x, z: end.z } : goal;
+  const raw = []; for (let n = e; n >= 0; n = from[n]) raw.push(point(n)); return raw.reverse();
+}
+function tighten(raw, start, end, clear) {
+  const grid = costGrid(), last = raw.length - 1; if (canWalk(end.x, end.z)) { const to = { x: end.x, z: end.z }; if (clear && last && !clear(raw[last - 1], to)) raw.push(to); else raw[last] = to; }
   const path = []; let here = { x: start.x, z: start.z }, i = raw.length > 1 ? 1 : 0;
   if (clear && !clear(here, raw[i])) { path.push(raw[0]); here = raw[0]; }
   // Pull the string tight, but only while the short cut is no dearer than the way it replaces.

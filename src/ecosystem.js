@@ -99,7 +99,16 @@ export function makeEcosystem(scene, bench, mobile) {
   if(build.lite)fuse(hanging);
   const wind={};let sway=0,velocity=0,fishClock=0,lastTime=0;
   const koiAt = new THREE.Matrix4(), ahead = new THREE.Vector3(), level = new THREE.Vector3(0, 1, 0), origin = new THREE.Vector3();
+  // Koi on the lines and in the hands of friends (company/friend.js), as finely drawn as the visitor's own.
+  let lent = null; const lentTo = [false, false, false, false];
   return { deer:deer.map(one=>one.root),
+  lend(kind, length, dress = () => {}) {
+    if (!lent) { lent = flock(koiNear.koiGeometry(), koiNear.koiMaterial(), lentTo.length, 'kind', () => [0, 0, 1], 3); lent.name = 'visiting koi'; lentTo.forEach((_, i) => lent.setMatrixAt(i, away)); dress(lent); }
+    const i = lentTo.indexOf(false), scale = length / 106, at = lent.geometry.attributes.kind; if (i < 0) return { scale, place() {}, farewell() {} }; lentTo[i] = true; lent.visible = true; at.setXYZ(i, kind, .37 + i * .2, 1);
+    return { scale,
+      place(position, heading, pitch = 0, roll = 0, vigour = 1) { pose.position.copy(position); pose.rotation.set(-pitch, heading, roll, 'YXZ'); pose.scale.setScalar(scale); pose.updateMatrix(); lent.setMatrixAt(i, pose.matrix); lent.instanceMatrix.needsUpdate = true; at.setZ(i, vigour); at.needsUpdate = true; },
+      farewell() { lentTo[i] = false; lent.setMatrixAt(i, away); lent.instanceMatrix.needsUpdate = true; lent.visible = lentTo.includes(true); } };
+  },
   /** The nearest hungry koi turns towards the bait. Until `farewell` its body is placed by whoever called it. */
   lure(target) {
     let best = -1; for (const hungry of [true, false]) if (best < 0) fish.forEach((f, i) => { if (f.full <= lastTime === hungry && (best < 0 || f.position.distanceToSquared(target) < fish[best].position.distanceToSquared(target))) best = i; });

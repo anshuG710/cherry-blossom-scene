@@ -17,6 +17,10 @@ export const torches = [byGate(-3.15, .75), byGate(3.15, .75)];
 export const hearth = { x: -9.4, z: 8.6, yaw: Math.PI / 2 };
 /** From the fire's own axes – `left` and `front` of whoever kneels there – to the valley. */
 export const byHearth = (left, front) => ({ x: hearth.x + left * Math.cos(hearth.yaw) + front * Math.sin(hearth.yaw), z: hearth.z - left * Math.sin(hearth.yaw) + front * Math.cos(hearth.yaw) });
+/** Three can kneel there together: one where the wood lies ready, one before the log to their left, one opposite. The fourth side stays open to look from. */
+export const cookSeats = [0, -Math.PI / 2, Math.PI], seatYaw = seat => hearth.yaw - cookSeats[seat];
+/** From the axes of whoever kneels in that place to the valley; for the first place the same as `byHearth`. */
+export const atFire = (seat, left, front) => { const yaw = seatYaw(seat); return { x: hearth.x + left * Math.cos(yaw) + front * Math.sin(yaw), z: hearth.z - left * Math.sin(yaw) + front * Math.cos(yaw) }; };
 export const pagoda = { x: -36, z: -60 };
 /** Lantern posts stand on both banks at these heights along the river. */
 export const postRows = Array.from({ length: 16 }, (_, k) => -40 + 4.6 * k);
