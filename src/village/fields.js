@@ -53,12 +53,13 @@ const GREENS = `
   if(fruit>.5)vTone=mix(vec3(.55,.045,.02),vec3(.07,.02,.09),step(.55,luck.y));if(stake>.5)vTone=vec3(.32,.25,.14);vHigh=low*(.35+.65*t)+(1.-low)*(.3+.7*(b/9.));`;
 
 /** Shallow, still water: sky on it at a slant, mud and stems through it from above, rings when it rains. */
-export function stillWater() {
+/** Water that stands, or slides along +z where `run` says how far it has gone. */
+export function stillWater(run = null) {
   const m = new THREE.MeshStandardMaterial({ color: '#1d2416', roughness: .035, metalness: 0, transparent: true, opacity: .84, depthWrite: false }); m.name = 'still water';
-  return extend(m, 'still-water', { uTime: shared.uTime, uWind: shared.uWind, uRain: shared.uRain, uSeason: shared.uSeason }, shader => {
+  return extend(m, run ? 'sliding-water' : 'still-water', { ...(run ? { uRun: run } : {}), uTime: shared.uTime, uWind: shared.uWind, uRain: shared.uRain, uSeason: shared.uSeason }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSpot;').replace('#include <project_vertex>', '#include <project_vertex>\nvec4 spotW=vec4(transformed,1.);\n#ifdef USE_INSTANCING\nspotW=instanceMatrix*spotW;\n#endif\nvSpot=(modelMatrix*spotW).xyz;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;uniform float uTime,uWind,uRain;uniform vec4 uSeason;${hashGLSL}
-      vec2 lap(vec2 p){float s=.012+.03*uWind;vec2 q=p*2.1+uTime*vec2(.35,.22),k=p*5.3-uTime*vec2(.2,.41);return (vec2(vnoise(q),vnoise(q+31.7))-.5)*s+(vec2(vnoise(k),vnoise(k+11.3))-.5)*s*.7;}
+      ${run ? 'uniform float uRun;' : ''}vec2 lap(vec2 p){float s=.012+.03*uWind;${run ? 's+=.03;p.y-=uRun;' : ''}vec2 q=p*2.1+uTime*vec2(.35,.22),k=p*5.3-uTime*vec2(.2,.41);return (vec2(vnoise(q),vnoise(q+31.7))-.5)*s+(vec2(vnoise(k),vnoise(k+11.3))-.5)*s*.7;}
       vec2 rings(vec2 p){vec2 sum=vec2(0.);for(int i=0;i<2;i++){vec2 c=floor(p*2.6+float(i)*.5),f=fract(p*2.6+float(i)*.5)-.5;vec2 h=hash22(c+float(i)*17.);float life=fract(uTime*1.3+h.x),on=step(h.y,uRain*.8);vec2 d=f-(h-.5)*.4;float l=length(d);sum+=normalize(d+1e-4)*sin((l-life*.5)*46.)*exp(-pow((l-life*.5)*13.,2.))*(1.-life)*on;}return sum*.22;}`)
       .replace('#include <normal_fragment_maps>', 'vec2 slopeW=lap(vSpot.xz)*(1.-uSeason.w)+rings(vSpot.xz);normal=normalize((viewMatrix*vec4(normalize(vec3(slopeW.x,1.,slopeW.y)),0.)).xyz);')
       .replace('#include <opaque_fragment>', 'float slant=1.-abs(dot(normalize(vViewPosition),normal));diffuseColor.a=mix(.62,.97,pow(slant,3.));float ice=smoothstep(.55,.9,uSeason.w);outgoingLight=mix(outgoingLight,outgoingLight*.5+vec3(.32,.37,.42)*(reflectedLight.indirectDiffuse.g*3.+.02),ice*.6);diffuseColor.a=mix(diffuseColor.a,.96,ice);\n#include <opaque_fragment>');

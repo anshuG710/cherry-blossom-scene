@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { riverX, riverWidth } from './landscape.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { riverX, riverWidth, waterAt, weir } from './landscape.js';
 import { shared, extend, matte, bakedNoise, hazeGLSL, hazeFor, hashGLSL, valleyGLSL } from './shared.js';
 import { build } from './performance.js';
 
@@ -17,10 +18,12 @@ function waveNormals(size = 256) {
   }
   const map = new THREE.DataTexture(data, size, size); map.wrapS = map.wrapT = THREE.RepeatWrapping; map.magFilter = THREE.LinearFilter; map.minFilter = THREE.LinearMipmapLinearFilter; map.generateMipmaps = true; map.anisotropy = 4; map.needsUpdate = true; return map;
 }
-function ribbon(columns, step, shape) {
-  const verts = [], uv = [], index = [], rows = Math.round((SOUTH - NORTH) / step), row = columns + 1;
-  for (let j = 0; j <= rows; j++) { const z = SOUTH - j * step, c = riverX(z), w = riverWidth(z);
-    for (let i = 0; i <= columns; i++) { const s = i / columns * 2 - 1; verts.push(c + s * w * shape.reach, shape.y(s, z), z); uv.push(s, z); }
+/** The river's whole length as two sheets that meet at the weir, the upper one as much higher as the weir holds it. */
+function ribbon(columns, step, shape) { return mergeGeometries([reach(columns, step, shape, weir.foot - .4, SOUTH, 0), reach(columns, step, shape, NORTH, weir.z + .02, weir.up - weir.down)]); }
+function reach(columns, wish, shape, north, south, lift) {
+  const verts = [], uv = [], index = [], rows = Math.round((south - north) / wish), step = (south - north) / rows, row = columns + 1;
+  for (let j = 0; j <= rows; j++) { const z = south - j * step, c = riverX(z), w = riverWidth(z);
+    for (let i = 0; i <= columns; i++) { const s = i / columns * 2 - 1; verts.push(c + s * w * shape.reach, shape.y(s, z) + lift, z); uv.push(s, z); }
     if (j < rows) for (let i = 0; i < columns; i++) { const a = j * row + i; index.push(a, a + 1, a + row, a + 1, a + row + 1, a + row); } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(index); g.computeVertexNormals(); return g;
 }
@@ -83,12 +86,12 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;varying float vAcross;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;vAcross=uv.x;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;varying float vAcross;uniform sampler2D waves,shingleC;uniform float flow;uniform float uTime;${hashGLSL}`)
       .replace('#include <map_fragment>', build.lite ? `
-        vec3 look=normalize(vWorld-cameraPosition);float depth=max(0.,${LEVEL}-vWorld.y),slant=clamp(1./max(.28,-look.y*.75+.25),1.,3.6);
+        vec3 look=normalize(vWorld-cameraPosition);float depth=max(0.,(vWorld.z<${(weir.z + 1).toFixed(2)}?${weir.up.toFixed(3)}:${LEVEL})-vWorld.y),slant=clamp(1./max(.28,-look.y*.75+.25),1.,3.6);
         vec4 moving=texture2D(waves,(vWorld.xz-vec2(0.,flow))*.21);vec2 wob=(moving.xy-.5)*depth*.42,p=vWorld.xz+wob-look.xz*depth*.25;
         vec3 stones=texture2D(map,p/1.7).rgb;stones=mix(stones,stones*vec3(.62,.72,.38),smoothstep(.45,.8,vnoise(p*.9+17.))*.7);
         float web=1.-abs(texture2D(waves,vWorld.xz*.36+wob*.8+uTime*vec2(.045,-.03)).b-.5)*2.;float caustic=pow(web,14.)*exp(-depth*.7)*smoothstep(.02,.25,depth)*.7;
         diffuseColor.rgb*=stones*(.9+3.*caustic)*exp(-vec3(1.55,.62,.74)*depth*slant);` : `
-        vec3 look=normalize(vWorld-cameraPosition);float depth=max(0.,${LEVEL}-vWorld.y),slant=clamp(1./max(.28,-look.y*.75+.25),1.,3.6);
+        vec3 look=normalize(vWorld-cameraPosition);float depth=max(0.,(vWorld.z<${(weir.z + 1).toFixed(2)}?${weir.up.toFixed(3)}:${LEVEL})-vWorld.y),slant=clamp(1./max(.28,-look.y*.75+.25),1.,3.6);
         // The surface above bends the view; approximate with the same moving waves.
         vec2 wob=(texture2D(waves,(vWorld.xz-vec2(0.,flow))*.21).xy-.5)*depth*.42;
         vec2 p=vWorld.xz+wob-look.xz*depth*.25;
@@ -151,7 +154,7 @@ export function makeRiver(scene, renderer, assets, stones, tier) {
       #include <colorspace_fragment>
       }` });
   const wakes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2).rotateY(Math.PI), wakeMaterial, stones.length), d = new THREE.Object3D();
-  stones.forEach(({ x, z, r }, i) => { d.position.set(x, LEVEL + .012, z + r * 2.0); d.rotation.set(0, Math.atan(.186 * Math.cos(z * .031 + .4) + .1782 * Math.cos(z * .081)), 0); d.scale.set(r * 4.4, 1, r * 5.6); d.updateMatrix(); wakes.setMatrixAt(i, d.matrix); });
+  stones.forEach(({ x, z, r }, i) => { d.position.set(x, waterAt(z) + .012, z + r * 2.0); d.rotation.set(0, Math.atan(.186 * Math.cos(z * .031 + .4) + .1782 * Math.cos(z * .081)), 0); d.scale.set(r * 4.4, 1, r * 5.6); d.updateMatrix(); wakes.setMatrixAt(i, d.matrix); });
   wakes.renderOrder = 2; wakes.layers.set(2); wakes.name = 'wakes'; scene.add(wakes);
 
   // ── Planar reflection, refreshed only when it needs to be ──

@@ -1,4 +1,5 @@
-import { terraces, paddies, offBund, channels, PADDY_BLOCK } from './village/plan.js';
+import { terraces, paddies, offBund, channels, PADDY_BLOCK, weir } from './village/plan.js';
+export { waterAt, weir } from './village/plan.js';
 // The shape of the walkable valley. Everything that stands on it, and the shaders in shared.js, agree on these curves.
 export const riverX = z => 5 + 6*Math.sin(z*.031+.4)+2.2*Math.sin(z*.081);
 export const riverWidth = z => 3.6 + 1.5*(Math.sin(z*.024+1)+1);
@@ -7,9 +8,14 @@ export const riverSlope = z => .186*Math.cos(z*.031+.4)+.1782*Math.cos(z*.081);
 const noise = (x,z) => Math.sin(x*.21+Math.sin(z*.13))*Math.cos(z*.19)+.45*Math.sin(x*.63+z*.37)+.18*Math.cos(x*1.4-z*.87);
 /** The valley floor as the river left it. */
 export function wildGround(x,z) {
-  const bank=Math.abs(x-riverX(z))-riverWidth(z);
-  return .22 + Math.min(1,Math.max(0,bank)*.35) * (1.25 + noise(x,z)*.52 + Math.max(0,-z-22)*.033);
+  const bank=Math.abs(x-riverX(z))-riverWidth(z),rise=Math.min(1,Math.max(0,bank)*.35),wild=1.25 + noise(x,z)*.52 + Math.max(0,-z-22)*.033,u=dammed(z);
+  return .22 + (u>0 ? rise*wild*(1-u)+(HELD+rise*over(wild-HELD,.35-Math.max(0,bank-6)*.17))*u : rise*wild);
 }
+/** Above the weir the river stands higher, and banks of earth hold it there until the valley floor has risen as far. */
+export const HELD = weir.up-weir.down, DAM = [weir.z+2.9,weir.z+.3];
+const dammed = z => { const t=Math.min(1,Math.max(0,(DAM[0]-z)/(DAM[0]-DAM[1]))); return t*t*(3-2*t); };
+/** The higher of two, without a crease where they cross. */
+const over = (a,b) => .5*(a+b+Math.sqrt((a-b)**2+.08));
 
 // ── What people made of it ───────────────────────────────────────────────────
 // Buildings, paddies and the plaza stand on cut-and-filled ground. The difference to the wild floor is kept as one map

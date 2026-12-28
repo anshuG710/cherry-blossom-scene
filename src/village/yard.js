@@ -2,18 +2,16 @@
 // pier, poles and wires, taps and hydrants. `at(place, make)` hands each maker a local pile standing on the ground.
 import { box, pipe, round, strand, paint, sign, crate, pot, timber, slab, turned, sweep, between, chance, THREE, thing, woodstack } from './build.js';
 import { bench, handcart } from './houses.js';
-import { sites, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, hydrants, pier, parkBenches, carts, slabs, toWorld, roadX } from './plan.js';
+import { sites, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, hydrants, pier, parkBenches, carts, slabs, toWorld, roadX, POLES, LINES, DROPS } from './plan.js';
 import { ground, brooks, slabTop, riverX, riverWidth } from '../landscape.js';
 import { build } from '../performance.js';
 import { HOMES } from './people.js';
 import { PIER } from '../navigation.js';
+import { buildWaterworks } from './waterworks.js';
 
 const PI = Math.PI, H2 = PI / 2;
-/** Poles carry power and telephone from the mill across the river and round the village. */
-export const POLES = [[-5.4, 33.2], [-14.8, 29.4], [-24.4, 29.8], [-31.6, 27.2], [16.6, 33.4], [28.4, 35.4], [37.6, 34.6], [38, 24.6], [37.4, 16.8], [46.4, 1.6], [42.4, -1.7], [48.6, -20.6], [47.8, -36.4], [46.2, 27.8], [44.6, 40]].map(([x, z]) => ({ x, z }));
-const LINES = [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [7, 13], [6, 14]], DROPS = [[1, 'kura'], [3, 'barn'], [8, 'workshop'], [9, 'store'], [9, 'hall'], [10, 'homeE1'], [10, 'school'], [12, 'homeE2'], [12, 'tank'], [13, 'clinic'], [6, 'firehouse'], [14, 'tower'], [14, 'recycling'], [0, 'mill']];
-/** Lamps along the ways, for those out after dark. */
-export const STREETLAMPS = [[37.4, 16.8], [38, 24.6], [37.6, 34.6], [44.6, 40], [46.4, 1.6], [42.8, -4.2], [48.6, -20.6], [28.4, 35.4], [-24.4, 29.8], [-14.8, 29.4], [-31.6, 27.2]];
+/** Lamps on some of the poles that carry the lines round the village (plan.js). */
+export const STREETLAMPS = [[37.4, 16.8], [38, 24.6], [37.6, 34.6], [44.6, 40], [46.4, 1.6], [42.8, -4.2], [48.6, -20.6], [28.4, 35.4], [-24.4, 29.8], [-14.8, 29.4], [-31.6, 27.2], [-13.8, -34.2], [-23, -26.8], [-22.8, -10.6], [-23.6, 5], [-22.6, 17.6], [13.4, -28.4], [18.8, -45.8], [23.4, -13.4]];
 
 
 export function makeYards(at, piles) {
@@ -71,6 +69,7 @@ export function makeYards(at, piles) {
     woodstack(f, -1.1, 0, -F - .42, 2.2 + (n % 3) * .4, .85 + (n % 2) * .3, PI); for (const q of [-1.35, 0, 1.35]) f.add('wood', timber(.07, 1.35, .07), -1.1 + q, .6, -F - .42); f.add('cladding', slab(3.1, .035, .7, .8), -1.1, 1.36, -F - .42, 0, -.14);
     for (const q of [0, .4]) thing(f, 'gas', F + .25, 0, -F + 1.1 + q, q * 5, 1.25, { tint: [.72, .78, .80] }); thing(f, 'broom', F - .4, 0, F + .16, .2, .95, { rx: -.12 }); if (n % 3 === 0) { thing(f, 'tub', F - 1.1, 0, F + .5, 1, 1); thing(f, 'can', F - .55, 0, F + .62, n, 1.1); } if (n % 3 === 1) { thing(f, 'basket', F - 1.0, 0, F + .5, n, 1.5); thing(f, 'hoe', F - .75, 0, F + .18, 0, 1.4, { rx: -.12 }); } if (n % 3 === 2) { thing(f, 'bucket', F - .9, 0, F + .5, 1, .95); thing(f, 'spade', F - .6, 0, F + .17, 0, 1.1, { rx: -.1 }); thing(f, 'long-bench', -F + 1.1, 0, F + .45, 0, [1.05, .9, .9]); }
     if (n % 3 === 0) { c.add('stone', slab(.5, .5, .5), F + .4, .1, -F + .4); c.add('wood', timber(.35, .8, .4), F + .4, .6, -F + .4); c.add('tile', round([[.42, 0], [.1, .2], [0, .22]], '#474c55', 4).rotateY(PI / 4), F + .4, 1.0, -F + .4); } }); });
+  buildWaterworks(add);
   // The mill's flume brings the race to the wheel.
   { const s = sites.mill, a = toWorld(s, .5, -s.d / 2 - 1.05), y = ground(s.x, s.z) + 2.6; const from = [a.x - .1, y + .22, a.z - 9]; add('grey', sweep([[-.34, .32], [-.3, .32], [-.3, .03], [.3, .03], [.3, .32], [.34, .32], [.34, -.02], [-.34, -.02]].reverse(), [from, [a.x, y + .1, a.z - 4], [a.x, y, a.z - .55]])); for (let i = 0; i < 4; i++) { const z = a.z - 1.6 - i * 2.4, x = a.x, g = ground(x, z); for (const q of [-1, 1]) add('wood', timber(.12, y - g + .5, .12).translate(x + q * .38, (y + g) / 2 - .2, z)); add('wood', timber(.95, .1, .1).translate(x, y - .06, z)); } }
   for (const cart of carts) at(cart, c => handcart(c, 0, 0, 0));

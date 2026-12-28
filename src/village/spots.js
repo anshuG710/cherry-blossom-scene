@@ -1,5 +1,5 @@
 // Every place someone can go to, with a gate that feet can reach and the spots inside it.
-import { sites, doorOf, toWorld, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, pier, parkBenches, hydrants, roadX } from './plan.js';
+import { sites, doorOf, toWorld, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, pier, parkBenches, hydrants, roadX, waterworks } from './plan.js';
 import { benchPlaces, torii, secondTree } from '../places.js';
 import { canWalk } from '../navigation.js';
 import { findPath, pathLength } from './paths.js';
@@ -46,6 +46,8 @@ export function places() {
   add('stalls', 'Market stalls', { x: 41.4, z: 6.8 }, stalls.flatMap((s, i) => [{ ...toWorld(s, 0, -1.0), turn: s.angle, pose: 'stand', tag: 'seller', n: i }, { ...toWorld(s, -.5, 1.0), turn: s.angle + N, pose: 'stand', tag: 'buyer' }, { ...toWorld(s, .6, 1.1), turn: s.angle + N, pose: 'stand', tag: 'buyer' }]));
   for (const p of taps) { const front = toWorld(p, 0, .8); add(p.id, p.id === 'tapE' ? 'Drinking fountain by the square' : 'Drinking fountain by the west lane', toWorld(p, 0, 1.4), [{ ...front, turn: p.angle + N, pose: 'reach', tag: 'drink' }]); }
   add('pier', 'Fishing pier', { x: pier.from + .3, z: pier.z }, [{ x: pier.to - .8, z: pier.z, turn: E, pose: 'fish', tag: 'fish' }, { x: pier.to - 2.6, z: pier.z - .3, turn: N, pose: 'fish', tag: 'fish' }]);
+  { const { intake, basin, forebay } = waterworks; add('intake', 'The weir and its intake', { x: -9.6, z: -55.2 }, [{ x: intake.x + .5, z: intake.z - 1.5, turn: .35, pose: 'rake', tag: 'rack' }, { x: basin.x - 2, z: basin.z + 1.4, turn: E, pose: 'fork', tag: 'silt' }, { x: basin.x - 2, z: basin.z - 1.2, turn: E, pose: 'fork', tag: 'silt' }, { x: basin.x - 2, z: basin.z - 3, turn: E, pose: 'hoe', tag: 'silt' }, { x: -6.2, z: -55.6, turn: 1.2, pose: 'stand', tag: 'look' }]);
+    add('forebay', 'The forebay', { x: forebay.x - 2.9, z: forebay.z + .4 }, [{ x: forebay.x - 1.95, z: forebay.z + 1.1, turn: E, pose: 'rake', tag: 'rack' }, { x: forebay.x - 1.95, z: forebay.z - .9, turn: E, pose: 'reach', tag: 'gate' }, { x: -10.1, z: -43.6, turn: E, pose: 'fork', tag: 'silt' }, { x: -9.3, z: -45.9, turn: E, pose: 'fork', tag: 'silt' }]); }
   add('torii', 'Shrine gate', { x: torii.x, z: torii.z + 2.2 }, [{ x: torii.x - .5, z: torii.z + 1.4, turn: N, pose: 'pray', tag: 'pray' }, { x: torii.x + .6, z: torii.z + 1.7, turn: N, pose: 'pray', tag: 'pray' }]);
   parkBenches.forEach((b, i) => { const s = Math.sin(b.angle), c = Math.cos(b.angle); add(`seat${i}`, 'A bench', { x: b.x + s * 1, z: b.z + c * 1 }, [-.42, .42].map(o => ({ x: b.x + c * o + s * .02, z: b.z - s * o + c * .02, turn: b.angle, pose: 'sit', tag: 'sit' }))); });
   add('blossoms', 'Under the river cherry', { x: secondTree.x - 2.6, z: secondTree.z + 1 }, [{ x: secondTree.x - 2.4, z: secondTree.z + 1.2, turn: E, pose: 'stand', tag: 'look' }, { x: secondTree.x - 2.7, z: secondTree.z, turn: E, pose: 'stand', tag: 'look' }]);

@@ -3,7 +3,7 @@ import { ground, earth, riverX, riverWidth } from './landscape.js';
 import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { build } from './performance.js';
-import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken, PADDY_BLOCK } from './village/plan.js';
+import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, taps, taken, waterBoxes, PADDY_BLOCK } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
 const SIZE = 1228.8, CX = 0, CZ = -90;
@@ -55,7 +55,7 @@ export function groundPlan() {
     for (const s of Object.values(sites)) if (!hutPlaces.some(h => h.x === s.x) && s.kind !== 'temple') pad(s.x, s.z, s.w + .5, s.d + .5, s.angle);
     for (const p of [...paddies, ...plots, pond]) pad(p.x, p.z, p.w - .4, p.d - .4, 0); for (const b of channels) line(b.line, b.width + .5);
     pad(compost.x, compost.z, compost.w, compost.d, 0); pad(woodyard.x, woodyard.z, woodyard.w * .8, woodyard.d * .7, woodyard.angle); pad(reedbed.x, reedbed.z, reedbed.w - 1, reedbed.d - 1, 0);
-    for (const s of stalls) pad(s.x, s.z + .6, 2.9, 2.6, s.angle); for (const t of taps) disc(t.x, t.z, 1.1);
+    for (const b of waterBoxes) pad(b.x, b.z, b.w, b.d, b.angle); for (const s of stalls) pad(s.x, s.z + .6, 2.9, 2.6, s.angle); for (const t of taps) disc(t.x, t.z, 1.1);
     c.globalAlpha = .62; pad(playground.x + 1.6, playground.z + 1, 6.4, 9, 0); c.globalAlpha = 1; disc(sites.barn.x + 5, sites.barn.z, 2.6, .8); disc(pasture.x + 8, pasture.z - 4.4, 2.2, .7); disc(sites.coop.x + .4, sites.coop.z + 2.6, 2.4, .8);
   };
   const built = () => {
@@ -342,7 +342,7 @@ export function makeLand(scene, assets, tier) {
     if (z > 34 && Math.abs(x + 6) < 34 || taken(x, z, 4)) continue; add(x, z, range(.6, .95), true); n++;
   }
   // Rows of cherry line both banks up the valley, as they do along Japanese rivers.
-  for (let z = -52; z > -160; z -= 6.3) for (const side of [-1, 1]) { if (side > 0 && z > -62) continue; const zz = z + range(-1.5, 1.5), x = riverX(zz) + side * (riverWidth(zz) + range(4.4, 6.5)), h = range(7, 9.6); leafy.push({ x, y: height(x, zz) - .15, z: zz, height: h, width: h * range(1.12, 1.3), turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] }); }
+  for (let z = -52; z > -160; z -= 6.3) for (const side of [-1, 1]) { if (side > 0 && z > -62) continue; const zz = z + range(-1.5, 1.5), x = riverX(zz) + side * (riverWidth(zz) + range(4.4, 6.5)), h = range(7, 9.6), width = h * range(1.12, 1.3), turn = range(0, 6.28), row = 4 + Math.floor(rand() * 3); if (zz > -60) continue; leafy.push({ x, y: height(x, zz) - .15, z: zz, height: h, width, turn, row, tint: [1.06, 1, 1.02] }); }
   for (const [x, z, h] of [[-45, -34, 8.5], [-46.6, -19.4, 7.6], [-31, 27.6, 7.4], [39, -28.4, 8], [42.6, -21.4, 8.6], [plaza.tree.x, plaza.tree.z, 8.6], [-29, 46.4, 8.4], [29.6, 36, 8.6], [36, -66, 8.8], [-43, -70, 8.2]]) leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] });
   leafy.splice(leafy.findIndex(t => t.x === plaza.tree.x), 1);                 // the square has a whole tree of its own, see cherry.js
   // Clipped shrubs in the garden and around the homes: the same photographed foliage, sunk to its crown.

@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
 import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
-import { sites, furniture, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, carts, parkBenches, siteAt } from './village/plan.js';
+import { sites, furniture, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, compost, orchard, hives, pier, slabs, carts, parkBenches, waterBoxes, POLES, siteAt } from './village/plan.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
 
@@ -40,6 +40,8 @@ function openGround(x, z) {
   for (const s of RAMPS) { const p = toLocal(s, x, z), up = p.z - s.d / 2 - .1; if (up > 0 && up < s.ramp.long && Math.abs(Math.abs(p.x - s.ramp.x) - s.ramp.wide / 2) < .16) return false; }
   for (const p of paddies) if (within(p, x, z, -.2)) return false;
   { const { off, width } = brookNear(x, z); if (off < width / 2 + .12 && !slabs.some(s => within(s, x, z, .02))) return false; }
+  for (const b of waterBoxes) if (within(b, x, z, .18)) return false;
+  for (const p of POLES) if (Math.abs(x - p.x) < .32 && Math.abs(z - p.z) < .32) return false;
   if (within(pond, x, z, .2) || within(reedbed, x, z, -.3) || within(compost, x, z)) return false;
   { const p = toLocal(pasture, x, z), ex = Math.abs(p.x) - pasture.w / 2, ez = Math.abs(p.z) - pasture.d / 2; if (Math.max(ex, ez) > -.3 && Math.max(ex, ez) < .3 && !(ex > -.3 && p.x > 0 && Math.abs(p.z + 4.4) < 1.2)) return false; }
   if (Math.hypot(x - plaza.tree.x, z - plaza.tree.z) < 1.1) return false;

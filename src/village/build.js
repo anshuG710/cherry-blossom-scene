@@ -43,14 +43,14 @@ export function villageMaterials() {
 }
 
 // ── Signs ────────────────────────────────────────────────────────────────────
-const WORDS = ['よろづ屋', '診療所', '山里学校', '公民館', '消防団', 'バスのりば', '資源回収', '木工・鍛冶', '水車小屋', '郵便', '朝市', '飲める水', 'お知らせ', '火の用心', '給水塔', '米倉'];
+const WORDS = ['よろづ屋', '診療所', '山里学校', '公民館', '消防団', 'バスのりば', '資源回収', '木工・鍛冶', '水車小屋', '郵便', '朝市', '飲める水', 'お知らせ', '火の用心', '給水塔', '米倉', '水力発電所', '野菜', '果物', '鮮魚', '茶店', '竹細工', '鍛冶', '物々交換', 'शिव मन्दिर', 'ॐ', 'चिया', '本日休', '干物', '豆腐・味噌', '蜂蜜', '卵と乳'];
 function signSheet() {
-  if (typeof document === 'undefined') return null; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 1024; g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 1024);
-  g.textAlign = 'center'; g.textBaseline = 'middle'; WORDS.forEach((word, i) => { const x = (i % 2) * 256 + 128, y = Math.floor(i / 2) * 128 + 64; g.fillStyle = '#17120e'; let size = 74; do g.font = `600 ${size -= 4}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP",serif`; while (g.measureText(word).width > 236); g.fillText(word, x, y + 4); });
+  if (typeof document === 'undefined') return null; const c = document.createElement('canvas'), g = c.getContext('2d'); c.width = 512; c.height = 2048; g.fillStyle = '#fff'; g.fillRect(0, 0, 512, 2048);
+  g.textAlign = 'center'; g.textBaseline = 'middle'; WORDS.forEach((word, i) => { const x = (i % 2) * 256 + 128, y = Math.floor(i / 2) * 128 + 64; g.fillStyle = '#17120e'; let size = 74; do g.font = `600 ${size -= 4}px "Hiragino Mincho ProN","Yu Mincho","Noto Serif JP","Noto Serif CJK JP","Noto Serif Devanagari","Kohinoor Devanagari","Nirmala UI",serif`; while (g.measureText(word).width > 236); g.fillText(word, x, y + 4); });
   const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4; return map;
 }
 /** A board with a word on it, painted `color`; the writing is dark on light, or the other way round where the board is dark. */
-export function sign(word, w, h, color = '#d9c7a2') { const g = new THREE.PlaneGeometry(w, h), i = Math.max(0, WORDS.indexOf(word)), uv = g.attributes.uv; for (let k = 0; k < 4; k++) uv.setXY(k, ((i % 2) + uv.getX(k)) / 2, 1 - (Math.floor(i / 2) + 1 - uv.getY(k)) / 8); return paint(g, color, 0); }
+export function sign(word, w, h, color = '#d9c7a2') { const g = new THREE.PlaneGeometry(w, h), i = Math.max(0, WORDS.indexOf(word)), uv = g.attributes.uv; for (let k = 0; k < 4; k++) uv.setXY(k, ((i % 2) + uv.getX(k)) / 2, 1 - (Math.floor(i / 2) + 1 - uv.getY(k)) / 16); return paint(g, color, 0); }
 
 // ── Walls ────────────────────────────────────────────────────────────────────
 /** A wall from one corner to the next with holes left for doors and windows: [from, to, sill, head] along its length. */
@@ -70,13 +70,13 @@ export function windowIn(c, f, x, y, z, w, h, { ry = 0, bars = 2, rows = 2, shad
 
 // ── Roofs ────────────────────────────────────────────────────────────────────
 /** Ridge along x. `top` is the height of the walls, `rise` of the ridge above them. Gives back a way to lay things on the slope. */
-export function gable(c, { w, d, top, rise, over = .75, end = .5, kind = 'tile', ends = 'plaster', x = 0, z = 0, sag = .04, color = '#7b8a86' }) {
+export function gable(c, { w, d, top, rise, over = .75, end = .5, kind = 'tile', ends = 'plaster', x = 0, z = 0, sag = .04, color = '#7b8a86', rusty = 1 }) {
   const Z = d / 2 + over, X = w / 2 + end, s = rise / (d / 2), H = t => top + .16 + rise - s * Z * t - sag * rise * Math.sin(Math.PI * t), slope = { half: () => X, at: t => [H(t), Z * t] }, put = (name, g) => c.add(name, g, x, 0, z);
   for (const turn of [0, Math.PI]) {
     if (kind === 'tile') { put('tile', tiledSlope({ ...slope, tile: .33, course: .37, detail: 4 }).rotateY(turn)); }
     else {
       const N = Math.round(X * 2 / .19), T = 4, position = [], color_ = [], uv = [], index = []; C.set(color);
-      for (let j = 0; j <= T; j++) for (let i = 0; i <= N * 2; i++) { const t = j / T, px = -X + i / (N * 2) * X * 2, sheet = Math.floor((px + X) / .76), tone = .8 + .35 * (Math.sin(sheet * 12.9 + turn) * .5 + .5), rust = Math.max(0, Math.sin(sheet * 5.1 + turn * 2) - .55) * (.4 + t); position.push(px, H(t) + (i % 2 ? .016 : -.012), Z * t); uv.push(px, t); color_.push(C.r * tone + rust * .22, C.g * tone * (1 - rust * .5), C.b * tone * (1 - rust * .7)); }
+      for (let j = 0; j <= T; j++) for (let i = 0; i <= N * 2; i++) { const t = j / T, px = -X + i / (N * 2) * X * 2, sheet = Math.floor((px + X) / .76), tone = .8 + .35 * (Math.sin(sheet * 12.9 + turn) * .5 + .5), rust = Math.max(0, Math.sin(sheet * 5.1 + turn * 2) - .55) * (.4 + t) * rusty; position.push(px, H(t) + (i % 2 ? .016 : -.012), Z * t); uv.push(px, t); color_.push(C.r * tone + rust * .22, C.g * tone * (1 - rust * .5), C.b * tone * (1 - rust * .7)); }
       for (let j = 0; j < T; j++) for (let i = 0; i < N * 2; i++) { const a = j * (N * 2 + 1) + i, b = a + N * 2 + 1; index.push(a, b, a + 1, a + 1, b, b + 1); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('color', new THREE.Float32BufferAttribute(color_, 3)); g.setIndex(index); g.computeVertexNormals(); put('tin', g.rotateY(turn));
     }

@@ -26,10 +26,12 @@ export function createWorld(seed = 20250404, saved = null) {
   };
   w.market.stock.woodyard = { wood: 260 }; for (const h of homes) w.market.stock[h.id].wood = 24;
   w.tell = (text, tone = '') => { w.news.unshift({ t: w.t, text, tone }); w.news.length = Math.min(w.news.length, 24); }; w.note = (p, text) => { p.log.unshift({ t: w.t, text }); p.log.length = Math.min(p.log.length, 6); }; w.earn = (to, yen, why) => pay(w.market, 'outside', to, yen, why);
-  if (saved?.v === SAVE) { for (const k of KEPT) if (k in saved) w[k] = saved[k]; chance.state.seed = saved.seed; for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); } }
+  if (saved?.v === SAVE) { for (const k of KEPT) if (k in saved) w[k] = grown(w[k], saved[k]); chance.state.seed = saved.seed; for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); } }
   w.now = moment(w.t); w.signs = seasonSigns(w.now.turn); w.festival = festivalOf(w); w.minuteAt = Math.floor(w.t); if (!saved) w.tell('The first cherries are open. There is frost some nights still, and nine paddies to turn.');
   w.advance = minutes => advance(w, minutes); w.jump = minutes => { w.t += minutes; w.minuteAt = Math.floor(w.t); if (w.bus.next) w.bus.next += minutes; }; w.save = () => save(w); w.sums = () => sums(w); return w;
 }
+/** A village saved before something was built gets it the next time it is opened. */
+const plain = v => v && typeof v === 'object' && !Array.isArray(v), grown = (fresh, old) => { if (plain(fresh) && plain(old)) for (const k in fresh) old[k] = k in old ? grown(fresh[k], old[k]) : fresh[k]; return old; };
 function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden }) => ({ id, x, z, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden })) }; }
 
 function festivalOf(w) {
@@ -69,6 +71,7 @@ function hour(w) {
 function day(w) {
   const { now, market: m, land } = w, y = now.yearDay; dayHerd(w.herd, w, now, w.dice); w.herd.checked = false; spoil(m, 1, land.compost); reprice(m); w.festival = festivalOf(w);
   // Money in from outside is what a hill village really lives on: pensions, support for terraced farming, and the grant every district gets.
+  for (const h of w.homes) w.works.plant.dues[h.id] = (w.works.plant.dues[h.id] ?? 0) + .2;
   pay(m, 'outside', 'village', 36000, 'district grant'); for (const p of w.people) { if (p.age >= 65) pay(m, 'outside', p.home, 2700, 'pension'); if (isChild(p)) pay(m, 'outside', p.home, 500, 'child allowance'); if (['rice', 'veg', 'herd', 'forest'].includes(p.job)) pay(m, 'outside', p.home, 1500, 'support for hillside farming'); const wage = WAGES[p.job]; if (wage && !now.rest) { const by = ['rice', 'veg', 'herd'].includes(p.job) ? 'coop' : ['carpenter', 'smith'].includes(p.job) ? 'workshop' : p.job === 'cook' ? 'hall' : p.job === 'fisher' ? 'village' : 'village'; const paid = pay(m, by, p.home, wage, 'wages'); pay(m, p.home, 'village', paid * .1, 'local tax'); } }
   pay(m, 'shop', 'sato', clamp((m.money.shop - 280000) * .1, 1500, 9000), 'takings'); for (const h of w.homes) { pay(m, h.id, 'village', 260 + h.members.length * 60, 'water and power'); pay(m, h.id, 'outside', Math.max(0, m.money[h.id] - 40000 - h.members.length * 12000) * .03, 'clothes, books and tickets'); } if (m.money.coop < 300000) pay(m, 'village', 'coop', Math.max(0, m.money.village - 500000) * .3, 'support for the co-op'); if (m.money.hall < 20000) pay(m, 'village', 'hall', 20000, 'the hall'); if (m.money.workshop < 60000) pay(m, 'village', 'workshop', 40000, 'repairs to village buildings');
   for (const f of Object.values(land.fields)) if (f.stage === 'stubble' && y >= 26) f.stage = 'fallow';

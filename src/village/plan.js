@@ -39,7 +39,9 @@ export const sites = {
     spots: [spot(-.9, -.15, 0, 'sit', 'wait'), spot(0, -.15, 0, 'sit', 'wait'), spot(.9, -.15, 0, 'sit', 'wait'), spot(0, 1.5, 0, 'stand', 'wait')] },
   recycling: { name: 'Recycling station', kind: 'waste', gap: [-2.3, 2.3], x: 33.5, z: 42, angle: E, w: 5, d: 3.4, floor: .05, open: true, load: .05,
     spots: [spot(-1.2, 1.4, N, 'reach', 'drop'), spot(1.2, 1.4, N, 'reach', 'drop')] },
-  mill: { name: 'Water mill and micro-hydro', kind: 'mill', gap: [-1.1, 1.1], x: .3, z: 29.5, angle: W, w: 6, d: 5, floor: .3, open: true, load: .1, vital: true,
+  hydro: { name: 'Hydropower station', kind: 'power', gap: [-2.7, 2.7], door: 1.3, x: -9, z: -29.6, angle: W, w: 6.4, d: 4.8, level: .98, floor: .16, open: true, load: .25, vital: true,
+    spots: [spot(-1.9, 1.35, N, 'reach', 'work'), spot(.4, 1.55, N, 'reach', 'work'), spot(2.05, -.35, N, 'reach', 'meter')] },
+  mill: { name: 'Water mill', kind: 'mill', gap: [-1.1, 1.1], x: .3, z: 29.5, angle: W, w: 6, d: 5, floor: .3, open: true, load: .1, vital: true,
     spots: [spot(-1.2, 0, N, 'reach', 'work'), spot(1.3, .6, W, 'stand', 'work')] },
   kura: { name: 'Co-op storehouse', kind: 'kura', x: -19.5, z: 25.4, angle: N, w: 6, d: 5, floor: .35, load: .1,
     spots: [spot(0, 3.3, N, 'reach', 'load'), spot(1.4, 3.3, N, 'reach', 'load')] },
@@ -75,7 +77,7 @@ export const furniture = {
   clinic: [[-3.6, -1.7, .95, 2], [-2.45, -1.75, 1.3, .6], [-4.05, .1, .5, .9], [2.7, .65, 2.7, .58], [2.75, -3.2, 3.2, .35], [4.25, -1.6, .35, 1.7], ...[-.6, .4, 1.4].map(x => [x, 1.75, .45, .45])],
   school: [[-5.35, -1.5, .6, 1.1], ...[-2.4, -.8, .8, 2.4].flatMap(x => [-1.2, .8].map(z => [x - .42, z, .52, .74])), [4.6, -3.2, 3, .35], [6.2, -2.2, .4, 1.9], [6.2, .1, .4, 1]],
   firehouse: [[0, -.5, 1.6, 3.4], [2.4, -2.7, 1, .35]], mill: [[-1.2, -1.05, 1.5, 1.4], [.5, -1.4, .7, 2], [2.2, -1.3, .9, .6], [2.45, -2.2, .8, .3], [-1.9, 1.6, 1.5, .7]],
-  barn: [[-2.5, -2.2, 3.7, 2.5], [3.5, -2, 2.2, 2.7], [1.8, -1.4, 1.3, 1.3], [-1.8, 1, .8, .5], [3.8, 2.4, 1.4, .6]], recycling: [[0, -.95, 4.9, .75]], homeE1: HOUSEHOLD, homeE2: HOUSEHOLD,
+  barn: [[-2.5, -2.2, 3.7, 2.5], [3.5, -2, 2.2, 2.7], [1.8, -1.4, 1.3, 1.3], [-1.8, 1, .8, .5], [3.8, 2.4, 1.4, .6]], recycling: [[0, -.95, 4.9, .75]], hydro: [[-1.9, -.35, 1.35, 1.75], [-.55, .42, 1.6, .5], [.45, .42, 1, .9], [2.05, -1.75, 2, .5], [2.88, 1.02, .42, 1.6]], homeE1: HOUSEHOLD, homeE2: HOUSEHOLD,
 };
 
 // ── Working land ─────────────────────────────────────────────────────────────
@@ -104,6 +106,35 @@ export const pier = { x: 4.8, z: 39.4, from: 1.6, to: 8.2 };
 export const carts = [{ x: 40.2, z: 6.6, angle: .7 }, { x: -30.8, z: 33.6, angle: 2.2 }, { x: -36.2, z: 45.6, angle: 1.1 }];
 export const parkBenches = [{ x: 40.1, z: 15.2, angle: 2.3 }, { x: 46.8, z: 14.8, angle: -2.2 }, { x: 46.6, z: 8.8, angle: -.9 }, { x: 39.8, z: 9.4, angle: .8 }, { x: -29.6, z: 21.8, angle: -2 }, { x: 40.4, z: -18, angle: 1.4 }];
 
+// ── Water power ──────────────────────────────────────────────────────────────
+// A stone weir holds the river back. Above it the water stands high enough to be led along the west bank, past a rack
+// and a settling basin, down a stone canal to the forebay; a steel pipe drops it from there into the turbine.
+/** `up` and `down` are the river's levels above and below the weir, z its crest; the face slopes down to `foot`. */
+export const weir = { z: -51.6, foot: -48.6, up: 2.9, down: .19, sill: 2.72 };
+export const waterAt = z => z < weir.z + .2 ? weir.up : weir.down;
+/** Stonework that carries water beside the river: inner width across, and the water's height where it matters. */
+export const waterworks = {
+  intake: { x: -4.55, z: -53.4, angle: E, w: 1.3, d: 2.4, water: 2.88 },
+  basin: { x: -7.1, z: -50.9, angle: 0, w: 2.2, d: 7, water: 2.86 },
+  canal: { width: .95, water: [2.85, 2.76], line: [[-7.2, -47.4], [-7.9, -44.4], [-8.7, -41.6]] },
+  forebay: { x: -9, z: -39.4, angle: 0, w: 2.7, d: 4.2, water: 2.75 },
+  penstock: { x: -8.66, from: [-37.2, 1.98], to: [-32.9, 1.32], r: .36 },
+  tailrace: { x: -5.6, z: -31.5, w: 1.35 },
+};
+const WALL = .26;
+/** The same as plain boxes of ground that nobody can stand on. */
+export const waterBoxes = [
+  { ...waterworks.basin, w: waterworks.basin.w + WALL * 2, d: waterworks.basin.d + WALL * 2 }, { ...waterworks.forebay, w: waterworks.forebay.w + WALL * 2, d: waterworks.forebay.d + WALL * 2 },
+  ...waterworks.canal.line.slice(1).map(([bx, bz], i) => { const [ax, az] = waterworks.canal.line[i]; return { x: (ax + bx) / 2, z: (az + bz) / 2, angle: Math.atan2(bx - ax, bz - az), w: waterworks.canal.width + WALL * 2, d: Math.hypot(bx - ax, bz - az) + .3 }; }),
+  { x: waterworks.penstock.x, z: -35.1, angle: 0, w: 1.0, d: 4.6 },
+];
+/** Wooden poles that carry the lines, and which of them are joined. The first of the second row stands by the powerhouse. */
+export const POLES = [[-5.4, 33.2], [-14.8, 29.4], [-24.4, 29.8], [-31.6, 27.2], [16.6, 33.4], [28.4, 35.4], [37.6, 34.6], [38, 24.6], [37.4, 16.8], [46.4, 1.6], [42.4, -1.7], [48.6, -20.6], [47.8, -36.4], [46.2, 27.8], [44.6, 40],
+  [-13.8, -34.2], [-20.6, -42.6], [-23, -26.8], [-22.8, -10.6], [-23.6, 5], [-22.6, 17.6], [13.4, -28.4], [18.8, -45.8], [23.4, -13.4]].map(([x, z]) => ({ x, z }));
+export const LINES = [[0, 1], [1, 2], [2, 3], [0, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 12], [7, 13], [6, 14], [15, 16], [15, 17], [17, 18], [18, 19], [19, 20], [20, 2], [15, 21], [21, 22], [21, 23], [23, 10]];
+/** Which pole feeds which building. */
+export const DROPS = [[1, 'kura'], [3, 'barn'], [8, 'workshop'], [9, 'store'], [9, 'hall'], [10, 'homeE1'], [10, 'school'], [12, 'homeE2'], [12, 'tank'], [13, 'clinic'], [6, 'firehouse'], [14, 'tower'], [14, 'recycling'], [0, 'mill'], [15, 'hydro'], [16, 'hut3'], [16, 'hut2'], [17, 'hut1'], [18, 'house'], [22, 'hut6'], [22, 'hut5'], [23, 'hut4']];
+
 // ── Ways ─────────────────────────────────────────────────────────────────────
 // Feet choose the ways here, not a ruler: each is a loose line that joins doors, water, work and company.
 const jog = (points, sway = .5) => points.flatMap((p, i) => { const q = points[i + 1]; if (!q) return [p]; const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / 4)), l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return Array.from({ length: n }, (_, k) => { const t = k / n, off = Math.sin(t * Math.PI) * sway * Math.sin(p[0] * 1.7 + p[1]); return [p[0] + (q[0] - p[0]) * t - (q[1] - p[1]) / l * off, p[1] + (q[1] - p[1]) * t + (q[0] - p[0]) / l * off]; }); });
@@ -121,6 +152,7 @@ export const ways = [
   { width: 1.3, line: jog([[-28.2, 23], [-30.6, 30], [-33, 31]]) }, { width: 1.1, line: jog([[-30.6, 30], [-33.2, 38.6], [-33.8, 41.4]]) }, { width: 1, line: jog([[-32.4, 35], [-29.6, 40]], .1) },
   { width: .8, line: jog([[-23.6, 9.2], [-29.4, 9.2]], .2) }, { width: .7, line: [[-29.5, -14.4], [-29.5, 21]] }, { width: .55, line: [[-29.5, 9.2], [-62, 9.2]] }, { width: .55, line: [[-29.5, -2.4], [-62, -2.4]] }, { width: .55, line: [[-40.5, -14], [-40.5, 20.8]] },
   { width: 1, line: jog([[-28.6, -14], [-29.5, -13]], .1) }, { width: .9, line: jog([[-32.6, -26], [-41, -25], [-48, -26.6]], .8) }, { width: 1, line: jog([[-39.4, -38], [-46, -42], [-50.6, -45]], .8) }, { width: 1, line: jog([[-26, -50], [-32, -52.6], [-36, -54.4]]) },
+  { width: 1.3, line: jog([[-25.2, -29.4], [-18, -30.8], [-12.9, -28.4]]) }, { width: .9, line: jog([[-13, -29.6], [-12.2, -38.6], [-10.6, -46.4], [-9.8, -55], [-5, -55.9]], .3) },          // to the powerhouse, and on along the canal
 ];
 /** How far outside a paddy's bund a spot is; below zero is in the paddy. The bund runs along zero, round at the corners. */
 export const offBund = (p, x, z) => { const a = Math.abs(x - p.x) - p.w / 2 + .33, b = Math.abs(z - p.z) - p.d / 2 + .33; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - .45; };
@@ -137,7 +169,9 @@ export const slabs = [[-51.5, -2.4, 0], [-51.5, 9.2, 0], [-46, 21.12, E], [-40.5
 // Every building stands on a cut-and-filled terrace, as farmhouses on a slope do. Without a level the pad takes the mean height.
 const pad = (s, extra = 1.1, soft = 3) => ({ x: s.x, z: s.z, angle: s.angle ?? 0, w: s.w + extra * 2, d: s.d + extra * 2, soft, level: s.level });
 export const terraces = [
-  ...['store', 'workshop', 'hall', 'clinic', 'school', 'firehouse', 'recycling', 'mill', 'kura', 'barn', 'coop', 'tank', 'tower', 'homeE1', 'homeE2'].map(id => pad(sites[id], id === 'mill' ? .5 : 1.2)),
+  ...['store', 'workshop', 'hall', 'clinic', 'school', 'firehouse', 'recycling', 'mill', 'kura', 'barn', 'coop', 'tank', 'tower', 'homeE1', 'homeE2'].map(id => pad(sites[id], id === 'mill' ? .5 : 1.2)), pad(sites.hydro, 1, 2.6),
+  { x: -7.1, z: -50.9, angle: 0, w: 3.4, d: 8.2, soft: 1.5, level: 2.5 }, { x: -7.7, z: -45, angle: -.22, w: 2.6, d: 6.4, soft: 1.6, level: 2.42 },          // a shelf for the settling basin and the canal
+  { x: -11.7, z: -39.5, angle: 0, w: 1.7, d: 4.4, soft: 1.5, level: 2.1 },                               // an earth bank to work the forebay from
   { x: plaza.x, z: plaza.z, angle: 0, w: 15, d: 15, soft: 5, level: 1.62 }, pad(playground, .4, 4), pad(sites.busstop, 1.4),
   { ...toWorld(sites.school, sites.school.ramp.x, sites.school.d / 2 + sites.school.ramp.long / 2), angle: sites.school.angle, w: 3.4, d: sites.school.ramp.long + .7, soft: 1.8, level: 1.6 },          // level ground where the school's ramp comes down
   ...paddies.map(p => ({ ...pad(p, .25, 1.6), level: p.level - .12 })), ...plots.map(p => pad(p, .3, 2)), pad(orchard, .5, 5), { ...pad(pasture, .5, 6), gentle: .55 },
@@ -153,7 +187,7 @@ export const fieldAt = (x, z, grow = 0) => fields.find(f => inside(f, x, z, grow
 const wayAt = (x, z, grow) => ways.some(({ line, width }) => { for (let i = 1; i < line.length; i++) { const [ax, az] = line[i - 1], [bx, bz] = line[i], dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1))); if (Math.hypot(x - ax - dx * t, z - az - dz * t) < width / 2 + grow) return true; } return false; });
 /** Is the village using this ground? Wild trees and boulders ask before they settle. */
 export function taken(x, z, grow = 1) {
-  return !!siteAt(x, z, grow) || !!fieldAt(x, z, grow) || [orchard, pasture, pond, reedbed, compost, woodyard, playground].some(s => inside(s, x, z, grow)) || Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + grow || wayAt(x, z, grow * .8) || (z > 44 && Math.abs(x - roadX(z)) < 2 + grow)
+  return !!siteAt(x, z, grow) || !!fieldAt(x, z, grow) || [orchard, pasture, pond, reedbed, compost, woodyard, playground, ...waterBoxes].some(s => inside(s, x, z, grow)) || Math.hypot(x - plaza.x, z - plaza.z) < plaza.r + grow || wayAt(x, z, grow * .8) || (z > 44 && Math.abs(x - roadX(z)) < 2 + grow)
     || channels.some(c => c.line.some(([a, b], i) => { const q = c.line[i + 1]; if (!q) return false; const t = Math.max(0, Math.min(1, ((x - a) * (q[0] - a) + (z - b) * (q[1] - b)) / ((q[0] - a) ** 2 + (q[1] - b) ** 2))); return Math.hypot(x - a - (q[0] - a) * t, z - b - (q[1] - b) * t) < grow + .3; }));
 }
 export { torii };

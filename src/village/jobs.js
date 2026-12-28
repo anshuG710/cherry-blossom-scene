@@ -4,6 +4,7 @@ import { clamp } from './random.js';
 import { CROPS, standing, nextCrop } from './soil.js';
 import { has, put, take, pay, GOODS } from './market.js';
 import { sites, paddies, plots } from './plan.js';
+import { start } from './plant.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const task = (score, label, ...steps) => ({ score, label, steps: steps.flat() });
@@ -14,6 +15,8 @@ function drop(w, p, to) { const c = p.carry; if (!c) return 0; p.carry = null; i
 const sell = (w, p, good, kg) => pay(w.market, 'coop', p.home, kg * w.market.price[good] * .72, `${GOODS[good].name ?? good} brought in`);
 const field = (w, s) => w.land.fields[s.at];
 const tooled = w => .55 + .45 * clamp(w.toolkit);
+/** Clear whatever is in the water's way, then go to the panel. */
+const revive = w => [...(w.wild.debris > .4 ? [step('intake', 'rack', 40, { act: 'rack', pose: 'hoe' })] : []), ...(w.works.plant.fine > .3 ? [step('forebay', 'rack', 24, { act: 'leafrack', pose: 'hoe' })] : []), step('hydro', 'meter', 12, { act: 'restart', pose: 'reach' })];
 /** Person-hours needed for one field. */
 const HOURS = { plough: 2.6, plant: 4.2, weed: 1.5, reap: 4.4, sow: 1.2, pick: 1.8, dress: .5 };
 const labour = (w, s, p, dt, hours) => dt / 60 / hours * tooled(w) * (p.age > 64 || p.age < 16 ? .6 : 1) * (.6 + .4 * p.needs.rest);
@@ -48,6 +51,11 @@ export const ACTS = {
   // River
   fish: { each(w, p, s, dt) { const x = w.wild, kg = dt * .016 * clamp((x.fish - 45) / 100) * (w.now.hour < 9.5 || w.now.hour > 16 ? 1.3 : .8); x.fish -= kg; p.carry = { good: 'fish', kg: load(p) + kg, kind: 'basket' }; w.market.made.fish = (w.market.made.fish ?? 0) + kg; return load(p) > 4; } },
   litter: { each(w, p, s, dt) { const x = w.wild; const got = Math.min(x.litter, dt * .0035); x.litter -= got; w.works.recycling += got * 20; return x.litter < .02; } },
+  // The power station: rakes, spades and a spanner keep the water coming.
+  leafrack: { each(w, p, s, dt) { const q = w.works.plant; q.fine = clamp(q.fine - dt * .03); w.land.compost.raw += dt * .12; return q.fine < .02; } },
+  desilt: { each(w, p, s, dt) { const q = w.works.plant; q.silt = clamp(q.silt - dt * .0022 * (p.age < 16 || p.age > 64 ? .6 : 1)); q.dues[p.home] = (q.dues[p.home] ?? 0) - dt / 60; return q.silt < .03; } },
+  restart: { done(w, p) { const q = w.works.plant; if (start(q, w.works, w)) w.note(p, 'Got the turbine running again.'); } },
+  gate: { done(w, p, s) { w.works.plant.gate = s.arg; } },
   rack: { each(w, p, s, dt) { w.wild.debris = clamp(w.wild.debris - dt * .016); return w.wild.debris < .02; } },
   // Wood and buildings
   cut: { each(w, p, s, dt) { const c = w.land.coppice, i = c.indexOf(Math.max(...c)); if (c[i] < 14) return true; p.cut = (p.cut ?? 0) + dt * tooled(w); w.toolkit -= dt * .0001; if (p.cut > 150) { p.cut = 0; c[i] = 0; put(w.market, 'woodyard', 'wood', 460); w.tell('One slope of the coppice was cut. It will be back from the stumps by the time the next five are done.'); return true; } } },
@@ -157,13 +165,16 @@ export const WORK = {
     out.push(task(3, 'joinery', step('workshop', 'work', 90, { act: 'joinery', pose: 'saw' }))); return out;
   },
   smith(w, p) {
-    const out = [], k = w.works, m = w.market; if (k.worn.lines > .28) out.push(task(5 + k.worn.lines * 4, 'mending the power line', step('tower', 'check', 60, { act: 'wires', pose: 'reach' }))); if (k.worn.hydro > .4) out.push(task(5.2, 'servicing the turbine', step('mill', 'work', 60, { act: 'turbine', pose: 'reach' })));
+    const out = [], k = w.works, m = w.market; if (k.worn.lines > .28) out.push(task(5 + k.worn.lines * 4, 'mending the power line', step('tower', 'check', 60, { act: 'wires', pose: 'reach' }))); if (k.worn.hydro > .4) out.push(task(5.2, 'servicing the turbine', step('hydro', 'work', 60, { act: 'turbine', pose: 'reach' }))); if (!k.plant.running) out.push(task(5.8, 'getting the turbine going again', ...revive(w)));
     if (w.toolkit < .72) out.push(task(5.6, 'sharpening tools', step('workshop', 'work', 45, { act: 'sharpen', pose: 'hammer' }))); out.push(task(has(m, 'workshop', 'tools') < 9 ? 3.6 : 1.4, 'at the forge', step('workshop', 'work', 80, { act: 'smith', pose: 'hammer' })), task(1.6, 'checking the mast', step('tower', 'check', 20))); return out;
   },
   miller(w, p) {
-    const out = [], k = w.works, m = w.market; if (w.wild.debris > .28) out.push(task(5 + w.wild.debris * 3, 'raking the mill race', step('mill', 'work', 40, { act: 'rack' }))); if (k.worn.hydro > .3) out.push(task(5, 'servicing the turbine', step('mill', 'work', 50, { act: 'turbine' })));
+    const out = [], k = w.works, m = w.market, q = k.plant, shovel = step('intake', 'silt', 60, { act: 'desilt', pose: 'fork' });
+    if (!q.running) out.push(task(8, 'getting the turbine going again', ...revive(w)));
+    if (w.wild.debris > .24) out.push(task(5 + w.wild.debris * 3.4, 'raking the rack at the weir', step('intake', 'rack', 40, { act: 'rack', pose: 'hoe' }))); if (q.fine > .22) out.push(task(5 + q.fine * 3.4, 'clearing leaves from the forebay', step('forebay', 'rack', 24, { act: 'leafrack', pose: 'hoe' })));
+    if (q.silt > .5) out.push(task(4.6 + q.silt, 'shovelling sand out of the basin', shovel)); if (k.worn.hydro > .3) out.push(task(5.2, 'servicing the turbine', step('hydro', 'work', 50, { act: 'turbine', pose: 'reach' })));
     const need = has(m, 'store', 'rice') < 70; if (need && has(m, 'mill', 'paddy') > 12) out.push(task(5.4, 'milling rice', step('mill', 'work', 50, { act: 'mill' }), step('store', 'stock', 6, { act: 'shelve' }))); else if (need && has(m, 'kura', 'paddy') > 10) out.push(task(5.4, 'fetching rice to mill', step('kura', 'load', 8, { act: 'millLoad' }), step('mill', 'work', 6, { act: 'millIn' })));
-    out.push(task(1.8, 'reading the meters', step('mill', 'work', 36, { pose: 'stand' })), task(1.5 + k.cover * 6, k.cover > .3 ? 'sweeping snow off the solar panels' : 'dusting the solar panels', step(w.dice.pick(['hall', 'school', 'clinic']), 'door', 24, { act: 'panels', pose: 'sweep' }))); return out;
+    out.push(task(2.5, 'reading the meters at the power station', step('hydro', 'meter', 22, { pose: 'reach' }), step('hydro', 'work', 16, { pose: 'stand' })), task(1.6, 'walking the canal', step('forebay', 'gate', 8, { pose: 'reach' }), step('intake', 'look', 14, { pose: 'stand' })), task(1.5 + k.cover * 6, k.cover > .3 ? 'sweeping snow off the solar panels' : 'dusting the solar panels', step(w.dice.pick(['hall', 'school', 'clinic']), 'door', 24, { act: 'panels', pose: 'sweep' }))); return out;
   },
   shop(w, p, crowd) {
     const m = w.market, out = [], h = w.now.hour, stalls = w.now.rest && h > 8.4 && h < 12.6;

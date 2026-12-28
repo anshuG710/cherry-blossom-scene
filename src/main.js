@@ -22,7 +22,7 @@ import { makeEcosystem } from './ecosystem.js';
 import { makeBench } from './bench.js';
 import { useCreatures } from './creatures.js';
 import { makeListener } from './listener.js';
-import { ground } from './landscape.js';
+import { ground, riverX, riverWidth, waterAt } from './landscape.js';
 import { sampleWind, afterDark } from './weather.js';
 import { makeNight } from './night.js';
 import { makeAir } from './air.js';
@@ -108,7 +108,7 @@ const house=makeHouse(scene,ground),shelters=makeShelters(scene);
 const world=createWorld(undefined,remembered());
 // Whoever comes back finds the village as it was left, on the next morning.
 if(world.now.day||world.now.hour>6.2)world.advance((((6.1-world.now.hour)%24+24)%24)*60);
-const storm=makeStorm(scene),village=makeVillage(scene,tier,world);
+const storm=makeStorm(scene),village=makeVillage(scene,tier,world,river);
 listener.root.visible=false;
 const walking=makeWalking({scene,camera,controls,canvas,avatar:listener,bump:(from,to)=>bumps(from,to),onStart:()=>{stand();villagers.leave();walking.set(true);},onMove:dt=>zoom.follow(dt)});
 const pad=makePad(),stream=makeStreamFish(scene),pail=makePail(scene,listener,stream),fire=makeHearth(scene);
@@ -224,7 +224,7 @@ function pick(caster){
  const {ray}=caster,hits=[],flower=closeup.pick(ray);if(flower)hits.push({point:flower,near:.25});
  const solid=solids.cast(ray);if(solid)hits.push({point:solid.point,near:solid.object.name==='cherry bark'?.5:1.1});
  for(const [root,height] of [...ecosystem.deer.map(deer=>[deer,.8]),[listener.root,1.2]])if(root.visible){const p=root.getWorldPosition(new THREE.Vector3());p.y+=height;if(ray.distanceToPoint(p)<.7)hits.push({point:p,near:1.6});}
- const p=new THREE.Vector3(),level=(x,z)=>Math.max(ground(x,z),.19);
+ const p=new THREE.Vector3(),level=(x,z)=>Math.max(ground(x,z),Math.abs(x-riverX(z))<riverWidth(z)?waterAt(z):.19);
  for(let t=.5,last=0;t<150;t*=1.045){ray.at(t,p);if(p.y<level(p.x,p.z)){let low=last,high=t;for(let i=0;i<9;i++){const middle=(low+high)/2;ray.at(middle,p);p.y<level(p.x,p.z)?high=middle:low=middle;}hits.push({point:p.clone(),near:2});break;}last=t;}
  if(!hits.length){const close=closeup.pick(ray,.12);if(close)hits.push({point:close,near:.25});}
  const inside=hits.filter(hit=>hit.point.distanceTo(target)<120);
