@@ -10,6 +10,8 @@ import { createWorld } from '../src/village/world.js';
 import { places } from '../src/village/spots.js';
 import { J, PALM, TOOL } from '../src/village/skeleton.js';
 import { PIER, walkHeight } from '../src/navigation.js';
+import { across } from '../src/village/rooms.js';
+import { sites, hallOf, toWorld, toLocal } from '../src/village/plan.js';
 
 const real = name => { const b = readFileSync(new URL(`../src/assets/real/${name}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 useBodies(real('village'), real('creatures')); useMotion(real('motion'));
@@ -49,6 +51,20 @@ assert(part(heads, 1) < 7, `nobody jumps (${part(heads, 1).toFixed(1)} m/s)`);
 assert(seats.length > 500 && part(seats, 1) < .03, `hips are on the seat (${part(seats, 1).toFixed(3)} m)`);
 for (const [pair, n] of through) assert(n < 8, `${pair} walk through each other`);
 console.log(`Village bodies: ${frames} skeletons measured; planted feet slide ${(part(drift, .5) * 100).toFixed(1)} cm/s at the median and ${(part(drift, .99) * 100).toFixed(1)} at worst but one in a hundred.`);
+
+// ── The clock turned by hours, seen from close by ────────────────────────────
+const eye = new THREE.PerspectiveCamera(55, 1.6, .1, 400); let leaps = 0;
+for (const [hour, from, to] of [[12.4, [44, 3.6, 12], [52, 2.2, 6]], [7.6, [36, 3.4, 14], [42, 2.4, 8]], [17, [38, 3.6, -4], [44, 2.2, -11]], [8.4, [26, 6, 22], [44, 2, 6]], [6.2, [34, 4, -4], [36, 2, -14]], [21, [40, 4, 0], [36, 2, 10]]]) {
+  const want = Math.floor(world.t / 1440) * 1440 + hour * 60; world.advance(want > world.t ? want - world.t : want + 1440 - world.t); eye.position.set(...from); eye.lookAt(...to); eye.updateMatrixWorld();
+  for (let k = 0; k < 120; k++) { world.advance(.025); crowd.update(.05, eye, null, 0); for (const a of crowd.actors) { leaps++; assert(Number.isFinite(a.x + a.y + a.z + a.yaw + a.speed + a.P[0] + a.P[1]), `${a.p.id} is still somewhere after a leap in time`); } }
+}
+
+// ── Ways through rooms ───────────────────────────────────────────────────────
+let ways = 0; for (const id in sites) {
+  const s = sites[id]; if (!s.stuff) continue; const all = [toLocal(s, hallOf(id).x, hallOf(id).z), ...s.spots.filter(p => Math.abs(p.x) < s.w / 2 && Math.abs(p.z) < s.d / 2)];
+  for (const a of all) for (const b of all) { if (a === b) continue; ways++; let p = a; for (const w of across(id, toWorld(s, a.x, a.z), toWorld(s, b.x, b.z))) { const q = toLocal(s, w.x, w.z), n = Math.ceil(Math.hypot(q.x - p.x, q.z - p.z) / .05); for (let k = 0; k <= n; k++) { const x = p.x + (q.x - p.x) * k / n, z = p.z + (q.z - p.z) * k / n; if ([a, b].some(e => Math.hypot(x - e.x, z - e.z) < .5)) continue; for (const [x0, z0, x1, z1] of s.stuff) assert(Math.min(x - x0, x1 - x, z - z0, z1 - z) < -.1, `${s.name}: nobody walks through the furniture (${x.toFixed(1)}, ${z.toFixed(1)})`); } p = q; } }
+}
+console.log(`Bodies stay whole through ${leaps} moments after leaps in time, and ${ways} ways through rooms go round the furniture.`);
 
 // ── Fishing from the edge of the pier ────────────────────────────────────────
 for (const p of world.people) { p.away = true; p.talk = p.carry = p.plan = null; }

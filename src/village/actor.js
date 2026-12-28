@@ -20,7 +20,7 @@ export function makeActor(p, i, kid) {
 }
 /** Set down without a walk: at the start, after the clock has been turned, or when somebody comes out of a house. */
 export function place(a, spots) {
-  const p = a.p; a.x = a.px = p.x; a.z = a.pz = p.z; a.yaw = a.way = p.turn; a.y = walkHeight(p.x, p.z); a.speed = a.spin = a.sim = 0; a.trail.length = 0; a.shift.x = a.shift.z = 0; a.here = true; a.fresh = true; a.key = ''; a.sits = a.waits ? null : seatOf(p, spots); a.down = a.sits ? 1 : 0; a.turned = 1; if (a.sits) settle(a, a.sits.turn);
+  const p = a.p; a.x = a.px = p.x; a.z = a.pz = p.z; a.yaw = a.way = p.turn; a.y = walkHeight(p.x, p.z); a.speed = a.spin = a.sim = a.dodge = a.yields = 0; a.trail.length = 0; a.shift.x = a.shift.z = 0; a.here = true; a.fresh = true; a.key = ''; a.sits = a.waits ? null : seatOf(p, spots); a.down = a.sits ? 1 : 0; a.turned = 1; if (a.sits) settle(a, a.sits.turn);
 }
 /** Root of a body on its seat: the hips stay on it whichever way the legs are brought round. */
 function settle(a, way) { before(a.sits, a.size, spot, way); a.x = spot.x; a.z = spot.z; a.yaw = a.way = way; a.speed = 0; a.trail.length = 0; const y = a.sits.floor ? lerp(walkHeight(a.x, a.z), a.sits.y, sm((a.down - .35) / .4)) : walkHeight(a.x, a.z); a.y = y; }
@@ -52,11 +52,11 @@ export function travel(a, dt, spots, others, open) {
     const end = a.trail.at(-1); if (hypot(end.x - spot.x, end.z - spot.z) < .7) { end.x = spot.x; end.z = spot.z; left = lengthOf(a); }
   }
   // On the way: keep up with the simulation, a stride behind it, and slow down in time to stop.
-  if (p.moving && a.sim > .3) a.cruise += (min(a.sim, 4.2) - a.cruise) * ease(dt, 2); let want = p.moving ? left < .3 && a.speed < .1 ? 0 : a.sim + (left - abs(a.dodge) * .6 - .45) * 1.1 : sqrt(2 * 1.5 * max(0, left - .02)); want = clamp(want, 0, a.cruise * 1.4 + .3); if (rush) want = a.sim * 1.3;
+  if (p.moving && a.sim > .3) a.cruise += (min(a.sim, 4.2) - a.cruise) * ease(dt, 2); let want = p.moving ? left < .3 && a.speed < .1 ? 0 : a.sim + (left - abs(a.dodge) * .6 - .45) * 1.1 : sqrt(2 * 1.5 * max(0, left - .02)); want = clamp(want, 0, a.cruise > 1.8 ? a.cruise * 1.4 + .1 : max(a.cruise * 1.06, min(a.cruise * 1.22 + .12, 1.9 * sqrt(a.size)))); if (rush) want = a.sim * 1.3;
   while (a.trail.length > 1 && (hypot(a.trail[0].x - a.x, a.trail[0].z - a.z) < max(.24, a.speed * .22) || past(a, a.trail[0], a.trail[1]))) a.trail.shift();
   if (a.trail.length) {
     let ahead = .32 + a.speed * .26, x = a.x, z = a.z, tx = a.trail[0].x, tz = a.trail[0].z; for (const q of a.trail) { const d = hypot(q.x - x, q.z - z); tx = q.x; tz = q.z; if (d >= ahead) { tx = x + (q.x - x) * ahead / d; tz = z + (q.z - z) * ahead / d; break; } ahead -= d; x = q.x; z = q.z; }
-    let dx = tx - a.x, dz = tz - a.z; const d = hypot(dx, dz) || 1e-6; dx /= d; dz /= d; step(a, dt, dx, dz, p.moving ? left + 4 : left, others, open); if (abs(a.dodge) > .01) { const k = a.dodge / (.5 + .35 * a.speed); const nx = dx + dz * k, nz = dz - dx * k, l = hypot(nx, nz); dx = nx / l; dz = nz / l; } want *= 1 - .6 * a.yields;
+    let dx = tx - a.x, dz = tz - a.z; const d = hypot(dx, dz) || 1e-6; dx /= d; dz /= d; step(a, dt, dx, dz, p.moving ? left + 4 : left, others, open); if (abs(a.dodge) > .01) { const k = a.dodge / (.5 + .35 * a.speed); const nx = dx + dz * k, nz = dz - dx * k, l = hypot(nx, nz) || 1; dx = nx / l; dz = nz / l; } want *= 1 - .6 * a.yields;
     const to = atan2(dx, dz), off = turnBy(to - a.yaw); if (d > .06) { swing(a, dt, to, p.wheels ? 3.6 : 6.5, a.speed < .3 ? 3.2 : 4.4); a.way += turnBy(to - a.way) * ease(dt, a.speed < .25 ? 30 : 11); } want *= a.speed < .5 ? clamp((1.35 - abs(off)) / .7) : clamp(1.35 - abs(off) * .7, .3, 1);
     a.speed += clamp(want - a.speed, -dt * (rush ? 40 : 3), dt * (rush ? 40 : 2.1 + (a.cruise > 2 ? 1.6 : 0))); let go = a.speed * dt; const last = a.trail.length === 1; if (last && !p.moving) go = min(go, d); a.x += sin(a.way) * go; a.z += cos(a.way) * go;
     if (!p.moving && last && hypot(a.trail[0].x - a.x, a.trail[0].z - a.z) < .07) a.trail.length = 0;

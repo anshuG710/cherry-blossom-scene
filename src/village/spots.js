@@ -1,5 +1,5 @@
 // Every place someone can go to, with a gate that feet can reach and the spots inside it.
-import { sites, doorOf, toWorld, paddies, plots, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, pier, parkBenches, hydrants, roadX } from './plan.js';
+import { sites, doorOf, toWorld, paddies, plots, furrows, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, taps, pier, parkBenches, hydrants, roadX } from './plan.js';
 import { benchPlaces, torii, secondTree } from '../places.js';
 import { canWalk, PIER } from '../navigation.js';
 import { ground } from '../landscape.js';
@@ -22,7 +22,7 @@ const sitAt = (x, z, turn, y, edge, pose, tag, more = {}) => { const ahead = mor
 // Where children play: round the sand, beside the swings and the dome, and in twos on the grass.
 const PLAY = [[-.5, -4.32, N], [.6, -4.34, N], [1.98, -5.7, W], [-1.9, -.2, .5], [-1.35, .85, .5 + N], [.1, -2.2, E], [1.2, -2.15, W], [.3, .5, 0], [.25, 1.6, N], [-.9, 3.0, W], [.55, 4.5, .9], [1.45, 5.25, .9 + N]];
 const grid = (plot, cols, rows, pose, tag) => Array.from({ length: cols * rows }, (_, i) => { const lx = ((i % cols + .5) / cols - .5) * plot.w * .8, lz = ((Math.floor(i / cols) + .5) / rows - .5) * plot.d * .8; return { ...toWorld(plot, lx, lz), turn: (plot.angle ?? 0) + N, pose, tag }; });
-const lane = (plot, n) => Array.from({ length: n }, (_, i) => ({ ...toWorld(plot, ((i + .5) / n - .5) * plot.w * .84, plot.d * .4), turn: (plot.angle ?? 0) + N, pose: 'hoe', tag: 'row', row: { dx: toWorld({ angle: plot.angle ?? 0, x: 0, z: 0 }, 0, -1).x, dz: toWorld({ angle: plot.angle ?? 0, x: 0, z: 0 }, 0, -1).z, length: plot.d * .8 } }));
+const lane = (plot, n, at = null) => Array.from({ length: n }, (_, i) => ({ ...toWorld(plot, (at ? at[i] : ((i + .5) / n - .5) * .84) * plot.w, plot.d * .4), turn: (plot.angle ?? 0) + N, pose: 'hoe', tag: 'row', row: { dx: toWorld({ angle: plot.angle ?? 0, x: 0, z: 0 }, 0, -1).x, dz: toWorld({ angle: plot.angle ?? 0, x: 0, z: 0 }, 0, -1).z, length: plot.d * .8 } }));
 
 let table = null;
 /** id → { gate, spots, name, indoor, wade }, worked out once. */
@@ -37,7 +37,7 @@ export function places() {
   }
   t.store.spots.push({ ...toWorld(sites.store, 3.6, -2.6), turn: 0, pose: 'floor', tag: 'hearth', hidden: true }); t.store.home = true;
   for (const f of paddies) add(f.id, f.name, gateOf(f, square), lane(f, 5), { field: f, wade: true });
-  for (const f of plots) add(f.id, f.name, gateOf(f, square), lane(f, 4), { field: f });
+  for (const f of plots) add(f.id, f.name, gateOf(f, square), lane(f, 4, furrows), { field: f });
   const around = (x, z) => ({ x, z });
   add('orchard', orchard.name, gateOf(orchard, square), orchard.trees.map(p => ({ x: p.x + .75, z: p.z + .4, turn: facing({ x: p.x + .75, z: p.z + .4 }, p), pose: 'pick', tag: 'tree' })));
   add('pasture', pasture.name, toWorld(pasture, pasture.w / 2 + .8, -4.4), [{ ...toWorld(pasture, 6.4, -4.2), turn: W, pose: 'sow', tag: 'feed' }, { ...toWorld(pasture, 3, -2), turn: W, pose: 'scythe', tag: 'mow' }, { ...toWorld(pasture, 4.6, 3.4), turn: N, pose: 'scythe', tag: 'mow' }]);
