@@ -1,7 +1,7 @@
 // Weather as something that happens to the village: fronts come and go by season, and temperature, moisture, wind and
 // lightning follow from them. The clock hands out one front after another; everything else is worked out from the front.
 import { clamp, smooth, towards } from './random.js';
-import { sunHeight } from './calendar.js';
+import { sunHeight, seasonWarmth } from './calendar.js';
 
 // rain mm/h, cloud 0–1, mist 0–1, wind 0–1, storm 0–1
 export const FRONTS = {
@@ -34,7 +34,7 @@ export function tickClimate(w, now, minutes, dice) {
   if (w.pinned) w.front = w.pinned; else if (now.t >= w.until) { w.front = nextFront(w, now, dice); w.until = now.t + ({ storm: 130, shower: 150, mist: 220 }[w.front] ?? 420) * dice.range(.6, 1.5); }
   const f = FRONTS[w.front], k = 1 - Math.exp(-minutes / 22), ease = (key, goal) => { w[key] += (goal - w[key]) * k; };
   ease('cloud', f.cloud); ease('mist', Math.max(f.mist, smooth(4, 5.6, now.hour) * (1 - smooth(7, 8.6, now.hour)) * w.humidity * (1 - w.wind) * .7)); ease('wind', f.wind); ease('storm', f.storm);
-  const sun = Math.max(0, sunHeight(now.turn, now.hour)), season = 13.5 + 11.5 * Math.sin((now.turn - .08) * Math.PI * 2);
+  const sun = Math.max(0, sunHeight(now.turn, now.hour)), season = seasonWarmth(now.turn);
   w.warmth += (sun * (1 - w.cloud * .7) - w.warmth) * (1 - Math.exp(-minutes / 150));                 // the ground answers the sun late
   ease('temperature', season - 4 + w.warmth * 13 - w.cloud * 1.2 - (f.rain ? 2.4 : 0) - (w.front === 'snow' ? 3 : 0));
   const wanted = f.rain * (w.front === 'storm' ? 1 : .9), cold = w.temperature < 1.6 || w.front === 'snow'; ease('rain', cold ? 0 : wanted); ease('snowfall', cold ? wanted : 0);

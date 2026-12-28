@@ -14,7 +14,8 @@ Thirty-eight people, ten households, nine rice paddies and a river. The village 
 - **Weather** follows the seasons, or can be pinned. Rain sends people indoors, fills the pond and lays the dust; it does not only change the picture.
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
 - **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `passing.js` and only moves the bodies on screen: the simulation itself, and so a village year, is unchanged apart from those short waits.
-- The village is remembered in the visitor's own browser and carries on from there.
+- **Every visit opens on today's date**, on a clear morning, in the season it really is. The date then counts on faster than outside: a village day covers about a week of spring and two weeks of winter.
+- Friendships and what people have learned are remembered in the visitor's own browser. Fields, stores and weather start each visit as they are on that date.
 
 ## How it is put together
 
@@ -94,6 +95,8 @@ The furniture, tools, baskets, barrels, firewood, boulders and so on are CC0 pho
 A new kind of object needs a line in `models.json` (triangles for near and far, tile size in the atlas) and one `thing(...)` call where it should stand. Buildings are built in code from scanned materials, because their rooms, doors and lamps are tied to the simulation.
 
 ## Checks
+
+The village as it stands on each morning of the year is lived through beforehand by `node scripts/village/bake-year.mjs` and kept in `src/assets/real/year/`; a visitor fetches only today's, about 10 KB. Run it again after changing how the village lives.
 
 `npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and no money is made or lost, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. `test/passing.test.js` has people meet head-on on the bridge, sends a visitor running at them, and watches a village morning for anyone standing in somebody else.
 
