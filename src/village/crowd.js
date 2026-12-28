@@ -1,6 +1,7 @@
 // The villagers on screen. The simulation says where someone is, what they are doing and what they are saying; this gives them a body
 // that walks there (actor.js), clothes and tools for the job, an umbrella when it rains, a face that talks (faces.js, banter.js), and a
 // look or a bow for a visitor who comes close.
+import { bellAt } from '../bellhill.js';
 import * as THREE from 'three';
 import { troupe, joints, jointMatrix } from './troupe.js';
 import { makeSolver } from './rig.js';
@@ -117,7 +118,7 @@ export function makeCrowd(parent, world, tier) {
       a.visitor = visitor; const see = dv < 5 ? Math.abs(Math.atan2(Math.sin(Math.atan2(visitor.x - a.x, visitor.z - a.z) - a.yaw), Math.cos(Math.atan2(visitor.x - a.x, visitor.z - a.z) - a.yaw))) : 9; a.toVisitor = (a.toVisitor ?? 0) + ((dv < 4.8 && see < 1.5 && (idle || p.moving) && (a.greet < 1.6 || !a.talkWith || p.talk === 'guest') ? 1 : 0) - (a.toVisitor ?? 0)) * (1 - Math.exp(-dt * 4));
       // What is on the table and in the hand.
       const plan = p.plan, now_ = plan?.steps?.[plan.i], meal = plan?.kind === 'eat' && p.doing; if (now_ !== a.step) { a.step = now_; a.whole = Math.max(1, p.left ?? 1); a.food = 1; } if (meal) a.food += (clamp((p.left ?? 1) / a.whole * 1.08 - .04) - a.food) * Math.min(1, dt * .8); a.eats = meal; a.game = p.pose === 'floor' && now_?.at === 'pier' ? 'net' : meal && p.pose === 'sit' ? 'onigiri' : !meal && !a.voice && a.sits && !a.sits.ledge && (p.tea > 0 || ['rest', 'social'].includes(plan?.kind) && p.at !== 'pethi' && p.at !== 'pati' && a.luck > .5) ? 'tea' : null; a.act = p.at?.startsWith?.('tap') && p.doing && now_?.act !== 'fill' && p.pose === 'reach' ? 'sip' : null; a.angling = p.pose === 'fish' && p.doing || p.carry?.good === 'fish' || !!plan?.steps?.some(s => s.act === 'fish' && plan.i <= plan.steps.indexOf(s) + 1);
-      sky.outside = p.inside || a.sits?.roof ? 0 : 1; a.rainy = wetOut; a.dark = dark; a.gazeAt = null; const wantsRod = a.base === 'fish'; if (wantsRod) { think(a, dt, anglers.on); a.gazeAt = a.rod.mode === 'admire' ? null : a.rod.live ? a.rod.end : null; } else if (a.rod.mode !== 'ready') layDown(a.rod);
+      sky.outside = p.inside || a.sits?.roof ? 0 : 1; a.rainy = wetOut; a.dark = dark; a.gazeAt = p.hark?.on && !p.hark.folds ? bellAt : null; const wantsRod = a.base === 'fish'; if (wantsRod) { think(a, dt, anglers.on); a.gazeAt = a.rod.mode === 'admire' ? null : a.rod.live ? a.rod.end : null; } else if (a.rod.mode !== 'ready') layDown(a.rod);
       a.clock = clock; a.now = world.t; if (far < 45) express(a, world, clock, dt, a.talkWith);
       const feet = pose(a, dt, (a, P, base) => manner(a, P, base, dt)); plant(a, dt, feet, far); a.root.makeRotationY(a.yaw).scale(one.setScalar(a.size)).setPosition(a.x, a.y, a.z);
       const S = solve(crew, a.row, a.root, a.P, { wide: a.wide, headSize: a.headSize, breath: breath(a, dt), ground: a.ground }); face(a, dt); crew.data[(a.row * crew.width + crew.looks + 4) * 4 + 3] = a.sits && (!a.sits.floor || a.base !== 'floor') && a.down > .55 || p.wheels ? 1 : 0;

@@ -22,6 +22,8 @@ export const cookSeats = [0, -Math.PI / 2, Math.PI], seatYaw = seat => hearth.ya
 /** From the axes of whoever kneels in that place to the valley; for the first place the same as `byHearth`. */
 export const atFire = (seat, left, front) => { const yaw = seatYaw(seat); return { x: hearth.x + left * Math.cos(yaw) + front * Math.sin(yaw), z: hearth.z - left * Math.sin(yaw) + front * Math.cos(yaw) }; };
 export const pagoda = { x: -36, z: -60 };
+/** The hill of the hour bell, upstream on the west bank: its flat top, how high that lies, and which way the tower looks (down the valley, to the village). */
+export const bellHill = { x: -41, z: -226, top: 43, flat: 7.6, angle: .22 };
 const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** The old road up the east bank. It swings out towards the river to pass before the door of the Nepali temple. */
 export const eastRoad = z => { const x = 22 + Math.sin(z * .05) * 3; return x + (14.3 - x) * ease(-53, -45, z) * ease(-24.5, -30.6, z); };

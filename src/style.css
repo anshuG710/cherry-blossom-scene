@@ -71,6 +71,12 @@ input[type=range]:disabled{opacity:.5}
 .controls output{font-size:11px;color:var(--faint);white-space:nowrap;font-variant-numeric:tabular-nums}
 .camera-controls{display:flex;flex-direction:column;justify-content:center;gap:2px}
 .camera-controls button{display:flex;align-items:center;gap:10px;min-height:32px;border:0;background:none;font-size:12.5px;text-align:left;padding:0;white-space:nowrap}
+/* The hour bell has a strip of its own under the sliders. */
+.bell-controls{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px 30px;min-width:0;margin:0;padding:14px 0 0;border:0;border-top:1px solid var(--line)}
+.bell-controls legend{float:left;padding:0;font-size:12.5px;color:var(--cream)}.bell-controls legend small{margin-left:6px;font-size:11px;color:var(--faint)}
+.bell-controls>legend{grid-column:span 1;align-self:center}#bell-next{align-self:center;white-space:normal}.bell-modes{grid-column:span 2;display:flex;gap:4px;justify-content:flex-end}
+.bell-modes button,.bell-does button:not([role=switch]){min-height:30px;padding:0 12px;border:1px solid var(--line);border-radius:15px;background:none;font-size:12px;white-space:nowrap}.bell-modes button[aria-pressed=true]{color:var(--ink);background:var(--cream);border-color:var(--cream)}
+.bell-does{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px}.bell-does [role=switch]{display:flex;align-items:center;gap:10px;min-height:32px;margin-right:auto;padding:0;border:0;background:none;font-size:12.5px}.bell-controls label.resting{opacity:.45}
 #pace{grid-column:1/-1;margin:-6px 0 -4px;font-size:11px;color:var(--faint);font-variant-numeric:tabular-nums}#pace:empty{display:none}
 #reset{color:var(--soft)}#reset span{font-size:16px;width:27px;text-align:center}
 .toggle{width:27px;height:16px;background:#fff4e033;border-radius:9px;display:inline-flex;align-items:center;padding:3px;transition:background .25s}
@@ -126,6 +132,7 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
   .top-right{gap:6px}.top-right .feature-button:not(#music-open) span{display:none}.top-right .feature-button:not(.round){padding:0 11px}#music-open{padding:0 14px 0 11px!important}
   .feature-button,.round{min-height:40px}.round{width:40px}
   .intro{top:104px}.eyebrow{font-size:9px;margin-bottom:12px}h1{font-size:38px;margin:0}.description,.place{display:none}
+  .bell-controls{grid-template-columns:1fr 1fr;gap:12px 20px}#bell-next{text-align:right}.bell-modes{grid-column:1/-1;justify-content:stretch}.bell-modes button{flex:1 1 auto;padding:0 8px}.bell-does [role=switch]{flex-basis:100%}.bell-does button:not([role=switch]){flex:1}
   .controls{grid-template-columns:1fr 1fr;gap:12px 20px;padding:18px 18px 14px;max-height:56dvh;overflow:auto;border-radius:22px}.controls label{font-size:12px}
   .listening .dock{display:none}
   #photo-bar{gap:12px;padding:10px 12px 10px 18px;max-width:calc(100vw - 20px)}#photo-bar label{width:78px}#photo-grid{display:none}

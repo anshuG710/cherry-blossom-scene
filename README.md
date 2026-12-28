@@ -18,6 +18,10 @@ Visit: https://anshug710.github.io/cherry-blossom-scene/
 | --- | --- | --- |
 | ![Stalls on market day](docs/village-market.jpg) | ![The Shiva temple at dusk](docs/village-temple.jpg) | ![The hydropower station and the weir](docs/village-power.jpg) |
 
+| The hour bell, its beam drawn back | Seen from the village |
+| --- | --- |
+| ![A wooden bell tower of three storeys on a hill among cherries](docs/bell-tower.jpg) | ![The bell tower on its hill beside Fuji, above the village roofs](docs/bell-hill.jpg) |
+
 ## The village
 
 Farmers, a doctor, a smith, a bus driver and nine children plan their own days from what they need, what the weather does and what the village is short of. Rice goes from the paddy to the mill to the shop to somebody's supper; water comes down the hill, through the taps and the reed bed, back to the river. Tap a person to meet them, or press **Village** for the news and the figures.
@@ -47,9 +51,10 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. **Tune** has a switch for the subtitles |
 | Swap | On the square, every fourth day from the morning on, and at the tea stall, shop and stalls that are open: walk up and offer fish from your bucket for food, tea or flowers |
 | Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp. Friends who are online see it, and hear the bell |
+| Hour bell | The tower on the hill beside Fuji strikes every full hour from six in the morning to eight in the evening: one stroke at one o'clock, twelve at noon. **Tune** chooses between every hour, only morning, noon and evening, or off, sets the first and the last bell, the pause between strokes and the volume, and can let the bell ring at night too. **Hear the hour** strikes it at once, **Visit the bell tower** flies there |
 | Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. The Season button takes the valley to spring, summer, autumn or winter at the hour it has, and back to today. Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
-| Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
+| Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the hour bell, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
 | Walk | Press **Walk** in the dock, at any time; **Walk around** at the top does the same once the visitor is in the valley. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
 | Fish | Appears at the top once you walk or listen. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
@@ -100,6 +105,8 @@ Everybody who opens **Chat** and gives a name is in the same valley. Each sees t
 | `src/combustion.js`, `src/gas.js` | The campfire in numbers: logs that dry, char, glow and fall to ash, and the hot gas they give off, simulated thirty times a second on a small grid. It rises, swirls, splits, leans with the wind and shrinks in the rain |
 | `src/flames.js`, `src/plume.js`, `src/hearth.js` | The campfire to look at: the gas drawn as thin layers in the colours of glowing soot, smoke, steam, sparks and ash, burning wood and embers, and the light all of this sheds |
 | `src/cookout.js`, `src/roast.js` | Supper by the fire: the visitor's movements, and how the heat that reaches each side of a fish dries, browns or burns it |
+| `src/bellhill.js`, `src/belltower.js` | The hill of the hour bell and its stone stairs; the tower, the bronze bell and the beam that strikes it |
+| `src/bellsound.js`, `src/bellpanel.js` | One stroke of the bell computed from its partials, and its way to the ear: distance, air, hills, roofs, walls and the valley's echo; its settings under **Tune** |
 | `src/ambience.js` | Nature sounds, made in code. The campfire is heard from where it stands, and each crack belongs to a log that bursts |
 | `src/fishing.js`, `src/angling.js`, `src/tackle.js`, `src/koi.js`, `src/trout.js`, `src/pail.js`, `src/pad.js` | Fishing: the visitor's movements and the camera, the rules of a catch, rod, reel, line and float, the koi and the river fish seen up close, the bucket, and the round button |
 | `src/company/` | Visitors together: `wire.js` says what travels between them and how little of it is believed, `friend.js` moves a friend's character, `resting.js` sits down, `bubbles.js` shows words and names, `company.js` joins it all |
