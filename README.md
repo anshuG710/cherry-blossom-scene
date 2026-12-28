@@ -39,7 +39,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 
 | What | How |
 | --- | --- |
-| Look around | Drag to orbit |
+| Look around | Drag, with a mouse, a touchpad or a finger. `Q` `E` (or `J` `L`) turn the view and `I` `K` tilt it, `+` and `-` zoom. More under [Moving and looking](#moving-and-looking) |
 | Look closely | Scroll or pinch on anything: the camera travels there, close enough to count the stamens of a single blossom. Zoom out to return |
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
@@ -51,13 +51,34 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
-| Walk | Press **Walk** in the dock, at any time; **Walk around** at the top does the same once the visitor is in the valley. Use WASD or arrow keys, tap the ground, or use the on-screen joystick |
+| Walk | Press **Walk** in the dock, at any time; **Walk around** at the top does the same once the visitor is in the valley. Use WASD or arrow keys, tap the ground, use the on-screen joystick, or a gamepad. `Shift` runs, `Space` jumps, and `F` does what is close by: talk to a neighbour, trade at a stall, pray at the temple, sit down, light the fire, fish |
 | Fish | Appears at the top once you walk or listen. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
 | Fire | The visitor carries the bucket to the fire ring by the gate, lights it and grills the catch on skewers. **Turn** the fish when one side is golden, **Eat** when both are, **Add wood** when the fire burns low. How fast a fish browns depends on the fire, the wind and the rain |
 | Sit | Sits down where the visitor stands: in the grass, on a bench or on a log at the fire if one is close, or on the edge of the pier with the feet over the water. **Stand up** or any walking key gets up again |
 | Benches | Choose a bench and listen with someone else |
 | Talk (button at the top) | Opens a line to write in, also with `T`. The words appear over the visitor's head |
 | Review, Chat | The buttons at the top of the page |
+
+### Moving and looking
+
+Walking and looking around never wait for each other. Every device can be used at the same time as any other.
+
+| | Walk | Run | Look around | Jump | What is close by | Zoom |
+| --- | --- | --- | --- | --- | --- | --- |
+| Keyboard | WASD, arrows | `Shift` | `Q` `E` `I` `K`, `J` `L` | `Space` | `F` | `+` `-` |
+| Mouse, touchpad | Click the ground | | Drag. While a walking key is down, moving the pointer is enough. **Free look** (`C`) needs no button at all; `Esc` gives the pointer back | | Click it | Scroll |
+| Touch | Joystick, or tap the ground | Push the joystick past its edge | Drag with another finger | **Jump** | The button that appears | Pinch |
+| Gamepad | Left stick, d-pad | LB, RB or L3 | Right stick | A | X | LT, RT |
+
+On a gamepad A also casts, strikes and reels, Y does the second thing by the river and the fire, B goes back, Start begins or ends the walk and Back opens photo mode.
+
+**Controls** at the top of the page, or in **Tune**, changes the sensitivity of each device, the camera smoothing, the dead zone of the sticks, up and down the other way round, how the pointer turns the view, and every key. The choices are kept in the visitor's browser.
+
+**Does the view stop while you hold a key?** Many laptops switch the touchpad off while a key is down, so that a palm does not move the pointer. The system does this before the browser hears of it, and no website can undo it. The page says so when it notices, and **Controls › The view stops while I hold a key** tests it.
+
+- **Windows:** Settings › Bluetooth & devices › Touchpad › Taps, set *Touchpad sensitivity* to *Most sensitive* ([Microsoft](https://learn.microsoft.com/en-us/windows-hardware/design/component-guidelines/touchpad-tuning-guidelines)).
+- **Linux:** turn off *Disable while typing* ([libinput](https://wayland.freedesktop.org/libinput/doc/latest/palm-detection.html)). On GNOME: `gsettings set org.gnome.desktop.peripherals.touchpad disable-while-typing false`
+- **Anywhere:** turn the view with `Q` and `E`, or use a mouse.
 
 **Photo mode** hides the page, and adds zoom, soft focus (tap what should be sharp) and a thirds grid. It saves a PNG up to 3200 pixels wide, or opens the share sheet on a phone.
 
@@ -87,6 +108,8 @@ Everybody who opens **Chat** and gives a name is in the same valley. Each sees t
 | `src/post.js` | Contact shadows, bloom, sun shafts, soft focus and grain (High only) |
 | `src/land.js`, `src/meadow.js` | Ground, distant mountains and forest, grass, reeds and wildflowers |
 | `src/cherry.js`, `src/petals.js`, `src/motes.js` | The two old cherry trees; falling, drifting and landed petals, petals carried by the river, raindrops; dust in the sunlight |
+| `src/input/` | Everything a visitor does with their hands. `keyboard.js`, `pointers.js`, `stick.js` and `gamepad.js` each keep the state of one kind of device, `lock.js` captures the pointer, `input.js` adds them all up once per frame, `settings.js` and `bindings.js` hold what can be changed, `card.js` is the Controls card and `touchpad.js` notices a touchpad that falls silent |
+| `src/orbit.js` | The camera's turning, tilting and gliding, the same at any frame rate |
 | `src/zoom.js`, `src/solids.js` | Zoom toward whatever is under the pointer or the fingers |
 | `src/closeup.js` | Blossom within arm's reach: modelled petals, stamens, stalks and twigs |
 | `src/river.js` | Water that mirrors the valley, a visible bed, ripples and rain rings |
@@ -106,7 +129,9 @@ Everybody who opens **Chat** and gives a name is in the same valley. Each sees t
 | `src/skewers.js` | Fish on their sticks by the fire, for the visitor and for friends |
 | `src/village/` | The village: its plan, its simulation, its buildings, people, animals and sounds. See [docs/VILLAGE.md](docs/VILLAGE.md) |
 | `src/controls.js` | Dock, weather and hour buttons, photo mode |
-| `src/walking.js`, `src/navigation.js` | Walking, collisions and routes |
+| `src/walking.js`, `src/navigation.js`, `src/nearby.js` | Walking, running, jumping, collisions and routes; what is close enough to do something with |
+
+**Adding something that listens to keys, clicks or sticks?** Do not add event listeners for it. Ask `input` instead: `input.move`, `input.look` and `input.run` say what is held right now, and `input.when('tap', fn, rank)` or `input.when('jump', fn, rank)` calls back. The highest rank is asked first, and returning `true` keeps the event from the others.
 
 Wind is shared: the same gust moves the branches, the grass, the petals, the rain and the mist. Rain darkens and wets the ground, the wood and the stone.
 
