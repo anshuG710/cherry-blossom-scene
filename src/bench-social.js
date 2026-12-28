@@ -39,7 +39,7 @@ export function makeBenchSocial(){
     }
   }
   async function request(to){if(!channel){status('Join Chat first to connect with other visitors.');return;}
-    if(!local?.visible){status('Choose Listen first to bring in your avatar.');return;}
+    if(!local?.visible){status('Choose Walk or Listen first to bring in your avatar.');return;}
     if(session){status('Leave your current shared session first.');return;}
     if(!peers.get(to)?.state?.seated){status('Choose someone sitting on a bench.');return;}
     if(Date.now()-lastInvite<5000)return;lastInvite=Date.now();pending={id:crypto.randomUUID(),to,expires:Date.now()+30000};

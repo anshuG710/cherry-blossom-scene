@@ -47,7 +47,8 @@ export function makeWalking({scene,camera,controls,canvas,avatar,onStart,onMove,
     get enabled(){return enabled;},
     get pending(){return !!arrive;},
     setAvailable(on){available=on;document.getElementById('walk-pad').hidden=!on;if(!on)clear();},
-    set(on){enabled=on;clear();document.body.classList.toggle('walking',on);document.getElementById('walk-toggle').setAttribute('aria-pressed',String(on));
+    set(on){enabled=on;clear();document.body.classList.toggle('walking',on);
+      const label=on?'Stop walking':'Walk around',toggle=document.getElementById('walk-toggle'),open=document.getElementById('walk-open');toggle.textContent=open.title=label;for(const button of [toggle,open])button.setAttribute('aria-pressed',String(on));
       if(on){status.textContent='WASD / arrows / joystick · tap ground to walk · drag to look';controls.maxDistance=18;
         // Start behind the avatar, so forward on the joystick or W walks the way it faces.
         const facing=avatar.root.rotation.y;controls.target.copy(avatar.root.position).add(new THREE.Vector3(0,1.1,0));camera.position.copy(controls.target).add(new THREE.Vector3(-Math.sin(facing)*5.6,2.0,-Math.cos(facing)*5.6));controls.update();}
