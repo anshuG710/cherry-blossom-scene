@@ -152,12 +152,16 @@ for (const [a, b] of [[{ x: 15.6, z: 3.1 }, byHearth(0, -.98)], [{ x: 17, z: 7 }
   for (const q of way) { assert(nav.clearWalk(at, q), `clear all along: ${JSON.stringify([at, q])}`); const n = Math.ceil(Math.hypot(q.x - at.x, q.z - at.z) / .1); for (let i = 1; i <= n; i++) { const h = nav.walkHeight(at.x + (q.x - at.x) * i / n, at.z + (q.z - at.z) * i / n); assert(Math.abs(h - was) < .4, `no climbing: ${(h - was).toFixed(2)} m`); was = h; } at = q; }
 }
 
-// What is drawn as solid is solid on the map too: the chute that takes the forebay's spare water back to the river, and the straw in the barn. Before, the visitor was led
-// through both and left standing in front of them. The walks are tried against the stones and bales themselves, with the same two rays the page sends ahead of every step.
+// What is drawn as solid is solid on the map too: the chute that takes the forebay's spare water back to the river, the straw in the barn, the drinking fountains and what is
+// shut in by the machines of the powerhouse. Before, the visitor was led through them and left standing in front. The walks are tried against the stones and bales themselves,
+// with the same two rays the page sends ahead of every step.
 import { buildWaterworks } from '../src/village/waterworks.js';
 import { BUILD } from '../src/village/houses.js';
 import { kit } from '../src/village/build.js';
-import { sites, toWorld, waterworks } from '../src/village/plan.js';
+import { makeYards } from '../src/village/yard.js';
+import { HOMES } from '../src/village/people.js';
+import { places } from '../src/village/spots.js';
+import { sites, taps, toWorld, waterworks } from '../src/village/plan.js';
 import { makeSolids } from '../src/solids.js';
 { const solids=makeSolids(),yard=new THREE.Group(),put=geometry=>{const mesh=new THREE.Mesh(geometry);yard.add(mesh);solids.add(mesh);},corners=(geometry,visit)=>{const p=geometry.attributes.position;for(let i=0;i<p.count;i++)visit(p.getX(i),p.getY(i),p.getZ(i));};
   const {chute}=waterworks,barn=sites.barn,straw=toWorld(barn,3.45,-2.02);let stones=0,bales=0;
@@ -165,6 +169,13 @@ import { makeSolids } from '../src/solids.js';
     if(own===all)corners(geometry,(x,y,z)=>{stones++;assert.equal(canWalk(x,z),false,`The stone of the chute at ${x.toFixed(2)}, ${z.toFixed(2)} is solid.`);});});
   const pieces=kit();BUILD.barn(pieces,kit());const {thatch}=pieces.merge();corners(thatch,(x,y,z)=>{bales++;const p=toWorld(barn,x,z);assert.equal(canWalk(p.x,p.z),false,`The straw at ${p.x.toFixed(2)}, ${p.z.toFixed(2)} is solid.`);});
   put(thatch.applyMatrix4(new THREE.Matrix4().makeRotationY(barn.angle).setPosition(barn.x,ground(barn.x,barn.z),barn.z)));assert.ok(stones>50&&bales>1000,'Chute and straw were found.');
+  const lay=(place,geometry)=>geometry.applyMatrix4(new THREE.Matrix4().makeRotationY(place.angle??0).setPosition(place.x,ground(place.x,place.z),place.z)),homes=HOMES.map(h=>sites[h.place]);let troughs=0,beds=0;
+  makeYards((place,make)=>{const c=kit();make(c,kit());const {stone,earth}=c.merge();
+    if(taps.includes(place)){corners(stone,(x,y,z)=>{if(y<.2)return;troughs++;const p=toWorld(place,x,z);assert.equal(canWalk(p.x,p.z),false,`The trough at ${p.x.toFixed(2)}, ${p.z.toFixed(2)} is solid.`);});put(lay(place,stone));}
+    // The kitchen beds round the homes are low enough to step over, so they have to lie on the ground, however it slopes.
+    if(earth&&homes.some(h=>h.x===place.x&&h.z===place.z)){let top=-9;corners(lay(place,earth),(x,y,z)=>{const up=y-ground(x,z);top=Math.max(top,up);assert.ok(up<.3,`The bed at ${x.toFixed(1)}, ${z.toFixed(1)} is ${up.toFixed(2)} m up in the air.`);});assert.ok(top>.05,'The beds are not under the grass.');beds++;put(earth);}},{world:{}});
+  assert.ok(troughs>=32&&beds===HOMES.length-1,'Fountains and kitchen beds were found.');
+  {const c=kit(),f=kit();BUILD.hydro(c,f);for(const pile of [c.merge(),f.merge()])for(const name in pile)if(name!=='glass')put(lay(sites.hydro,pile[name]));}
   const ray=new THREE.Ray(),bumps=(x,z,dx,dz)=>{const y=Math.max(walkHeight(x,z),walkHeight(x+dx*.4,z+dz*.4));return [.46,1].some(h=>{ray.origin.set(x,y+h,z);ray.direction.set(dx,0,dz);return solids.cast(ray,.4);});};
   const arrives=(from,to,within=0)=>{const path=walkingPath(from,to),name=`from ${from.x}, ${from.z} to ${to.x}, ${to.z}`;assert.ok(path.length,`There is a way ${name}.`);let a=from;
     for(const b of path){const far=Math.hypot(b.x-a.x,b.z-a.z),dx=(b.x-a.x)/far,dz=(b.z-a.z)/far;if(canWalk(a.x,a.z))assert.ok(clearWalk(a,b),`Every step is clear ${name}, also ${a.x}, ${a.z} to ${b.x}, ${b.z}.`);
@@ -176,7 +187,12 @@ import { makeSolids } from '../src/solids.js';
   arrives({x:-39.501,z:30.201},{x:22,z:10});arrives({x:22,z:10},{x:-39.501,z:30.201});                          // out from beside the hay, and back
   arrives({x:33.5,z:-15.4},{x:-29.6,z:24.2});arrives({x:-29.6,z:24.2},{x:33.5,z:-15.4});                       // round the corner of the house by the lane
   arrives({x:22,z:10},{x:55.86,z:8.51});arrives({x:55.81,z:10.53},{x:-29.7,z:-33.1});                         // behind the school, where the gap is narrower than the grid
-  // The villagers' ways between places were there first and stay where they are.
+  arrives({x:-2.742,z:2.761},{x:51.234,z:30.037});arrives({x:51.234,z:30.037},{x:-2.742,z:2.761});              // past the workshop, round the fountain before it
+  arrives({x:39.5,z:14.5},{x:35.5,z:14.5});arrives({x:-19,z:9.4},{x:-23.5,z:9.4});arrives({x:22,z:10},{x:37.35,z:14.5},1);
+  arrives({x:-44.407,z:-37.334},{x:22.119,z:-24.47});arrives({x:20.4,z:-26.2},{x:22.6,z:-23.4});                // over the kitchen beds behind the farmhouse by the river
+  arrives({x:-5.503,z:-12.12},{x:-8.938,z:-30.547},1.3);                                                       // to the belt in the powerhouse: as far as the railing
+  // The villagers' ways between places were there first and stay where they are, and so do the places.
+  assert.ok(places().plaza.spots.some(s=>s.tag==='gather'&&Math.hypot(s.x-37.87,s.z-14.25)<.1),'Somebody still does their exercises beside the fountain.');
   const old=findPath({x:-24,z:24},{x:-42.7,z:31.2}),near=(p,b)=>Math.hypot(p.x-b.x,p.z-b.z)<2;assert.ok(old.some(p=>near(p,straw)),'The way to the pasture still leads across the barn.');
 }
-console.log('Walks round the chute, the straw and the house by the lane verified.');
+console.log('Walks round the chute, the straw, the fountains, the machines and the house by the lane verified.');

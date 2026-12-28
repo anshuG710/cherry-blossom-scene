@@ -160,9 +160,11 @@ export const waterBoxes = [
   ...waterworks.canal.line.slice(1).map(([bx, bz], i) => { const [ax, az] = waterworks.canal.line[i]; return { x: (ax + bx) / 2, z: (az + bz) / 2, angle: Math.atan2(bx - ax, bz - az), w: waterworks.canal.width + WALL * 2, d: Math.hypot(bx - ax, bz - az) + .3 }; }),
   { x: waterworks.penstock.x, z: -35.1, angle: 0, w: 1.0, d: 4.6 },
 ];
-/** Too high to step over, but the villagers' ways between places were planned as if the ground there were open: the straw in the barn, stacked two bales high, the dead corner
- *  it leaves behind the hay, and the chute from the forebay back to the river. Those ways stay as they are; whoever asks `canWalk` finds all three solid. */
-export const unplanned = [[3.54, -2.02, 1.76, 2.76], [1.85, -2.85, 1.7, 1.3]].map(([x, z, w, d]) => ({ ...toWorld(sites.barn, x, z), angle: sites.barn.angle, w, d })).concat(waterworks.chute);
+/** Too high to step over, but the villagers' ways between places were planned as if the ground there were open: the straw in the barn, stacked two bales high, and the dead
+ *  corner it leaves behind the hay; the floor behind the belt in the powerhouse, shut in by the railing and the machines; the troughs of the drinking fountains; and the chute
+ *  from the forebay back to the river. Those ways stay as they are; whoever asks `canWalk` finds all of them solid. */
+export const unplanned = [[sites.barn, 3.54, -2.02, 1.76, 2.76], [sites.barn, 1.85, -2.85, 1.7, 1.3], [sites.hydro, -.6, -.35, 1.3, 1.1], ...taps.map(t => [t, .05, -.15, 2.1, .6])]
+  .map(([s, x, z, w, d]) => ({ ...toWorld(s, x, z), angle: s.angle, w, d })).concat(waterworks.chute);
 /** Wooden poles that carry the lines, and which of them are joined. The first of the second row stands by the powerhouse. */
 export const POLES = [[-5.4, 33.2], [-14.8, 29.4], [-24.4, 29.8], [-31.6, 27.2], [16.6, 33.4], [28.4, 35.4], [37.6, 34.6], [38, 24.6], [37.4, 16.8], [46.4, 1.6], [42.4, -1.7], [48.6, -20.6], [47.8, -36.4], [46.2, 27.8], [44.6, 40],
   [-13.8, -34.2], [-20.6, -42.6], [-23, -26.8], [-22.8, -10.6], [-23.6, 5], [-22.6, 17.6], [13.4, -28.4], [18.8, -45.8], [23.4, -13.4], [27, -30], [27.4, -44.2]].map(([x, z]) => ({ x, z }));

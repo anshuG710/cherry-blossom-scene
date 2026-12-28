@@ -66,7 +66,7 @@ function openGround(x, z) {
 export const logs = [{ at: [0, -1.85], along: 0 }, { at: [-1.75, .1], along: Math.PI / 2 }];
 /** Where anybody can stand. */
 export function canWalk(x, z) { return villageGround(x, z) && !unplanned.some(b => within(b, x, z, .18)); }
-/** The ground as the villagers' ways were planned on it, without what `unplanned` lists. Only for planning: paths.js asks this so that those ways stay where they are. */
+/** The ground as the villagers' ways were planned on it, without what `unplanned` lists. Only for planning their ways and the places these lead to (paths.js, minds.js, spots.js), so that both stay where they are. */
 export function villageGround(x, z) {
   if (!Number.isFinite(x + z) || x < -62.5 || x > 62.5 || z < -58 || z > 50.5) return false;
   // The four end posts of the bridge, and the stones they stand on where these stick out beside the deck.

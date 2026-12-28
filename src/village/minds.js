@@ -7,7 +7,7 @@ import { findPath } from './paths.js';
 import { across } from './rooms.js';
 import { hallOf, sites, taps, parkBenches } from './plan.js';
 import { walkTogether, setLeg } from './steer.js';
-import { canWalk, clearWalk } from '../navigation.js';
+import { canWalk, clearWalk, villageGround } from '../navigation.js';
 import { ACTS, WORK, whereToFish } from './jobs.js';
 import { DIET, DRY, GOODS, has, take, put, notch } from './market.js';
 import { spare, wants, pack, unpackTo, swap, haggle, warm, debtOf, repay, handful, listed, bondBetween } from './barter.js';
@@ -28,11 +28,11 @@ function road(a, b, wheels) {
   roads.set(key, path); roads.set(`${b}>${a}${wheels ? 'w' : ''}`, [...path.slice(0, -1).reverse(), A]); return path;
 }
 /** From one point outdoors to another, round whatever stands between them. */
-const around = (a, b, wheels) => clearWalk(a, b) ? [{ x: b.x, z: b.z }] : [...(findPath(a, b, { rough: wheels ? 5 : 1 }) ?? []), { x: b.x, z: b.z }];
+const around = (a, b, wheels) => clearWalk(a, b, villageGround) ? [{ x: b.x, z: b.z }] : [...(findPath(a, b, { rough: wheels ? 5 : 1 }) ?? []), { x: b.x, z: b.z }];
 /** Nobody walks to the edge of a place only to turn round there: such a corner is left out where the ground between is open. */
 function straighten(p, out, gate) {
   const i = out.indexOf(gate), a = i ? out[i - 1] : p, b = out[i + 1]; if (i < 0 || !b) return false; const ax = gate.x - a.x, az = gate.z - a.z, bx = b.x - gate.x, bz = b.z - gate.z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
-  if (la < .05 || lb < .05 || ax * bx + az * bz < la * lb * .5 && Math.hypot(b.x - a.x, b.z - a.z) < 16 && clearWalk(a, b)) { out.splice(i, 1); return true; } return false;
+  if (la < .05 || lb < .05 || ax * bx + az * bz < la * lb * .5 && Math.hypot(b.x - a.x, b.z - a.z) < 16 && clearWalk(a, b, villageGround)) { out.splice(i, 1); return true; } return false;
 }
 /** All the points from where someone is to a spot: out through the door, along the ways, in through the next door. `exit` counts those up to the street. */
 export function route(p, at, spot) {

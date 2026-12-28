@@ -1,7 +1,7 @@
 // Every place someone can go to, with a gate that feet can reach and the spots inside it.
 import { sites, doorOf, toWorld, paddies, plots, furrows, orchard, pasture, pond, reedbed, hives, compost, woodyard, playground, plaza, stalls, teaStall, teaBenches, racks, banks, taps, pier, parkBenches, hydrants, roadX, waterworks, pati, bigBell, lampRack, spout, ghat } from './plan.js';
 import { benchPlaces, torii, secondTree } from '../places.js';
-import { canWalk, walkHeight, PIER } from '../navigation.js';
+import { villageGround, walkHeight, PIER } from '../navigation.js';
 import { ground, riverX, riverWidth } from '../landscape.js';
 import { findPath, pathLength } from './paths.js';
 
@@ -10,7 +10,7 @@ const S = 0, N = Math.PI, E = Math.PI / 2, W = -Math.PI / 2;
 function gateOf(plot, from, out = .55) {
   let best = null, least = Infinity;
   for (const [sx, sz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) for (const t of [-.6, 0, .6]) {
-    const p = toWorld(plot, sx ? sx * (plot.w / 2 + out) : t * plot.w / 2, sz ? sz * (plot.d / 2 + out) : t * plot.d / 2); if (!canWalk(p.x, p.z)) continue;
+    const p = toWorld(plot, sx ? sx * (plot.w / 2 + out) : t * plot.w / 2, sz ? sz * (plot.d / 2 + out) : t * plot.d / 2); if (!villageGround(p.x, p.z)) continue;
     const path = findPath(from, p), l = path ? pathLength(from, path) + (Math.hypot(path.at(-1).x - p.x, path.at(-1).z - p.z) > .1 ? 50 : 0) : Infinity; if (l < least) { least = l; best = p; }
   }
   return best;
@@ -47,11 +47,11 @@ export function places() {
   add('compost', 'Compost bays', toWorld(compost, 0, compost.d / 2 + 1), [{ ...toWorld(compost, -1.4, compost.d / 2 + .5), turn: N, pose: 'fork', tag: 'work' }, { ...toWorld(compost, 1.2, compost.d / 2 + .5), turn: N, pose: 'fork', tag: 'work' }]);
   add('woodyard', 'Coppice woodyard', gateOf(woodyard, square, .6), [{ ...toWorld(woodyard, -1.2, .6), turn: woodyard.angle + N, pose: 'hammer', tag: 'work' }, { ...toWorld(woodyard, 1.6, .9), turn: woodyard.angle + N, pose: 'saw', tag: 'work' }, { ...toWorld(woodyard, 0, 2), turn: woodyard.angle, pose: 'reach', tag: 'load' }]);
   add('playground', 'Playground', { x: playground.x, z: playground.z + playground.d / 2 + .8 }, [...PLAY.map(([x, z, turn]) => ({ ...toWorld(playground, x, z), turn, pose: 'play', tag: 'play' })), { x: playground.x - 4.4, z: playground.z + 5.6, turn: E, pose: 'stand', tag: 'watch' }]);
-  add('plaza', 'The square', { x: plaza.x, z: plaza.z + 4.4 }, [...[0, .25, 1.6, 1.86, 3.1, 3.36, -1.5].flatMap(a => spotsAround(plaza, 4, 1, 'stand', 'chat', a)), ...spotsAround(plaza, 5.6, 20, 'exercise', 'gather', .1).filter(p => [[.6, 0], [-.6, 0], [0, .6], [0, -.6]].every(([a, b]) => canWalk(p.x + a, p.z + b))), ...spotsAround(plaza, 2.85, 13, 'dance', 'ring')]);
+  add('plaza', 'The square', { x: plaza.x, z: plaza.z + 4.4 }, [...[0, .25, 1.6, 1.86, 3.1, 3.36, -1.5].flatMap(a => spotsAround(plaza, 4, 1, 'stand', 'chat', a)), ...spotsAround(plaza, 5.6, 20, 'exercise', 'gather', .1).filter(p => [[.6, 0], [-.6, 0], [0, .6], [0, -.6]].every(([a, b]) => villageGround(p.x + a, p.z + b))), ...spotsAround(plaza, 2.85, 13, 'dance', 'ring')]);
   for (const s of stalls) add(s.id, s.name, toWorld(s, 0, 1.9), [{ ...toWorld(s, 0, s.mat ? -.9 : -1.0), turn: s.angle, pose: s.mat ? 'floor' : 'stand', tag: 'seller' }, { ...toWorld(s, -.5, 1.05), turn: s.angle + N, pose: 'stand', tag: 'buyer' }, { ...toWorld(s, .6, 1.15), turn: s.angle + N, pose: 'stand', tag: 'buyer' }], { stall: s, angle: s.angle });
   add('tea', 'Maya’s tea stall', toWorld(teaStall, 0, 3.2), [{ ...toWorld(teaStall, .3, -.35), turn: teaStall.angle, pose: 'cook', tag: 'keeper' }, { ...toWorld(teaStall, 0, 1.55), turn: teaStall.angle + N, pose: 'stand', tag: 'buyer' }, ...teaBenches.flatMap(b => [-.5, .5].map(o => sitAt(b.x + Math.cos(b.angle) * o, b.z - Math.sin(b.angle) * o, b.angle, ground(teaStall.x, teaStall.z) + .4525, .195, 'sit', 'cup'))), ...[-.7, .7].map(x => ({ ...toWorld(teaStall, x, 3.5), turn: teaStall.angle + N, pose: 'stand', tag: 'cup' }))], { angle: teaStall.angle });
   add('racks', 'The fish racks', { x: racks.x, z: racks.z + 1.9 }, [-.9, .9].map(x => ({ x: racks.x + x, z: racks.z + 1.0, turn: N, pose: 'hang', tag: 'rack' })));
-  for (const b of banks) { const at = z => ({ x: riverX(z) + b.side * (riverWidth(z) + .62), z }), away = { x: at(b.z).x + b.side * 1.6, z: b.z }; add(b.id, b.name, away, [-1.4, 1.4].map(o => { const p = at(b.z + o); let k = 0; while (!canWalk(p.x, p.z) && k++ < 12) p.x += b.side * .1; return { ...p, turn: -b.side * E, pose: 'fish', tag: 'fish' }; }), { reach: b.reach }); }
+  for (const b of banks) { const at = z => ({ x: riverX(z) + b.side * (riverWidth(z) + .62), z }), away = { x: at(b.z).x + b.side * 1.6, z: b.z }; add(b.id, b.name, away, [-1.4, 1.4].map(o => { const p = at(b.z + o); let k = 0; while (!villageGround(p.x, p.z) && k++ < 12) p.x += b.side * .1; return { ...p, turn: -b.side * E, pose: 'fish', tag: 'fish' }; }), { reach: b.reach }); }
   for (const p of taps) { const front = toWorld(p, 0, .8); add(p.id, p.id === 'tapE' ? 'Drinking fountain by the square' : 'Drinking fountain by the west lane', toWorld(p, 0, 1.4), [{ ...front, turn: p.angle + N, pose: 'reach', tag: 'drink' }]); }
   add('pier', 'Fishing pier', { x: pier.from + .3, z: pier.z }, [sitAt(pier.end - .24, pier.z + .1, E, PIER, .24, 'fish', 'fish', { ahead: 0, ledge: true }), { x: pier.to - 2.6, z: pier.z - pier.half + .34, turn: N, pose: 'fish', tag: 'fish' }], { reach: 'pier' });
   { const { intake, basin, forebay } = waterworks; add('intake', 'The weir and its intake', { x: -9.6, z: -55.2 }, [{ x: intake.x + .5, z: intake.z - 1.5, turn: .35, pose: 'rake', tag: 'rack' }, { x: basin.x - 2, z: basin.z + 1.4, turn: E, pose: 'fork', tag: 'silt' }, { x: basin.x - 2, z: basin.z - 1.2, turn: E, pose: 'fork', tag: 'silt' }, { x: basin.x - 2, z: basin.z - 3, turn: E, pose: 'hoe', tag: 'silt' }, { x: -6.2, z: -55.6, turn: 1.2, pose: 'stand', tag: 'look' }]);
