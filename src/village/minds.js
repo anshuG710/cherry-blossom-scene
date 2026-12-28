@@ -4,6 +4,8 @@
 import { clamp, smooth } from './random.js';
 import { places } from './spots.js';
 import { findPath } from './paths.js';
+import { across } from './rooms.js';
+import { clearWalk } from '../navigation.js';
 import { hallOf, sites, taps, parkBenches } from './plan.js';
 import { ACTS, WORK } from './jobs.js';
 import { DIET, GOODS, has, take, put, pay } from './market.js';
@@ -20,16 +22,22 @@ function road(a, b, wheels) {
   const key = `${a}>${b}${wheels ? 'w' : ''}`; if (roads.has(key)) return roads.get(key); const t = places(), A = t[a].gate, B = t[b].gate, path = findPath(A, B, { rough: wheels ? 5 : 1 }) ?? [B];
   roads.set(key, path); roads.set(`${b}>${a}${wheels ? 'w' : ''}`, [...path.slice(0, -1).reverse(), A]); return path;
 }
+/** Nobody walks to the edge of a place only to turn round there: such a corner is left out where the ground between is open. */
+function straighten(p, out, gate) {
+  const i = out.indexOf(gate), a = i ? out[i - 1] : p, b = out[i + 1]; if (i < 0 || !b) return; const ax = gate.x - a.x, az = gate.z - a.z, bx = b.x - gate.x, bz = b.z - gate.z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+  if (la < .05 || lb < .05 || ax * bx + az * bz < la * lb * .5 && Math.hypot(b.x - a.x, b.z - a.z) < 16 && clearWalk(a, b)) out.splice(i, 1);
+}
 /** All the points from where someone is to a spot: out through the door, along the ways, in through the next door. */
 export function route(p, at, spot) {
-  const t = places(), from = p.at && t[p.at], to = t[at], out = [], indoors = from && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !p.path?.length;
-  if (p.at === at && from && !(from.spots[p.spot]?.out || spot.out) && !p.path?.length) return [{ x: spot.x, z: spot.z }];
-  if (indoors) { if (!from.site.front) out.push(hallOf(p.at)); out.push(from.gate); } const free = !from || p.path?.length;
+  const t = places(), from = p.at && t[p.at], to = t[at], hall = s => !s.front || s.open, out = [], indoors = from && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !p.path?.length;
+  if (p.at === at && from && !(from.spots[p.spot]?.out || spot.out) && !p.path?.length) return across(at, p, spot);
+  if (indoors) { if (hall(from.site)) out.push(...across(p.at, p, hallOf(p.at))); out.push(from.gate); } const free = !from || p.path?.length;
   const start = free ? p : from.gate; if (!free && !indoors && p.at !== at) out.push(from.gate);
   if (p.at !== at || free) out.push(...(free ? findPath(p, to.gate, { rough: p.wheels ? 5 : 1 }) ?? [to.gate] : road(p.at, at, p.wheels)));
-  if (to.indoor && !spot.out) { if (!to.site.front) out.push(hallOf(at)); out.push({ x: spot.x, z: spot.z }); }
+  if (to.indoor && !spot.out) { const door = hallOf(at); if (hall(to.site)) out.push(door, ...across(at, door, spot)); else out.push({ x: spot.x, z: spot.z }); }
   else if (spot.out) { const way = findPath(p.at === at && !indoors ? p : to.gate, spot); out.push(...(way ?? []), { x: spot.x, z: spot.z }); }
   else out.push({ x: spot.x, z: spot.z });
+  if (!p.wheels && p.at !== at) { if (from && !free && !indoors && !from.field) straighten(p, out, from.gate); if (!to.indoor && !to.field) straighten(p, out, to.gate); }
   return out;
 }
 const lengthOf = (p, path) => { let l = 0, a = p; for (const b of path) { l += Math.hypot(b.x - a.x, b.z - a.z); a = b; } return l; };
@@ -50,7 +58,7 @@ function begin(w, p) {
   if (!found) { p.plan.waited = (p.plan.waited ?? 0) + 1; if (p.plan.waited > 2 && !p.carry) return finish(p); if (p.plan.waited > 6) { p.plan.i++; return; } p.pause = 5; return; }
   // A brigade doesn't queue at the door: hoses side by side in front, helpers a few steps behind them.
   if (found.spot.door && p.plan.kind === 'alarm') { const n = VOLUNTEERS.indexOf(p.id), a = found.spot.turn - Math.PI, side = (n % 4 - 1.5) * 1.5, back = n < 4 ? 1.6 : 3.4; found.spot = { ...found.spot, x: found.spot.x + Math.cos(a) * side + Math.sin(a) * back, z: found.spot.z - Math.sin(a) * side + Math.cos(a) * back }; }
-  const path = route(p, s.at, found.spot); p.exit = p.inside && p.at && p.at !== s.at ? places()[p.at].site?.front ? 1 : 2 : 0; if (!p.exit && p.at !== s.at) p.at = null; p.path = path; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
+  const path = route(p, s.at, found.spot); p.exit = p.inside && p.at && p.at !== s.at ? path.indexOf(places()[p.at].gate) + 1 : 0; if (!p.exit && p.at !== s.at) p.at = null; p.path = path; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
   p.toPose = s.pose ?? found.spot.pose; p.toHidden = !!found.spot.hidden || (s.hide ?? false); p.row = found.spot.row ? { ...found.spot.row, x: found.spot.x, z: found.spot.z, s: p.row?.at === s.at ? p.row.s : (p.n * .37) % 1, dir: 1, at: s.at } : null;
 }
 function finish(p) { p.plan = null; p.path = []; p.doing = false; p.row = null; }
