@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { ground, earth, riverX, riverWidth } from './landscape.js';
-import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces, eastRoad } from './places.js';
+import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces, eastRoad, bellHill } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { build } from './performance.js';
+import { hillAt, withHill, woodsAt, offHill } from './bellhill.js';
 import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, teaStall, racks, toWorld, taps, taken, waterBoxes, court, ghat, PADDY_BLOCK } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
@@ -120,10 +121,13 @@ const liteValley = `
   if(eye<24.){float lod=max(0.,log2(grainy*230.));vec3 relief=gravel>.5?textureLod(shingleN,p/1.9,lod).rgb:max(worn,leafy*.7)>.5?textureLod(soilN,p/2.2,lod).rgb:textureLod(meadowN,uv,lod).rgb;
    float nearby=smoothstep(24.,11.,eye);bumps=bumps*(1.-.6*nearby)+(relief.xy*2.-1.)*1.15*nearby;splatRough=mix(1.,relief.z,.7*nearby);}
   splatRough=mix(splatRough,.42,damp*.7);splatRough=mix(splatRough,.04,puddle);bumps*=1.-puddle;diffuseColor.rgb*=ground;`;
+const MASKED = 'vec3 m=texture2D(landM,uv).rgb;float snow=m.r,forest=m.g,wear=m.b-.5;';
+/** The hill of the bell lies over the baked maps: there its own slope and its own woods count. */
+const OWN = 'hillN=normalize(mix(hillN,normalize(vSlope),vCover.x));hillAO=mix(hillAO,1.,vCover.x);forest=mix(forest,vCover.y,vCover.x);snow*=1.-vCover.x;';
 const liteHills = `
   vec2 p=vWorld.xz;vec2 uv=vec2((p.x-(${CX.toFixed(1)}))/${SIZE.toFixed(1)}+.5,.5-(p.y-(${CZ.toFixed(1)}))/${SIZE.toFixed(1)});
   vec3 nm=texture2D(landN,uv).rgb;hillN.xz=nm.xy*2.-1.;hillN.y=sqrt(max(.05,1.-dot(hillN.xz,hillN.xz)));hillAO=clamp(nm.z*1.6-.18,.12,1.25);
-  vec3 m=texture2D(landM,uv).rgb;float snow=m.r,forest=m.g,wear=m.b-.5;vec4 far=texture2D(uNoise,p*.0002),some=texture2D(uNoise,p*.0033),tuft=texture2D(uNoise,p*.0088);
+  ${MASKED}vec4 far=texture2D(uNoise,p*.0002),some=texture2D(uNoise,p*.0033),tuft=texture2D(uNoise,p*.0088);
   float broad=far.r,mid=some.a,crown=some.r*.6+some.g*.4,leaf=tuft.r*.5+tuft.g*.5;
   vec3 hill;if(forest<.97||snow>.2){vec2 side=abs(hillN.x)>abs(hillN.z)?p.yx:p;vec3 rock=mix(texture2D(cliffC,vec2(side.x,vWorld.y*1.2)/21.).rgb,texture2D(cliffC,p/74.).rgb,.45);rock=mix(vec3(dot(rock,vec3(.35,.5,.15))),rock,.62)*vec3(.86,.88,.95)*(1.+wear*.7);
    vec3 grass=texture2D(meadowC,p/9.).rgb;grass=mix(vec3(dot(grass,vec3(.3,.6,.1))),grass,.45)*mix(vec3(.80,1.30,.32),vec3(1.12,1.30,.40),broad);grass=grassNow(grass,broad);
@@ -188,19 +192,19 @@ function valleyMaterial(assets) {
   return material;
 }
 
-/** Hills, forest canopy, crags and snow, from the baked maps with scanned rock close up. */
-function farMaterial(assets, near) {
+/** Hills, forest canopy, crags and snow, from the baked maps with scanned rock close up. `own`: for a mesh that brings its own slopes and says itself where trees grow. */
+function farMaterial(assets, near, own = false) {
   const material = matte({ plain: true, color: '#ffffff', roughness: 1 });
-  extend(material, 'far', { ...layout, uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, cliffN: { value: assets.normal.cliff ?? null }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, uYear: shared.uYear, uSeason: shared.uSeason, bounds: { value: near } }, shader => {
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWorld;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;');
+  extend(material, own ? 'far, own' : 'far', { ...layout, uNoise: shared.uNoise, landN: { value: assets.data.landNormal }, landM: { value: assets.data.landMask }, cliffC: { value: assets.color.cliff }, cliffN: { value: assets.normal.cliff ?? null }, meadowC: { value: assets.color.meadow }, uWet: shared.uWet, uYear: shared.uYear, uSeason: shared.uSeason, bounds: { value: near } }, shader => {
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWorld;${own ? 'attribute vec2 cover;varying vec2 vCover;varying vec3 vSlope;' : ''}`).replace('#include <begin_vertex>', `#include <begin_vertex>\nvWorld=(modelMatrix*vec4(position,1.)).xyz;${own ? 'vCover=cover;vSlope=normal;' : ''}`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vWorld;uniform sampler2D landN,landM,cliffC,${build.lite ? '' : 'cliffN,'}meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}${seasonGLSL}vec3 hillN;float hillAO;`)
+      varying vec3 vWorld;${own ? 'varying vec2 vCover;varying vec3 vSlope;' : ''}uniform sampler2D landN,landM,cliffC,${build.lite ? '' : 'cliffN,'}meadowC;uniform vec4 bounds;uniform float uWet;${hashGLSL}${valleyGLSL}${seasonGLSL}vec3 hillN;float hillAO;`)
       .replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
-        if(abs(vWorld.x-riverX(vWorld.z))<bounds.x&&vWorld.z>bounds.y&&vWorld.z<bounds.z)discard;`)
-      .replace('#include <map_fragment>', build.lite ? liteHills : `
+        ${own ? '' : 'if(abs(vWorld.x-riverX(vWorld.z))<bounds.x&&vWorld.z>bounds.y&&vWorld.z<bounds.z)discard;'}`)
+      .replace('#include <map_fragment>', build.lite ? liteHills.replace(MASKED, m => m + (own ? OWN : '')) : `
         vec2 p=vWorld.xz;vec2 uv=vec2((p.x-(${CX.toFixed(1)}))/${SIZE.toFixed(1)}+.5,.5-(p.y-(${CZ.toFixed(1)}))/${SIZE.toFixed(1)});
         vec3 nm=texture2D(landN,uv).rgb;hillN.xz=nm.xy*2.-1.;hillN.y=sqrt(max(.05,1.-dot(hillN.xz,hillN.xz)));hillAO=clamp(nm.z*1.6-.18,.12,1.25);
-        vec3 m=texture2D(landM,uv).rgb;float snow=m.r,forest=m.g,wear=m.b-.5;
+        ${MASKED}${own ? OWN : ''}
         float broad=vnoise(p*.013),mid=vnoise(p*.05+4.),crown=vnoise(p*.21)*.6+vnoise(p.yx*.43+3.)*.4,leaf=vnoise(p*.55+9.)*.5+vnoise(p.yx*1.13)*.5;
         vec2 side=abs(hillN.x)>abs(hillN.z)?p.yx:p;vec3 rockA=texture2D(cliffC,vec2(side.x,vWorld.y*1.2)/21.).rgb,rockB=texture2D(cliffC,p/74.).rgb;
         vec3 rock=mix(rockA,rockB,.45);rock=mix(vec3(dot(rock,vec3(.35,.5,.15))),rock,.62)*vec3(.86,.88,.95)*(1.+wear*.7);
@@ -284,8 +288,30 @@ function liteCards(color, rows, wind, sheds) {
       void main(){vec4 card=mix(textureLod(map,vA,vLod),textureLod(map,vB,vLod),vBlend);float cover=smoothstep(.22,.58,card.a);${sheds ? `if(vSort.x<3.5)card.rgb=leafNow(card.rgb,vSort.y);vec4 worn=undress(vec4(card.rgb,cover),fract(vA*vec2(8.,${rows.toFixed(1)})),vSort.y,max(uYear.z,vSort.x>3.5?uYear.w*.35:0.),smoothstep(.3,.7,texture2D(uNoise,vA*vec2(3.1,2.7)).g));card.rgb=worn.rgb;cover=worn.a;` : ''}if(cover<.05)discard;gl_FragColor=vec4(card.rgb*vLight+vAdd,cover);${leafEnd}}` });
 }
 
+// ── The hill of the hour bell ────────────────────────────────────────────────
+/** Rings about the hilltop, close enough for its shoulders and ribs; the coarse mountains dip out of sight beneath. */
+function bellHillMesh(assets, near, height, tier) {
+  const rings = build.lite ? 26 : tier ? 52 : 36, spokes = build.lite ? 56 : tier ? 132 : 88, position = [], cover = [], index = [], last = 99;
+  for (let j = 0; j <= rings; j++) for (let i = 0; i <= spokes; i++) { const r = last * (j / rings) ** 1.18, a = i / spokes * Math.PI * 2, x = bellHill.x + Math.cos(a) * r, z = bellHill.z + Math.sin(a) * r, k = hillAt(x, z); position.push(x, height(x, z) + .1 - 4 * (1 - smooth(k, 0, .012)), z); cover.push(smooth(k, .02, .2), woodsAt(x, z)); }
+  for (let j = 0; j < rings; j++) for (let i = 0; i < spokes; i++) { const a = j * (spokes + 1) + i, b = a + spokes + 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cover, 2)); g.setIndex(index); g.computeVertexNormals(); g.computeBoundingSphere();
+  const n = g.attributes.normal; for (let j = 0; j <= rings; j++) { const a = j * (spokes + 1), b = a + spokes; n.setXYZ(b, n.getX(a), n.getY(a), n.getZ(a)); } for (let i = 0; i <= spokes; i++) n.setXYZ(i, 0, 1, 0);
+  const mesh = new THREE.Mesh(g, farMaterial(assets, near, true)); mesh.name = 'bell hill'; return mesh;
+}
+/** Cedars and oaks up its flanks, low enough towards the top for the tower to look out over them, and a few cherries round the terrace. */
+function hillWoods(height, tier) {
+  let n = 5081; const next = () => { n = (1664525 * n + 1013904223) >>> 0; return n / 4294967296; }, span = (a, b) => a + (b - a) * next(), conifers = [], leafy = [], want = [130, 250, 330][tier];
+  for (let tries = 0, got = 0; got < want && tries < 6000; tries++) {
+    const a = span(0, Math.PI * 2), r = 12 + 80 * next() ** .8, x = bellHill.x + Math.cos(a) * r, z = bellHill.z + Math.sin(a) * r, k = hillAt(x, z); if (k < .03 || woodsAt(x, z) < .97 || Math.abs(x - riverX(z)) < riverWidth(z) + 3) continue; const y = height(x, z) - .4, room = bellHill.top + 3.4 - y, dark = span(.72, 1.12);
+    if (Math.sin(x * .11 + 2) * Math.cos(z * .09) > -.15) { const row = Math.floor(next() * 4), h = Math.min(room, [15, 14, 12.5, 8.5][row] * span(.75, 1.15)); if (h < 3.4) continue; conifers.push({ x, y, z, height: h, width: h * .5 * span(.92, 1.1), turn: span(0, 6.28), row, stays: true, tint: [dark * 1.05, dark * 1.12, dark * .95], lean: next() }); }
+    else { const row = Math.floor(next() * 4), pink = next() < .3, young = next() < .55, h = Math.min(room, span(6, 10)); if (h < 3) continue; leafy.push({ x, y, z, height: h, width: h * span(.95, 1.15), turn: span(0, 6.28), row: pink ? row % 3 + 4 : row, stays: true, lean: .01 + next(), tint: pink ? [1.04, .97, 1] : young ? [dark * 1.9, dark * 1.75, dark * .95] : [dark * 1.25, dark * 1.3, dark] }); } got++;
+  }
+  for (const [side, front, h] of [[-9.6, 4.6, 5.6], [9.9, 2.2, 5.2], [-9.2, -6.4, 6.6], [8.2, -8.4, 6.8], [-4.6, 11.6, 4.1], [5.4, 11.2, 3.8], [.6, -11.4, 6.2]]) { const { x, z } = offHill(side, front); leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: span(0, 6.28), row: 4 + Math.floor(next() * 3), stays: true, lean: .01 + next(), tint: [1.06, 1, 1.02] }); }
+  return { conifers, leafy };
+}
+
 export function makeLand(scene, assets, tier) {
-  const field = heightField(assets.data.landHeight), near = new THREE.Vector4(88, -164, 108, 0), plan = groundPlan();
+  const baked = heightField(assets.data.landHeight), field = (x, z) => withHill(x, z, baked(x, z)), near = new THREE.Vector4(88, -164, 108, 0), plan = groundPlan();
   // Close to the river the exact analytic ground rules; it eases into the baked hills at the rim.
   const height = (x, z) => {
     const d = Math.abs(x - riverX(z)), t = Math.max(smooth(d, 75, 88), smooth(z, 78, 104), smooth(-z, 128, 160));
@@ -310,13 +336,14 @@ export function makeLand(scene, assets, tier) {
   }
   const cells = build.lite ? 136 : tier === 2 ? 290 : tier ? 220 : 160, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
   far.rotateX(-Math.PI / 2);
-  for (let i = 0; i < p.count; i++) { const x = CX + warp(p.getX(i) * 2) * SIZE * .4985, z = CZ + warp(p.getZ(i) * 2) * SIZE * .4985; p.setXYZ(i, x, field(x, z), z); }
+  for (let i = 0; i < p.count; i++) { const x = CX + warp(p.getX(i) * 2) * SIZE * .4985, z = CZ + warp(p.getZ(i) * 2) * SIZE * .4985; p.setXYZ(i, x, baked(x, z) - 3 * smooth(hillAt(x, z), 0, .06), z); }
   if (build.lite) {                                            // leave out what the valley floor hides
     const index = far.index.array, kept = [], under = i => Math.abs(p.getX(i) - riverX(p.getZ(i))) < near.x - 1 && p.getZ(i) > near.y + 1 && p.getZ(i) < near.z - 1;
     for (let i = 0; i < index.length; i += 3) if (![0, 1, 2].every(k => under(index[i + k]))) kept.push(index[i], index[i + 1], index[i + 2]); far.setIndex(kept);
   }
   far.computeVertexNormals(); far.computeBoundingSphere();
   const hills = new THREE.Mesh(far, farMaterial(assets, near)); hills.name = 'hills'; scene.add(hills);
+  const hill = bellHillMesh(assets, near, height, tier); scene.add(hill);
 
   // Woods: photographed conifers and broadleaf trees where the forest mask says so, thinning into the meadow.
   const mask = pixels(assets.data.landMask.image), M = assets.data.landMask.image.width;
@@ -341,6 +368,7 @@ export function makeLand(scene, assets, tier) {
     if (d < 9 || (x > -46 && x < 48 && z > -66 && z < 58) || clump(x * 1.6, z * 1.6) < .28 || Math.hypot(x - pagoda.x, z - pagoda.z) < 11) continue;
     if (z > 34 && Math.abs(x + 6) < 34 || taken(x, z, 4)) continue; add(x, z, range(.6, .95), true); n++;
   }
+  const upHill = hillWoods(height, tier); conifers.unshift(...upHill.conifers); leafy.unshift(...upHill.leafy);
   // Rows of cherry line both banks up the valley, as they do along Japanese rivers.
   for (let z = -52; z > -160; z -= 6.3) for (const side of [-1, 1]) { if (side > 0 && z > -62) continue; const zz = z + range(-1.5, 1.5), x = riverX(zz) + side * (riverWidth(zz) + range(4.4, 6.5)), h = range(7, 9.6), width = h * range(1.12, 1.3), turn = range(0, 6.28), row = 4 + Math.floor(rand() * 3); if (zz > -60) continue; leafy.push({ x, y: height(x, zz) - .15, z: zz, height: h, width, turn, row, tint: [1.06, 1, 1.02] }); }
   for (const [x, z, h] of [[-45, -34, 8.5], [-46.6, -19.4, 7.6], [-31, 27.6, 7.4], [39, -28.4, 8], [42.6, -21.4, 8.6], [plaza.tree.x, plaza.tree.z, 8.6], [-29, 46.4, 8.4], [29.6, 36, 8.6], [36, -66, 8.8], [-43, -70, 8.2]]) leafy.push({ x, y: height(x, z) - .15, z, height: h, width: h * 1.2, turn: range(0, 6.28), row: 4 + Math.floor(rand() * 3), tint: [1.06, 1, 1.02] });
@@ -350,9 +378,9 @@ export function makeLand(scene, assets, tier) {
   for (const [dx, dz, h] of [[-3.3, 1.8, 1.15], [-2.7, .7, .8], [-3.5, -.4, 1.0], [3.3, 1.7, .95], [3.5, .6, 1.2], [1.3, 1.9, .7], [2.2, 2.0, .85], [3.4, -.9, .9], [.6, -.4, .55]]) shrub(-18 + Math.sin(.3) * 5.8 + dx, -18 + Math.cos(.3) * 5.8 + dz, h);
   for (const hut of hutPlaces) for (const [dx, dz, h] of [[-3.7, 1.5, 1.3], [-3.6, -1.2, 1.7], [3.9, 2.6, 1.0], [2.0, -3.7, 1.5], [-1.6, -3.8, 1.2]]) { const c = Math.cos(hut.angle), q = Math.sin(hut.angle); shrub(hut.x + dx * c + dz * q, hut.z - dx * q + dz * c, h * range(.8, 1.15)); }
   for (const [dx, dz, h] of [[-4.6, 3.6, 1.5], [4.7, 3.4, 1.3], [-4.8, -2, 1.8], [4.9, -1.4, 1.6]]) shrub(pagoda.x + dx, pagoda.z + dz, h);
-  const stays = tree => tree.row > 3 || tree.lean === 0;     // thinning for slower machines keeps the cherries and the garden
+  const stays = tree => tree.row > 3 || tree.lean === 0 || tree.stays;     // thinning for slower machines keeps the cherries and the garden
   leafy.sort((a, b) => stays(b) - stays(a));
   const woods = [treeCards(conifers, { color: assets.color.conifers, normal: assets.normal.conifers, rows: 4, wind: .5 }), treeCards(leafy, { color: assets.color.broadleaf, normal: assets.normal.broadleaf, rows: 7, wind: .35, sheds: true })];
   woods.forEach((mesh, i) => { mesh.name = i ? 'broadleaf trees' : 'conifers'; mesh.userData.full = mesh.geometry.instanceCount; scene.add(mesh); });
-  return { height, field, plan, banks, hills, woods, valley, setDensity(value) { for (const mesh of woods) mesh.geometry.instanceCount = Math.floor(mesh.userData.full * Math.min(1, .35 + value * .65)); } };
+  return { height, field, plan, banks, hills, hill, woods, valley, setDensity(value) { for (const mesh of woods) mesh.geometry.instanceCount = Math.floor(mesh.userData.full * Math.min(1, .35 + value * .65)); } };
 }

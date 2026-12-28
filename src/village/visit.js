@@ -5,6 +5,7 @@ import { canWalk } from '../navigation.js';
 import { isChild } from './people.js';
 import { quit, read, toGuest } from './chatter.js';
 import { linesOf } from './talk.js';
+import { unhark } from './bellcall.js';
 
 /** Village minutes, two to a second: how long somebody waits for another word, and after how much silence they say something themselves. */
 export const PATIENCE = 60, SILENCE = 5;
@@ -21,7 +22,7 @@ const utter = (w, p, line, gap = 0) => { if (!p.hidden) toGuest(w, p, line, gap)
 export function attend(w, p) {
   if (p.visit) { p.visit.going = false; return true; }
   if (p.away || p.plan?.kind === 'alarm' || p.plan?.kind === 'sleep' && p.doing || p.at === 'mandir' && w.mandir.aarti) return false;
-  quit(w, p); p.talk = 'guest'; p.visit = { since: w.t, idle: 0, quiet: 0, said: 0, alone: 0, going: false, pose: null, heard: new Set() }; return true;
+  quit(w, p); unhark(p); p.talk = 'guest'; p.visit = { since: w.t, idle: 0, quiet: 0, said: 0, alone: 0, going: false, pose: null, heard: new Set() }; return true;
 }
 /** Their answer to something the visitor said, `gap` minutes after it. */
 export function answer(w, p, line, gap = 0) { const v = p.visit; if (v) { v.said++; v.idle = v.alone = 0; v.going = false; v.heard.add(read(line).text); } return utter(w, p, line, gap); }

@@ -152,7 +152,7 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
   return {
     meet, openCounter, /** Whose counter somebody stands at. */ counterAt: p => counters(world, p).find(c => c.far < 3.4) ?? null, follow, release, show, shut, get following() { return followed; }, get open() { return !card.hidden; },
     /** Whom the visitor stands talking with, as a body in the valley, or null. */
-    get partner() { return partner && beside(partner) ? village.crowd.of(partner) : null; }, leave() { release(true); },
+    get partner() { return partner && beside(partner) ? village.crowd.of(partner) : null; }, leave() { release(true); }, /** Goodbye, because the visitor is off somewhere else. */ depart() { release(true); if (partner) { goodbye(); draw(); } },
     /** The village has moved to another day: nothing said before is news. */
     refresh() { release(); told = world.news[0]?.t ?? 0; said = ''; note.hidden = true; due = 1; },
     update(dt) {

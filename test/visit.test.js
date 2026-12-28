@@ -43,6 +43,14 @@ const walkers = w => w.people.filter(p => p.moving && !p.hidden && !p.away && p.
   const calm = morning(8), q = calm.people.find(q => q.id === brigade[0].id); q.away = false; if (attend(calm, q)) { answer(calm, q, 'Hello.'); watch(calm, 4); startFire(calm, 'hall', true); calm.advance(3); assert.equal(q.visit, null, 'the bell comes first'); assert.equal(q.plan?.kind, 'alarm'); }
   const night = morning(8, 23.8), asleep = night.people.find(q => q.plan?.kind === 'sleep' && q.doing); assert(asleep); assert.equal(attend(night, asleep), false);
 }
+{ // The hour bell makes people outdoors stop and look up at the hill, but not away from the visitor. Called while they look up, they turn round and go on afterwards as if nothing had been.
+  let kept = 0, called = 0; for (const seed of [2, 4, 5]) {
+    const w = morning(seed, 11.97), about = () => w.people.filter(p => !p.hidden && !p.inside && !p.away && p.plan && p.plan.kind !== 'alarm'), guests = about().filter(p => p.n % 2 && attend(w, p)); for (const p of guests) answer(w, p, 'Hello.');
+    watch(w, 8, () => { for (const p of guests) if (p.visit) { assert(!p.hark?.on && (!p.say || p.say.to === 'guest'), `${p.id} stays with the visitor`); } }); assert.equal(w.bell.toll?.kind, 'noon'); kept += guests.filter(p => p.visit).length;
+    const up = w.people.filter(p => p.hark?.on && !p.visit).map(p => ({ p, pose: p.hark.pose, was: p.hark.was })); for (const { p } of up) { assert(attend(w, p)); assert.equal(p.hark, null); answer(w, p, 'Hello.'); called++; }
+    watch(w, 4); for (const { p, pose, was } of up) { assert(p.visit && p.pose !== 'pray', `${p.id} has put their hands down`); if (was && p.doing) assert.equal(p.visit.pose, pose, 'the work they had before the bell'); part(w, p); } assert(until(w, 9, () => up.every(u => !u.p.visit)), 'and they go on');
+  } assert(kept > 5 && called > 2, `${kept} stayed, ${called} called away`);
+}
 { // Whoever leaves a line for a talk gets back into it, and the line moves on meanwhile. The village as a whole does not notice.
   let seen = 0; for (const seed of [1, 4]) { const w = createWorld(seed); w.climate.pinned = 'clear'; w.advance(1440 * 3 + 60 * 9 - w.t); if (!until(w, 240, () => w.people.some(p => p.queue?.there))) continue; const p = w.people.find(p => p.queue?.there), list = p.queue.list; attend(w, p); answer(w, p, 'Hello.'); watch(w, 3); assert(!list.includes(p.id)); part(w, p); until(w, 9, () => !p.visit); watch(w, 90); assert(p.queue || p.doing || p.moving || p.plan !== null || p.pause > 0); seen++; } assert(seen > 0, 'somebody stood in line');
 }
@@ -50,4 +58,4 @@ const walkers = w => w.people.filter(p => p.moving && !p.hidden && !p.away && p.
   const w = morning(5, 6); let talks = 0; for (let m = 0; m < 1440; m += 5) { for (const p of w.people) if (!p.visit && (p.n + m / 5) % 9 === 0 && attend(w, p)) { answer(w, p, sayHello(w, p, m)); talks++; } w.advance(3); for (const p of w.people) if (p.visit) part(w, p); w.advance(2); for (const p of w.people) assert(Number.isFinite(p.x + p.z) && (!p.visit || !p.away), p.id); }
   assert(talks > 400, `${talks} conversations`); const least = v => Math.min(...v.people.map(p => p.needs.food)), alone = morning(5, 6); alone.advance(w.t - alone.t); assert(least(w) > least(alone) - .2, `nobody starves for being polite (${least(w)}, ${least(alone)})`); const back = createWorld(5, JSON.parse(JSON.stringify(w.save()))); assert(back.people.every(p => !p.visit)); assert(w.people.some(isChild)); assert(w.sums().mood > .5);
 }
-console.log('Visitor: people stop, stay, fill a silence, say goodbye and go on as before; bell, sleep and lines verified.');
+console.log('Visitor: people stop, stay, fill a silence, say goodbye and go on as before; hour bell, fire bell, sleep and lines verified.');

@@ -17,6 +17,7 @@ import { HOURS, isChild, VOLUNTEERS } from './people.js';
 import { worship, feast, service, keeper, rounds } from './puja.js';
 import { errands, KIND, metUp, overCounter, speak } from './chatter.js';
 import { hold, excuse } from './visit.js';
+import { risesAt, sinceBell, knocksOff, harking } from './bellcall.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const NEEDS = { food: 1 / 780, water: 1 / 520, rest: 1 / 1180, company: 1 / 1300, fun: 1 / 1000, clean: 1 / 1500 };
@@ -110,6 +111,7 @@ export function give(p, plan) { leaveLine(p); p.deal = null; p.plan = { ...plan,
 function under(w, p, minutes) {
   if (p.visit && hold(w, p)) { leaveLine(p); return false; }            // in conversation with the visitor; the place in a line goes to the next
   if (p.halt > w.t) return false;                                       // stopped on the way for a word with somebody
+  if (p.hark && harking(w, p)) return false;                            // or for the bell of the hours
   if (p.pause > 0) { p.pause -= minutes; return false; } if (!p.plan) return false; if (!p.toAt && !p.doing) { if (!p.queue) begin(w, p); if (p.queue) { p.hidden = false; return wait(w, p); } if (!p.toAt) return false; }
   if (!p.doing) { p.hidden = false; return true; }
   if (p.row) { const r = p.row; r.s += r.dir * minutes * .16 / r.length; if (r.s > 1) { r.s = 1; r.dir = -1; } if (r.s < 0) { r.s = 0; r.dir = 1; } p.x = r.x + r.dx * r.s * r.length; p.z = r.z + r.dz * r.s * r.length; p.turn = Math.atan2(r.dx * r.dir, r.dz * r.dir); }
@@ -191,7 +193,7 @@ const tends = (w, s) => { const able = q => q && !q.away && q.sick < .4, own = w
 const outdoors = s => OUTDOOR.has(s.at) || /^(paddy|plot|hydrant|stall|bank)/.test(s.at) || ['garden', 'step', 'laundry', 'veranda'].includes(s.tag);
 
 export function decide(w, p) {
-  const { now, climate, dice } = w, h = now.hour, n = p.needs, home = w.homeOf(p), H = home.place, child = isChild(p), out = [], bad = harsh(climate), mild = smooth(4, 14, climate.temperature) * (1 - bad), up = child ? 6.6 : ['herd', 'priest'].includes(p.job) ? 4.8 : p.age > 64 ? 5.4 : 6.1, bed = child ? 20.4 : p.job === 'herd' ? 20.8 : p.age > 64 ? 21 : 22.2, night = h > bed || h < up;
+  const { now, climate, dice } = w, h = now.hour, n = p.needs, home = w.homeOf(p), H = home.place, child = isChild(p), out = [], bad = harsh(climate), mild = smooth(4, 14, climate.temperature) * (1 - bad), up = risesAt(w, p), bed = child ? 20.4 : p.job === 'herd' ? 20.8 : p.age > 64 ? 21 : 22.2, night = h > bed || h < up;
   // An alarm comes before everything.
   if (w.fire && VOLUNTEERS.includes(p.id) && p.health > .4) { const i = VOLUNTEERS.indexOf(p.id); if (w.fire.known) return i < 4 ? wish(99, w.fire.drill ? 'at the fire drill' : 'fighting the fire', 'alarm', p.at === 'firehouse' || p.hose ? [] : step('firehouse', 'crew', 2), step(w.fire.hydrant, 'work', 1), step(w.fire.at, 'door', 200, { act: 'hose', pose: 'hose' })) : wish(98, w.fire.drill ? 'at the fire drill' : 'keeping people clear of the fire', 'alarm', step(w.fire.at, 'door', 200, { act: 'seeFire', pose: 'stand' })); }
   if (p.sick > .55 && !night) { const open = !now.rest && h > 8.6 && h < 16.2 && p.told !== now.day; if (open) out.push(wish(9, 'going to the clinic', 'health', step('clinic', 'wait', 8), step('clinic', 'patient', 30, { act: 'treat' }))); out.push(wish(6.8, 'in bed with a cold', 'health', step(H, 'hearth', 90, { hide: true, need: { rest: .0012 } }))); }
@@ -199,8 +201,10 @@ export function decide(w, p) {
   // Nobody lies down hungry or thirsty: a night takes about a fifth of a meal and a third of a drink.
   if (night && n.rest > .06) { if (n.food < .3) out.push(wish(13, 'a late bite before bed', 'eat', step(H, 'hearth', 18, { act: 'eat' }))); if (n.water < .4) out.push(wish(13.5, 'having a drink at home', 'drink', step(H, 'hearth', 5, { act: 'sip' }))); }
   if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75)) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
+  // The noon bell brings everybody to the table, and the evening bell the children home.
+  const noon = sinceBell(w, 'noon', h), dusk = sinceBell(w, 'evening', h), table = (noon !== null && noon < 1.4 && !(p.job === 'cook') || dusk !== null && dusk < 1.4) && n.food < .86 ? 2.2 : 0;
   // Food and drink.
-  const meal = Math.max(Math.exp(-(((h - 7) / 1) ** 2)), Math.exp(-(((h - 12.4) / .8) ** 2)), Math.exp(-(((h - 18.8) / 1.1) ** 2))), hungry = (1 - n.food) ** 1.4 * 9 + meal * (n.food < .8 ? 4.2 : 0);
+  const meal = Math.max(Math.exp(-(((h - 7) / 1) ** 2)), Math.exp(-(((h - 12.4) / .8) ** 2)), Math.exp(-(((h - 18.8) / 1.1) ** 2))), hungry = (1 - n.food) ** 1.4 * 9 + meal * (n.food < .8 ? 4.2 : 0) + table;
   if (!night || n.food < .1) { out.push(wish(hungry, h < 10 ? 'at breakfast' : h > 17 ? 'at dinner' : 'eating at home', 'eat', step(H, 'hearth', 26, { act: 'eat', need: { company: .002 } }))); if (w.meals > 1 && h > 11.4 && h < 14) out.push(wish(hungry + (p.job === 'pupil' ? 3 : .9), 'lunch at the hall', 'eat', step('hall', 'table', 26, { act: 'lunch' }))); }
   // The tea keeper brings a box from home, so that the kettle is not left alone.
   if (p.job === 'tea' && p.at === 'tea' && h >= HOURS.tea[0] && h < HOURS.tea[1] - 1.5) out.push(wish(hungry + 1.2, 'eating behind the counter', 'eat', step('tea', 'keeper', 14, { act: 'eat', need: { company: .002 } })));
@@ -208,7 +212,7 @@ export function decide(w, p) {
   if (night) return pick(out, p, w, bad);
 
   // Work, school, and what the season asks of everyone.
-  const [from, to] = HOURS[p.job], shift = h >= from && h < to, off = p.job === 'tea' ? now.day % 4 === 0 : now.rest && !['herd', 'shop', 'nurse', 'water', 'priest'].includes(p.job) && !(p.job === 'rice' && (now.yearDay < 9 || (now.yearDay > 18 && now.yearDay < 24))), crowd = id => { const [place, tag] = id.split(':'); let c = 0; for (const q of w.people) if (q !== p && q.plan && q.plan.steps.some((s, i) => i >= q.plan.i && s.at === place && (!tag || s.tag === tag))) c++; return c; };
+  const [from, to] = HOURS[p.job], shift = h >= from && h < to && !(p.job === 'shop' && dusk !== null), off = p.job === 'tea' ? now.day % 4 === 0 : now.rest && !['herd', 'shop', 'nurse', 'water', 'priest'].includes(p.job) && !(p.job === 'rice' && (now.yearDay < 9 || (now.yearDay > 18 && now.yearDay < 24))), crowd = id => { const [place, tag] = id.split(':'); let c = 0; for (const q of w.people) if (q !== p && q.plan && q.plan.steps.some((s, i) => i >= q.plan.i && s.at === place && (!tag || s.tag === tag))) c++; return c; };
   const faint = Math.max(0, .22 - n.food) * 20 + Math.max(0, .15 - n.water) * 20;
   if (shift && !off && p.sick < .55) for (const t of WORK[p.job](w, p, crowd)) out.push({ ...t, score: t.score - faint + (p.job === 'pupil' ? 0 : 1.4) + (p.job === 'elder' ? -1 : 0), kind: 'work' });
   if (p.home === 'adhikari' && p.job !== 'priest' && p.age > 20 && keeper(w) === p) for (const t of service(w, p)) out.push({ ...t, kind: 'work' });          // the god does not wait for the priest to get well
@@ -242,6 +246,7 @@ export function decide(w, p) {
   if (!child) out.push(wish(.7 + bored * 3 * like('garden') + free, 'pottering in the garden', 'errand', step(H, H === 'store' ? 'any' : 'garden', 40, { act: H === 'store' ? undefined : 'grow', need: { fun: .006 } })));
   if (h > 16.5 && !child && climate.temperature > 8) out.push(wish(1 + alone * 3 + bored * 2, 'an evening on the veranda', 'social', step('hall', 'veranda', 45, { need: { company: .006, fun: .005 } })));
   out.push(wish(1.7 + (h > 19 ? 2.4 : 0) + bad * 2 + (1 - mild) * .8, 'at home', 'rest', step(H, dice.chance(.25) && bad < .1 && h < 19 && H !== 'store' ? 'step' : 'hearth', 40, { need: { rest: .0006, fun: .0016, company: home.members.length > 1 ? .002 : 0 } })));
+  if (child && dusk !== null) for (const x of out) if (['play', 'stroll', 'social'].includes(x.kind) && x.steps[0].act !== 'tale') x.score -= 5;
   return pick(out, p, w, bad);
 }
 function pick(list, p, w, bad) {
@@ -264,7 +269,8 @@ export function livePerson(w, p) {
   if (p.visit) { if (!w.fire?.known || !(VOLUNTEERS.includes(p.id) && p.health > .4 || w.fire.at === w.homeOf(p).place)) return; excuse(w, p, '[worry,point]The bell! I have to go.'); }
   if (p.doing && p.plan) work(w, p);
   if (p.pause > 0) return;
-  // Break off for weather or an alarm.
+  // Break off for the bell, for weather or an alarm.
+  if (p.plan && knocksOff(w, p)) { delete p.knocks; finish(p); }
   if (p.plan && p.plan.kind !== 'alarm') { const s = p.plan.steps[p.plan.i]; if (w.fire?.known && VOLUNTEERS.includes(p.id) && p.health > .4 && p.plan.kind !== 'health') { keep(w, p); finish(p); } else if (s && outdoors(s) && w.climate.storm > .55 && p.plan.kind !== 'event-end') { if (!p.carry) finish(p); } else if (p.plan.kind === 'sleep' && w.fire?.known && w.fire.at === w.homeOf(p).place) finish(p); }
   if (!p.plan) { if (p.carry?.good === 'water') p.carry = null; if (p.carry) { const c = p.carry; give(p, c.good === 'bag' || c.own ? { label: 'taking things home', kind: 'errand', steps: [step(p.home === 'sato' ? 'store' : w.homeOf(p).place, p.home === 'sato' ? 'any' : 'door', 3, { act: 'putAway' })] } : { label: 'putting things away', kind: 'errand', steps: [GOODS[c.good] ? step(c.good === 'wood' ? 'workshop' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'store' : 'kura', c.good === 'wood' ? 'buyer' : ['rice', 'fish', 'dried', 'milk', 'egg', 'honey'].includes(c.good) ? 'stock' : 'load', 4, { act: 'shelve' }) : step(c.good === 'dry' ? 'recycling' : 'compost', c.good === 'dry' ? 'drop' : 'work', 4, { act: c.good === 'dry' ? 'sort' : 'tip' })] }); return; }
     const plan = decide(w, p); if (plan) { p.lastLabel = plan.label; give(p, plan); } else p.pause = 6; }

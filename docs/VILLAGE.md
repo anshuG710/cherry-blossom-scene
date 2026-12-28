@@ -18,6 +18,7 @@ Forty-three people, eleven households, nine rice paddies, a market without money
 - **Swap things.** There is no money. Catch fish (**Listen**, then **Fish**), walk up to a stall and offer them for vegetables, tea, honey or marigolds. The keeper says what they think of the deal, and is kinder to a familiar face.
 - **Visit the temple.** In its court five buttons appear: ring the bell, light a lamp, offer flowers, pray, and by the river steps float a lamp. The same rules hold as for the villagers: a lamp burns the temple's oil, and marigolds have to come from somebody's garden. To pray or to offer flowers you go up to the door and kneel there; what you bring stays lying on the sill.
 - **Time** runs by itself: a day takes 48 minutes and a year 32 days, eight to a season. Picking an hour runs the village forward to it, chores and all, and holds the light there until you let time go again.
+- **The hour bell** (*toki no kane*, 時の鐘) hangs in a tower on the hill beside Fuji and strikes the village hour, one to twelve. The bell at six gets people up, the one at twelve sends them to eat, and the one at six in the evening calls the children home and closes the shop. Those who are outdoors stop and look up; the old ones fold their hands. From nine in the evening until six it keeps still. **Tune** changes all of that, and the village follows: with the first bell at eight, it sleeps until eight.
 - **Weather** follows the seasons, or can be pinned. Rain sends people indoors, fills the pond and lays the dust; it does not only change the picture.
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
 - **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `steer.js`.
@@ -55,6 +56,7 @@ plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, 
 | `barter.js`, `guest.js` | Swapping: what a home can spare against what it lacks, the talk about the price, kinder rates for friends and for the hungry, and favours that are owed and paid back. `guest.js` does the same for the visitor |
 | `plant.js` | The hydropower station: flow through gate, racks, basin, canal and penstock; output as 9.81 × flow × head × efficiency; silt, leaves, floods and wear against it |
 | `shoals.js` | Six kinds of fish as schools that feed, move and breed by hour, warmth and season. Villagers and the visitor fish from the same numbers |
+| `hourbell.js`, `bellcall.js` | The hour bell: its timetable (`world.bell`), the ringer that spreads the strokes over real seconds, and what people do when they hear it. Hours that pass while time is skipped are not made up for |
 | `puja.js`, `bells.js` | The temple's day, and the bell as two pendulums on one hook that sounds when they meet |
 | `chatter.js`, `topics.js`, `threads.js`, `tales.js` | Conversations: who talks with whom, about what, and what comes of it. See below |
 | `visit.js` | A conversation with the visitor: who has time for one, what waits while it lasts, and how it ends |
@@ -101,7 +103,7 @@ In the test, nine days bring about fourteen thousand lines, over two thousand of
 | `objects.js` | 73 photoscanned objects in one atlas and one material, with a lighter copy for the middle distance |
 | `troupe.js`, `rig.js`, `crowd.js`, `beasts.js` | People and animals. Each body is a row in a float texture holding its joints, so a crowd costs a few draw calls. How people move has [its own chapter](#how-people-move) |
 | `hours.js`, `storm.js`, `life.js`, `feast.js` | The sun on the village clock, lightning, smoke, washing, the bus, market produce, fire and hoses, lanterns |
-| `sounds.js`, `bhajan.js` | Placed sounds made from oscillators and noise, among them the voices, the bronze bells and the evening songs. Distance, walls and the valley's echo are applied to each |
+| `sounds.js`, `bhajan.js` | Placed sounds made from oscillators and noise, among them the voices, the bronze bells and the evening songs. Distance, walls and the valley's echo are applied to each. The school chime and the evening tune wait until the hour bell has finished |
 | `panel.js` | The village card |
 
 ### How people move
@@ -135,6 +137,9 @@ The simulation only says where somebody is and what they are doing. The body fol
 | Three tiled roofs on slanting struts carved with gods (*tundal*), a stepped plinth (*pethi*), gilt pinnacle (*gajur*), carved panel over the door (*torana*), lattice windows (*tikijhya*), stone lions, a sunken tap (*hiti*) | [Glossary of Nepali temple architecture](https://www.aroundtrail.com/sacred-sites/architecture); [Britannica](https://www.britannica.com/place/What-features-distinguish-traditional-Nepalese-temple-architecture) |
 | The god is woken early with water, lamp, flowers and incense; lamps are swung at dusk; one walks round with the god on the right hand | [Daily puja](https://hindutone.com/sanatana-dharma/daily-hindu-puja-at-home-guide/) |
 | A big market on a fixed day that is as much for meeting as for trade, with farmers bringing their own goods | [An ode to the haat bazaar](https://farsightnepal.com/news/an-ode-to-the-haat-bazaar/) |
+| A wooden bell tower of three storeys that tells a town the time: the one in Kawagoe, about 16 m high, still rings at six, at noon, at three and at six | [Toki no Kane, Saitama tourist office](https://saitama-supportdesk.com/spots/post-21756/) |
+| How a temple bell rings: a short stroke, an octave and a tenth that carry for some ten seconds, and a hum that beats and lasts most of a minute | [Okuma, *Sound of Temple Bells*, 2000](https://www.jstage.jst.go.jp/article/souonseigyo1977/24/3/24_3_183/_pdf/-char/ja) (in Japanese) |
+| What a hill or a house takes from a sound that bends round it | Maekawa's curve for noise barriers, by Fresnel number |
 | People who step aside for each other | van den Berg, Guy, Lin and Manocha, *Reciprocal n-body collision avoidance*, 2011 |
 | Older people have things to do and company | [Community participation and *ikigai*](https://www.mdpi.com/2071-1050/17/11/5174) |
 
@@ -144,6 +149,7 @@ Assumptions, made to fit a year into 32 days:
 - Harvests are scaled so that nine small paddies matter to 43 people. In a test year more than half of the food is grown here; the rest comes by bus and is paid for from the common purse.
 - Prices, wages and incidence of illness are plausible, not surveyed. The clinic is a story element, not medical advice.
 - The valley is Japanese and stays so. The temple, the haat and Maya's tea stall came with the Adhikari family, who moved here from Nepal and keep the temple: Hari the priest, Maya, Bishal the weaver, Sita and little Asmi.
+- The old Japanese hours were counted from nine down to four. The bell here counts as a visitor would, one to twelve, and strikes the full hour only.
 - Barter is a choice for this valley, not a claim about how Nepal or Japan trades today. Worth is counted in rice, as it once was in both.
 - The village is invented. Its architecture borrows from several regions of Japan and from the Kathmandu valley, and its people are nobody in particular.
 
@@ -161,7 +167,7 @@ A new kind of object needs a line in `models.json` (triangles for near and far, 
 
 The village as it stands on each morning of the year is lived through beforehand by `node scripts/village/bake-year.mjs` and kept in `src/assets/real/year/`; a visitor fetches only today's, about 70 KB. Run it again after changing how the village lives.
 
-`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and nothing is made or lost in a swap, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. A market morning is checked moment by moment for people walking through each other; eight evenings at the temple and nine days of talk have tests of their own. The sounds are listened to with a stand-in for the browser's audio that refuses whatever the real one would refuse.
+`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and nothing is made or lost in a swap, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. A market morning is checked moment by moment for people walking through each other; eight evenings at the temple, nine days of talk and the hour bell have tests of their own. The sounds are listened to with a stand-in for the browser's audio that refuses whatever the real one would refuse.
 
 It also measures the bodies of whoever is about in the morning, at noon and in the evening. Feet that bear weight must not slide or sink, hips must lie on their seats, nobody may jump, hover, or walk through anybody else or the furniture, and the fisher on the pier must sit on the deck with both hands on the rod.
 

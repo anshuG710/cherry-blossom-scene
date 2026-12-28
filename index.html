@@ -139,6 +139,13 @@
 <label>Bloom intensity <output id="bloom-value">30%</output><input aria-label="Bloom intensity" id="bloom" type="range" min="0" max="1" step="0.01" value="0.3"></label>
 <label>Nature sounds <output id="nature-value">55%</output><input class="nature-volume" id="nature" aria-label="Nature sounds volume" type="range" min="0" max="1" step="0.01" value="0.55"></label>
 <div class="camera-controls"><button id="subtitles" role="switch" aria-checked="true"><span class="toggle"><i></i></span>Subtitles for the villagers</button><button id="cinematic" role="switch" aria-checked="false"><span class="toggle"><i></i></span>Cinematic camera</button><button id="reset"><span>↺</span> Reset camera</button><button id="controls-tune" data-controls aria-expanded="false" aria-controls="controls-card"><span>⌨</span> Controls and keys</button></div>
+<fieldset class="bell-controls"><legend>Hour bell <small lang="ja">時の鐘</small></legend><output id="bell-next" for="bell-first bell-last"></output>
+<div class="bell-modes" role="group" aria-label="When the bell rings"><button data-ring="hours" aria-pressed="true">Every hour</button><button data-ring="signals" id="bell-signals" aria-pressed="false">Morning, noon, evening</button><button data-ring="off" aria-pressed="false">Off</button></div>
+<label>First bell <output id="bell-first-value">6:00</output><input aria-label="First bell of the day" id="bell-first" type="range" min="5" max="9" step="1" value="6"></label>
+<label>Last bell <output id="bell-last-value">20:00</output><input aria-label="Last bell of the day" id="bell-last" type="range" min="17" max="22" step="1" value="20"></label>
+<label>Between strokes <output id="bell-gap-value">6 s</output><input aria-label="Seconds between two strokes" id="bell-gap" type="range" min="3" max="9" step="0.5" value="6"></label>
+<label>Bell volume <output id="bell-volume-value">80%</output><input aria-label="Bell volume" id="bell-volume" type="range" min="0" max="1" step="0.01" value="0.8"></label>
+<div class="bell-does"><button id="bell-quiet" role="switch" aria-checked="true"><span class="toggle"><i></i></span>Quiet nights</button><button id="bell-ask">Hear the hour</button><button id="bell-visit">Visit the bell tower</button></div></fieldset>
 <p id="pace"></p>
 </div>
 <div class="dock-head">

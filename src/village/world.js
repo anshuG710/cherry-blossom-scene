@@ -12,6 +12,8 @@ import { grumble } from './barter.js';
 import { HOMES, PEOPLE, isChild } from './people.js';
 import { places } from './spots.js';
 import { newTemple, tickTemple, alms } from './puja.js';
+import { timetable, tollAt } from './hourbell.js';
+import { hearBell } from './bellcall.js';
 import { sites, hydrants, roadX, stalls, called } from './plan.js';
 import { newNeeds, movePerson, moveAll, livePerson, larderDays } from './minds.js';
 import { busPose } from './life-paths.js';
@@ -25,7 +27,7 @@ export function createWorld(seed = 20250404, saved = null) {
   const chance = roll({ seed }), t = places(), homes = HOMES.map((h, n) => ({ ...h, n, members: PEOPLE.filter(p => p.home === h.id).map(p => p.id) }));
   const w = {
     dice: chance, hold: null, homes, homeOf: p => homes.find(h => h.id === p.home), t: 6.1 * 60, lead: 0, era: 2025, climate: newClimate(), land: newLand(), wild: newWild(), herd: newHerd(), works: newWorks(), market: newMarket(homes),
-    build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, chat: newChat(), talks: [], laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, cups: 0, mandir: newTemple(), fair: {}, worry: {}, guest: { bag: {}, met: {} }, fire: null, fires: 0, festival: null, history: [], present: {},
+    build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, chat: newChat(), talks: [], laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, cups: 0, mandir: newTemple(), fair: {}, worry: {}, guest: { bag: {}, met: {} }, fire: null, fires: 0, festival: null, history: [], present: {}, bell: { ...timetable(), toll: null },
     bus: { at: 'home', s: 0, trip: -1, riders: [], cargo: {} }, people: PEOPLE.map((p, n) => { const home = homes.find(h => h.id === p.home), g = t[home.place].gate; return { ...p, n, x: g.x, z: g.z, turn: 0, at: home.place, spot: 0, path: [], plan: null, pose: 'stand', needs: newNeeds(chance), health: clamp(.92 - Math.max(0, p.age - 60) * .006 + chance.bell() * .04), sick: 0, mood: .68, diet: .7, carry: null, talk: null, hidden: true, inside: true, moving: false, doing: false, walked: 0, pause: chance.next() * 14, learned: 0, log: [] }; }),
   };
   w.market.stock.woodyard = { wood: 260 }; w.market.stock.mandir = { goods: .9, flower: .2 }; for (const h of homes) w.market.stock[h.id].wood = 24;
@@ -74,8 +76,10 @@ function minute(w) {
   const before = w.now.day; w.now = moment(w.t, w.lead, w.era); if (w.hold !== null) { w.now.hour = w.hold; w.now.minute = w.hold * 60; } w.signs = seasonSigns(w.now.turn); const m = w.minuteAt;
   tickClimate(w.climate, w.now, 1, w.dice); for (const p of w.people) if (!p.away) livePerson(w, p); minuteChat(w); tickTemple(w); if (w.fire) burn(w);
   if (m % 10 === 0) { w.present = {}; const run = {}; for (const p of w.people) if (!p.away && p.inside && p.at) { w.present[p.at] = (w.present[p.at] ?? 0) + 1; if (p.plan?.kind === 'work' && p.doing) run[p.at] = true; } tickWorks(w.works, w, w.now, 10 / 60, w.present, run); }
-  if (m % 60 === 0) hour(w); if (w.now.day !== before) day(w);
+  if (m % 60 === 0) { if (w.hold === null) strikeHour(w); hour(w); } if (w.now.day !== before) day(w);
 }
+/** A full hour by the village clock: if the timetable has a bell for it, it is rung, and everybody in the valley hears it. A clock that is held strikes nothing. */
+function strikeHour(w) { const toll = tollAt(w.now.hour, w.bell); if (!toll) return; w.bell.toll = { ...toll, t: w.t, n: (w.bell.toll?.n ?? 0) + 1 }; hearBell(w, w.bell.toll); }
 function hour(w) {
   const { climate: c, now, land, works } = w; for (const f of Object.values(land.fields)) if (f.stage === 'ploughed' && works.sluice > .5 && now.yearDay >= 3) f.stage = 'flooding';
   tickLand(land, w, now, 1); tickWild(w.wild, w, now, 1); tickHerd(w.herd, w, now, 1); w.swept = clamp(w.swept - .012 - c.wind * .012); w.toolkit = clamp(w.toolkit, .2, 1); w.meals = Math.max(0, w.meals - (now.hour > 14.5 ? 1 : 0));
