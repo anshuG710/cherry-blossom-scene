@@ -186,7 +186,7 @@ export function makeAmbience() {
   const loud = () => on ? volume * volume * 1.5 * (music ? .30 : 1) : 0, settle = (ease = .5) => { if (ctx) output.gain.setTargetAtTime(loud(), ctx.currentTime, ease); };
   const store = () => { try { localStorage.setItem('safe-place-nature', JSON.stringify({ volume, on })); } catch {} for (const f of listeners) f(); };
   function start() {
-    if (!on || ctx || quiet) { if (on && ctx?.state === 'suspended' && !document.hidden) ctx.resume(); return; }
+    if (!on || ctx || quiet) { if (on && ctx && ctx.state !== 'running' && !document.hidden) ctx.resume(); return; }
     const Context = window.AudioContext || window.webkitAudioContext; if (!Context) return;
     ctx = new Context({ latencyHint: 'playback' }); const guard = ctx.createDynamicsCompressor(); guard.threshold.value = -14; guard.ratio.value = 5; guard.attack.value = .004; guard.connect(ctx.destination);
     output = ctx.createGain(); output.gain.value = 0; output.connect(guard);
@@ -201,6 +201,7 @@ export function makeAmbience() {
   return {
     get volume() { return volume; }, set volume(v) { volume = clamp(v); if (volume > 0) on = true; start(); settle(.08); store(); },
     get on() { return on; }, set on(v) { on = !!v; if (on && volume < .02) volume = .55; start(); if (ctx && on) ctx.resume(); settle(.25); store(); },
+    /** Nature sounds are switched off, or turned down to nothing. */ get muted() { return !on || volume < .02; },
     get running() { return !!ctx && ctx.state === 'running'; }, onChange(f) { listeners.push(f); f(); },
     footstep(soaked) { if (nature && on && ctx.state === 'running') nature.footstep(ctx.currentTime + .01, soaked); },
     /** Lightning's other half, once it has travelled here. */
@@ -208,12 +209,13 @@ export function makeAmbience() {
     tackle(kind, much = 1) { if (nature && on && ctx.state === 'running') nature.tackle[kind](ctx.currentTime + .005, much); },
     crack(strength) { if (nature && on && ctx.state === 'running') nature.crack(ctx.currentTime + .005, strength); },
     update(dt, state) {
-      if (!nature || !on || ctx.state !== 'running') return; if (state.fire) nature.hearthSound(ctx.currentTime, { ...state.fire, camera: state.camera, gust: state.gust });
+      // What rang while nobody could hear it is not made up for later.
+      if (!nature || !on || ctx.state !== 'running') { state.village?.temple.events.splice(0); state.village?.anglers.events.splice(0); return; } if (state.fire) nature.hearthSound(ctx.currentTime, { ...state.fire, camera: state.camera, gust: state.gust });
       if ((since += dt) < .125) return; since = 0;
       const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
       for (let k = -4; k <= 4; k++) { const z = clamp(p.z + k * 4, -70, 45), x = riverX(z), w = riverWidth(z), dx = Math.sign(x - p.x) * Math.max(0, Math.abs(x - p.x) - w), d = Math.hypot(dx, z - p.z); if (d < best) { best = d; bx = dx; bz = z - p.z; } }
       const length = Math.hypot(bx, bz) || 1, home = 1 / (1 + (Math.hypot(p.x + 18, p.z + 17) / 11) ** 2);
-      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) people.tick(state); nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
+      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) people.tick({ ...state, music }); nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
     },
   };
 }

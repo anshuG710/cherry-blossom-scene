@@ -28,4 +28,9 @@ for (const k in S.steady) assert(S.steady[k].seat.place instanceof Node && S.ste
 world.advance(1440 * 3 + 60 * 17.4 - world.t); listen(160, places.temple); for (const k of ['handbell', 'court']) assert(heard.has(k), `${k} is heard in the evening (${[...heard]})`);
 // Fire, thunder, and then nothing at all: whoever walks away leaves no sound running.
 startFire(world, 'hall', false); village.life.smoke.burn = .6; listen(6, at(sites.hall)); assert(heard.has('fire')); for (const away of [60, 900]) S.thunder({ away, strength: 1 }); village.life.smoke.burn = 0; listen(12, places.far); assert.deepEqual(Object.keys(S.steady), [], 'far away it is quiet');
+// Whoever stands at the temple bell hears it above everything else, also while a song plays; and it never has to wait for a free channel.
+const told = [], strike = S.make.ghanta; S.make.ghanta = (to, when, force, echo, much) => { told.push(much); strike(to, when, force, echo, much); };
+const bellAt = (away, music) => { ctx.currentTime += 60; Object.assign(camera.position, { x: M.x - away, y: 3, z: M.z }); village.temple.events.push({ name: 'ghanta', x: M.x, y: 3, z: M.z, force: .8 }); told.length = 0; S.tick({ camera, world, village: { ...village, crowd: { clock: 0, actors: [] } }, wet: 0, music }); assert.equal(told.length, 1, 'one blow, one note'); return told[0]; };
+const near = bellAt(5), song = bellAt(5, true), valley = bellAt(60); assert(near > 5 && song > near * 2 && valley < near / 2, `bell ${near.toFixed(2)} near, ${song.toFixed(2)} under a song, ${valley.toFixed(2)} from afar`);
+ctx.currentTime += 60; while (S.from(M.x, 3, M.z, 100, 30)); assert(S.from(M.x, 3, M.z, 230, 8), 'the big bell is heard even when every channel is busy');
 console.log(`Village by ear: ${heard.size} lasting sounds (${[...heard].sort().join(', ')}), ${made} parts, none of them out of range.`);
