@@ -39,6 +39,10 @@ for (const [when, more, minutes] of [[MAY, {}, 6], [OCTOBER, {}, 6], [JANUARY, {
 }
 assert.equal(kindsSeen.size, NAMES.length, `all kinds are seen in a year (${NAMES.filter(n => !kindsSeen.has(n))} missing)`); assert(sung > asked * .7, `a song has a singer (${sung} of ${asked})`);
 
+// Cranes on the ground, pacing and dancing, give each other room.
+{ const v = valley(5), T = v.life.troop, cranes = v.life.birds.filter(b => b.name === 'tancho'), stood = new Map(); T.until = 0; let near = 9, danced = 0, down = 0; for (let i = 0; i < 1800 * 5; i++) { if (T.mode === 'field') T.until = 1e9; v.life.step(dt, v.env); if (T.dance) danced += dt; for (const b of cranes) stood.set(b, b.here && b.state === 'sit' ? (stood.get(b) ?? 0) + dt : 0); const on = cranes.filter(b => stood.get(b) > 3); down += on.length * dt; on.forEach((a, k) => { for (let j = 0; j < k; j++) near = Math.min(near, hypot(a.x - on[j].x, a.z - on[j].z)); }); }
+  assert(down > 600 && danced > 20, `cranes in the field for ${down.toFixed(0)} bird-seconds, dancing for ${danced.toFixed(0)} s`); assert(near > .8, `two cranes only ${near.toFixed(2)} m apart`); }
+
 // Somebody runs at a flock on the ground: gone within seconds. The same place with somebody sitting still: they come back, and nearer.
 { const v = valley(11); let flock; for (let i = 0; i < 9000 && !flock; i++) { v.life.step(dt, v.env); const b = v.life.birds.find(b => b.name === 'suzume' && b.here && b.state === 'sit' && b.group.kind === 'ground'); if (b) flock = b; } assert(flock, 'sparrows on the ground'); const x = flock.x, z = flock.z;
   v.env.visitor = { x: x + 9, z, y: lie(x, z), pace: 4.5, quiet: 0, sitting: false }; const near = () => v.life.birds.filter(b => b.here && b.state === 'sit' && b.y < lie(b.x, b.z) + .6 && hypot(b.x - x, b.z - z) < 2.4).length; assert(near() > 0);

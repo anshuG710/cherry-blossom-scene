@@ -3,6 +3,7 @@
 //   trunk  length, half width, half depth        neck  length, thickness at the head's end       head  length, half height
 //   bill   length, half depth at its root, droop (1 a hawk's hook)       wing  from shoulder to tip, breadth, arm's share, point (1 a swallow, 0 a sparrow, -1 fingers)
 //   fold   how long the closed wing is            tail  length, fork (+) or wedge (-), streamers, width     leg  height of the body over its feet, thickness
+//   drape  how far the arm's quills fall over the tail of a standing crane
 //   sit, fly, feed   posture: tilt of the trunk, then the neck from shoulder to head, then the head
 const D = Math.PI / 180;
 export const NAMES = ['mejiro', 'suzume', 'tsubame', 'sekirei', 'uguisu', 'shijukara', 'kawasemi', 'kijibato', 'karasu', 'tobi', 'kosagi', 'tancho', 'magan', 'fukurou', 'jobitaki'];
@@ -20,7 +21,7 @@ const table = {
   tobi:      { say: 'a black kite',       trunk: [.250, .0740, .0800], neck: [.045, .0420], head: [.0720, .0350], bill: [.0330, .0100, 1], wing: [.780, .220, .42, -.9], fold: .440, tail: [.290, .16, 0, .0420], leg: [.080, .0085], ...small, sit: [56, [66, 58, 24], 0], fly: [0, [2, 0, -6], -12] },
   kosagi:    { say: 'a little egret',     trunk: [.215, .0520, .0580], neck: [.300, .0125], head: [.0620, .0165], bill: [.0850, .0060, 0], wing: [.480, .190, .46, -.1], fold: .270, tail: [.100, 0, 0, .0200], leg: [.250, .0048],
     sit: [38, [22, 88, 128, 118, 76, 34], -8], fly: [2, [-34, 48, 158, 176, 60, 4], 0], feed: [6, [8, 14, 8, -14, -40, -54], -58] },
-  tancho:    { say: 'a red-crowned crane', trunk: [.500, .1300, .1420], neck: [.520, .0255], head: [.1050, .0300], bill: [.1500, .0120, 0], wing: [1.120, .400, .52, -1], fold: .620, tail: [.200, 0, 0, .0400], leg: [.700, .0125],
+  tancho:    { say: 'a red-crowned crane', trunk: [.500, .1180, .1340], neck: [.560, .0200], head: [.1000, .0265], bill: [.1500, .0105, 0], wing: [1.120, .400, .52, -1], fold: .620, drape: .8, tail: [.130, 0, 0, .0360], leg: [.720, .0105],
     sit: [16, [52, 92, 98, 92, 76, 40], -6], fly: [1, [2, 4, 4, 2, 0, 0], -2], feed: [-6, [-28, -64, -76, -80, -80, -76], -74] },
   magan:     { say: 'a wild goose',       trunk: [.330, .0900, .0980], neck: [.170, .0310], head: [.0750, .0310], bill: [.0480, .0130, .1], wing: [.700, .200, .42, .1], fold: .400, tail: [.110, 0, 0, .0300], leg: [.130, .0080], ...small, sit: [12, [40, 86, 84, 40], -4], fly: [2, [2, 4, 4, 0], -2], feed: [-4, [-24, -58, -66, -60], -60] },
   fukurou:   { say: 'an owl',             trunk: [.250, .0960, .0980], neck: [.020, .0880], head: [.1080, .0900], bill: [.0220, .0110, 1], wing: [.480, .240, .44, -.5], fold: .300, tail: [.150, -.06, 0, .0330], leg: [.060, .0110], ...small, sit: [72, [80, 60, 20], 0], fly: [4, [4, 4, 0], -4] },

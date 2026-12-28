@@ -54,7 +54,7 @@ class Bird:
         self.wing = np.broadcast_to(rgb(wing) if wing else back, (N, N, 3)).copy(); self.quill = [rgb(quill)] * 4; self.rim = [rgb(rim)] * 4
         if tail: self.quill = self.quill[:2] + [rgb(tail)] * 2
         self.tip = [None] * 4; self.bars = [0] * 4; self.under = rgb(under) if under else belly * .5 + rgb(quill) * .5
-        self.bill, self.jaw, self.leg, self.toe, self.iris, self.soft, self.nx, self.ny, self.marks = rgb(bill), rgb(bill), rgb(leg), rgb(leg), rgb(iris), soft, nx, ny, []
+        self.bill, self.jaw, self.leg, self.thigh, self.toe, self.iris, self.soft, self.nx, self.ny, self.marks = rgb(bill), rgb(bill), rgb(leg), rgb(leg), rgb(leg), rgb(iris), soft, nx, ny, []
 
     def on(self, tint, mask): self.body = lay(self.body, rgb(tint) if isinstance(tint, str) else tint, mask); return self
     def over(self, tint, mask): self.wing = lay(self.wing, rgb(tint) if isinstance(tint, str) else tint, mask); return self
@@ -80,7 +80,7 @@ class Bird:
             c = lay(c, c * .45 + .10, step(.035, .010, shaft)); out = np.where(here[..., None], c, out)
         low = Y >= .878; put = lambda a, b, c: np.where((low & (X >= a) & (X < b))[..., None], c, out)
         out = put(.5, .635, self.under * (1 + .12 * (noise(X * 300, Y * 120) - .5))[..., None]); g = step(.89, .985, Y)[..., None]
-        out = put(.635, .695, self.bill * (1.12 - .3 * g)); out = put(.695, .76, self.jaw * (1.1 - .25 * g)); out = put(.76, .835, np.where((Y > .982)[..., None], self.toe, self.leg) * (1 + .3 * (np.sin(Y * 900) * .5))[..., None]); e = step(.855, .870, X)[..., None]; out = put(.835, 1.01, rgb('#050404') * (1 - e) + self.iris * e)
+        out = put(.635, .695, self.bill * (1.12 - .3 * g)); out = put(.695, .76, self.jaw * (1.1 - .25 * g)); out = put(.76, .835, np.where((Y > .982)[..., None], self.toe, lay(np.broadcast_to(self.leg, (N, N, 3)), self.thigh, step(.921, .911, Y))) * (1 + .3 * (np.sin(Y * 900) * .5))[..., None]); e = step(.855, .870, X)[..., None]; out = put(.835, 1.01, rgb('#050404') * (1 - e) + self.iris * e)
         return np.clip(out, 0, 1)
 
 
@@ -122,7 +122,7 @@ def kosagi():
     b = Bird('#f5f3ee', '#efede7', quill='#f3f1ec', rim='#ffffff', leg='#17171a', bill='#141416', iris='#e9c84a', under='#e6e4de', soft=.035); b.on('#d9c86a', step(.84, .95, H)); b.toe = rgb('#d9b92c'); return b
 def tancho():
     b = Bird('#f4f2ed', '#eceae4', quill='#f5f3ef', rim='#ffffff', tail='#f1efea', leg='#1c1c1e', bill='#8f8a62', iris='#3a2418', under='#e9e7e1', soft=.045, nx=13, ny=30)
-    b.on('#16161a', step(.46, .52, V + (1 - A) * -.02) * step(1.2, .9, step(.40, .52, H) * step(.60, .75, A) * 2)).on('#f3f1ec', step(.70, .78, A + H * .12) * step(.50, .30, H) * step(.555, .60, V)).on('#c2261c', step(.77, .82, A) * step(.44, .52, H) * step(.96, .86, H)).on('#7d1812', step(.77, .82, A) * step(.44, .52, H) * step(.96, .86, H) * step(.55, .7, noise(A * 70, H * 60)) * .7); b.quill[1] = rgb('#17171b'); b.rim[1] = rgb('#24242a'); return b
+    b.on('#16161a', step(.46, .52, V + (1 - A) * -.02) * step(1.2, .9, step(.40, .52, H) * step(.60, .75, A) * 2)).on('#f3f1ec', step(.70, .78, A + H * .12) * step(.50, .30, H) * step(.555, .60, V)).on('#c2261c', step(.77, .82, A) * step(.44, .52, H) * step(.96, .86, H)).on('#7d1812', step(.77, .82, A) * step(.44, .52, H) * step(.96, .86, H) * step(.55, .7, noise(A * 70, H * 60)) * .7); b.quill[1] = rgb('#17171b'); b.rim[1] = rgb('#24242a'); b.thigh = rgb('#e6e3dc'); return b
 def magan():
     b = Bird('#6d5c4c', '#a3937f', quill='#40382f', rim='#a6957f', tail='#4b4138', leg='#d9782e', bill='#dd8a62', under='#6f6862', soft=.10, nx=11, ny=22); b.edged('#a8967e', .6, step(.4, .6, A) * step(1, .9, T)).on('#2c231d', step(.45, .3, A) * step(.15, .3, T) * step(.85, .65, T) * step(.55, .66, noise(A * 6 + 3, V * 60))).on('#eeeae2', step(.5, .3, A) * step(.16, .05, T)).on('#5e4c3e', step(.5, .56, V)).on('#f2eee6', step(.80, .90, H)); b.marks = [('#a8967e', .8)]; b.tip[2] = b.tip[3] = ('#eeeae2', (.84, .92)); return b
 def fukurou():
