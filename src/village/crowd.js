@@ -128,6 +128,8 @@ export function makeCrowd(parent, world, tier) {
   const api = { root, update, actors, onGreet: null, herd: null, get shown() { return shown; }, mirror(on) { root.visible = !on; }, of,
     /** Let seats be felt for with rays among everything solid (solids.js). */
     feel(solids) { touch = (x, y, z, far) => { drop.origin.set(x, y, z); return solids.cast(drop, far)?.point.y ?? null; }; },
+    /** Where joint `j` of a body is in the world, as drawn (skeleton.js). */
+    joint: (a, j, out) => jointMatrix(crew, a.row, j, out),
     /** The villager under a ray, if one is nearer than `limit`. */
     pick(raycaster, limit = 90) { let best = null, near = limit; for (const a of actors) { if (!a.here || a.p.hidden || a.p.away) continue; const tall = a.size * (a.sits ? 1.35 : 1.95); for (const f of [.25, .55, .85]) { hitSphere.set(ray.set(a.x, a.y + tall * f, a.z), Math.max(.30, a.near * .012)); if (raycaster.ray.intersectSphere(hitSphere, out)) { const d = out.distanceTo(raycaster.ray.origin); if (d < near) { near = d; best = a; } } } } return best; } };
   return api;
