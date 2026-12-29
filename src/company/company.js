@@ -12,7 +12,7 @@ const MOST = 8, NEAR = 9;                                       // friends drawn
 const V = () => new THREE.Vector3(), $ = id => document.getElementById(id), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const tell = (type, detail) => window.dispatchEvent(new CustomEvent(type, { detail }));
 
-/** `me` answers for the visitor: `seat()` where they are on a bench, `shift(offset)`, `arrive()`, `goBench(bench, offset)`, `open(x, z)` whether one can stand there. */
+/** `me` answers for the visitor: `seat()` where they are on a bench, `shift(offset)`, `arrive()`, `goBench(bench, offset)`, `open(x, z)` whether one can stand there, `partner()` the face of a villager they are talking with. */
 export function makeCompany({ scene, camera, avatar, benches, stream, river, ecosystem, fire, pail, walking, fishing, cookout, resting, devotee, ringing, dress, sound, say, me }) {
   const friends = new Map(), online = new Map(), bubbles = makeBubbles({ camera, onTag: id => join(id) }), own = V(), other = V(), heads = [], crowns = new Map();
   let myId = '', before = null, since = 0, clock = 0, speaking = null, listed = '', nextList = 0, fed = -99, offered = null;
@@ -109,7 +109,7 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
       // Whoever speaks is looked at, and looks at whoever is nearest; those who sit together glance at each other now and then.
       if (speaking && (speaking.left -= dt) <= 0) speaking = null; const voice = speaking && crowns.get(speaking.id);
       for (const [id, at] of crowns) {
-        const f = id === 'me' ? null : friends.get(id), figure = f ? f.avatar : avatar, busy = f ? !keen(f.state.act) : !keen(fishing.tell() ?? cookout.tell().act ?? devotee.tell()); let best = null, least = speaking?.id === id ? NEAR : 2.6; if (!busy) { if (voice && speaking.id !== id && voice.distanceTo(at) < NEAR) best = voice; else if (speaking?.id === id || Math.sin(time * .37 + at.x * 3) > .55) for (const [who, there] of crowns) if (who !== id && there.distanceTo(at) < least) { least = there.distanceTo(at); best = there; } } figure.attend(best);
+        const f = id === 'me' ? null : friends.get(id), figure = f ? f.avatar : avatar, busy = f ? !keen(f.state.act) : !keen(fishing.tell() ?? cookout.tell().act ?? devotee.tell()); let best = null, least = speaking?.id === id ? NEAR : 2.6; if (!busy) { if (voice && speaking.id !== id && voice.distanceTo(at) < NEAR) best = voice; else if (speaking?.id === id || Math.sin(time * .37 + at.x * 3) > .55) for (const [who, there] of crowns) if (who !== id && there.distanceTo(at) < least) { least = there.distanceTo(at); best = there; } if (id === 'me') best ??= me.partner?.() ?? null; } figure.attend(best);
       }
       // One fire for all: if it burns for a friend who tends it, it burns here too.
       let theirs = 0; for (const f of here()) if (f.mode === 'cook') { fire.tend(); theirs = Math.max(theirs, f.state.fire); } if (theirs > .3 && !fire.burning) fire.light(); if (theirs > fire.level + .35 && clock - fed > 9) { fed = clock; fire.feed(); }

@@ -60,7 +60,7 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
 | Weather | Clear, mist, petal storm or rain |
 | Village | **Village** in the dock opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
-| Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. **Tune** has a switch for the subtitles |
+| Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. They stop, turn to you and stay until you say goodbye, close the card or walk off. **Tune** has a switch for the subtitles |
 | Swap | On the square, every fourth day from the morning on, and at the tea stall, shop and stalls that are open: walk up and offer fish from your bucket for food, tea or flowers |
 | Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp. Friends who are online see it, and hear the bell |
 | Hour bell | The tower on the hill beside Fuji strikes every full hour from six in the morning to eight in the evening: one stroke at one o'clock, twelve at noon. **Tune** chooses between every hour, only morning, noon and evening, or off, sets the first and the last bell, the pause between strokes and the volume, and can let the bell ring at night too. **Hear the hour** strikes it at once, **Visit the bell tower** flies there |

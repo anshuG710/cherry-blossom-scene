@@ -1,6 +1,7 @@
 // The village in words and figures, and a card for whoever you tap. Everything shown is read from the simulation.
 import { tidings, wishes, aboutOthers } from './tidings.js';
-import { read, toGuest, tieOf } from './chatter.js';
+import { read, tieOf } from './chatter.js';
+import { attend, answer, part } from './visit.js';
 import * as THREE from 'three';
 import { JOBS } from './people.js';
 import { places } from './spots.js';
@@ -32,10 +33,10 @@ function line(name, days, read, show) {
   svg.addEventListener('pointermove', e => { const r = svg.getBoundingClientRect(); at(Math.round(clamp((e.clientX - r.left) / r.width) * (values.length - 1))); }); svg.addEventListener('pointerleave', () => at(values.length - 1)); return h('div', { class: 'v-line' }, h('span', {}, name), out, svg);
 }
 
-const ASK = { news: 'What is new?', hello: 'How is it going?', need: 'Do you need anything?', others: 'And the neighbours?' };
-export function makeVillagePanel({ world, village, hours, camera, controls, canvas, input, solids = null, busy = () => false, onFollow = () => {}, visitor = { at: () => null, fish: () => [], give() {}, goTo: null } }) {
+const ASK = { news: 'What is new?', hello: 'How is it going?', need: 'Do you need anything?', others: 'And the neighbours?' }, NEAR = 7, GONE = 9;          // metres: close enough to be stopped by a tap, and too far to go on talking
+export function makeVillagePanel({ world, village, hours, camera, controls, canvas, input, solids = null, busy = () => false, onFollow = () => {}, visitor = { at: () => null, fish: () => [], give() {}, goTo: null, face() {}, says() {} } }) {
   const open = document.getElementById('village-open'), card = h('section', { id: 'village-card', class: 'feature-card village-card', 'aria-label': 'The village', hidden: true }), note = h('button', { class: 'village-note', hidden: true, type: 'button' }), place = document.querySelector('.place span:last-child'); document.body.append(card, note);
-  let tab = 'today', who = null, greeted = {}, said = '', due = 1, shown = '', followed = null, fly = null, told = world.news[0]?.t ?? 0, noteFor = 0; const at = new THREE.Vector3(), was = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), goal = new THREE.Vector3(), look = new THREE.Vector3(), sight = new THREE.Raycaster(); let peek = 0, clear = 0, ending = false;
+  let tab = 'today', who = null, greeted = {}, said = '', due = 1, shown = '', followed = null, fly = null, told = world.news[0]?.t ?? 0, noteFor = 0; const at = new THREE.Vector3(), was = new THREE.Vector3(), from = new THREE.Vector3(), aim = new THREE.Vector3(), goal = new THREE.Vector3(), look = new THREE.Vector3(), sight = new THREE.Raycaster(); let peek = 0, clear = 0, ending = false, partner = null, leash = Infinity, heard = null;
   const person = id => world.people.find(p => p.id === id), head = (eyebrow, title, back) => h('div', { class: 'v-head' }, back ? h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Back to the village', 'data-back': '', onclick: () => { if (!who && counter) { counter = null; draw(); return; } who = null; tab = 'people'; said = ''; draw(); } }, '‹') : null, h('div', {}, h('p', { class: 'v-eyebrow' }, eyebrow), h('h2', {}, title)), h('button', { class: 'icon-button', type: 'button', 'aria-label': 'Close', onclick: () => shut() }, '×'));
 
   function today() {
@@ -62,10 +63,10 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
       h('h3', {}, 'Safety'), h('p', { class: 'v-quiet' }, 'Eight volunteers, seven hydrants, and a third of the tank kept back for fire.'), h('div', { class: 'v-actions' }, h('button', { type: 'button', disabled: !!world.fire, onclick: () => { startFire(world, ['homeE1', 'workshop', 'hall', 'store'][world.fires % 4], true); draw(); } }, world.fire ? world.fire.drill ? 'Drill under way' : 'Fire!' : 'Hold a fire drill'))];
   }
   function someone(p) {
-    const n = p.needs, home = world.homes.find(q => q.id === p.home), where = placeName(world, p), near = world.people.filter(q => q !== p).map(q => ({ q, tie: tieOf(world, p, q), bond: bondOf(world, p.id, q.id) })).filter(o => !/neighbour$/.test(o.tie) || o.bond > .40).sort((a, b) => (b.q.home === p.home) - (a.q.home === p.home) || (b.tie === 'not on speaking terms') - (a.tie === 'not on speaking terms') || b.bond - a.bond).slice(0, 8);
+    const talking = p.visit?.said && !p.visit.going, n = p.needs, home = world.homes.find(q => q.id === p.home), where = placeName(world, p), near = world.people.filter(q => q !== p).map(q => ({ q, tie: tieOf(world, p, q), bond: bondOf(world, p.id, q.id) })).filter(o => !/neighbour$/.test(o.tie) || o.bond > .40).sort((a, b) => (b.q.home === p.home) - (a.q.home === p.home) || (b.tie === 'not on speaking terms') - (a.tie === 'not on speaking terms') || b.bond - a.bond).slice(0, 8);
     return [head(`${cap(JOBS[p.job])}, ${p.age} · ${home.name} home`, p.name, true), h('p', { class: 'v-lead' }, `${cap(busyWith(world, p))}${where && !p.away ? `, ${where}` : ''}.`), h('p', { class: 'v-quiet' }, p.about),
-      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => talkTo(p, 'hello') }, 'Say hello'), h('button', { type: 'button', 'aria-pressed': String(followed === p.id && !ending), disabled: !!p.away, onclick: () => followed === p.id && !ending ? release() : follow(p.id) }, followed === p.id && !ending ? 'Stop following' : 'Walk along')),
-      said ? h('blockquote', { 'aria-live': 'polite' }, said) : null, greeted[`${p.id} hello`] !== undefined && !p.away && p.pose !== 'sleep' ? h('div', { class: 'v-ask', role: 'group', 'aria-label': `Ask ${p.name.split(' ')[0]}` }, ...Object.entries(ASK).map(([key, words]) => h('button', { type: 'button', onclick: () => talkTo(p, key) }, words))) : null, h('h3', {}, 'How they are'), meter('Fed', n.food, percent(n.food), n.food < .25), meter('Rested', n.rest, percent(n.rest), n.rest < .22), meter('Company', n.company, percent(n.company), n.company < .22), meter('Joy', n.fun, percent(n.fun), n.fun < .15), meter('Health', p.health, p.sick > .1 ? 'a cold' : percent(p.health)),
+      h('div', { class: 'v-actions' }, h('button', { type: 'button', onclick: () => talkTo(p, 'hello') }, 'Say hello'), h('button', { type: 'button', 'aria-pressed': String(followed === p.id && !ending), disabled: !!p.away, onclick: () => { if (followed === p.id && !ending) return release(); if (partner === p.id) goodbye('[warm]Come along, then.'); follow(p.id); } }, followed === p.id && !ending ? 'Stop following' : 'Walk along'), talking ? h('button', { type: 'button', onclick: () => { goodbye(); draw(); } }, 'Say goodbye') : null),
+      said ? h('blockquote', { 'aria-live': 'polite' }, said) : null, talking ? h('div', { class: 'v-ask', role: 'group', 'aria-label': `Ask ${p.name.split(' ')[0]}` }, ...Object.entries(ASK).map(([key, words]) => h('button', { type: 'button', onclick: () => talkTo(p, key) }, words))) : null, h('h3', {}, 'How they are'), meter('Fed', n.food, percent(n.food), n.food < .25), meter('Rested', n.rest, percent(n.rest), n.rest < .22), meter('Company', n.company, percent(n.company), n.company < .22), meter('Joy', n.fun, percent(n.fun), n.fun < .15), meter('Health', p.health, p.sick > .1 ? 'a cold' : percent(p.health)),
       h('h3', {}, 'Close to'), h('ul', { class: 'v-ties' }, ...near.map(({ q, tie }) => h('li', {}, h('button', { type: 'button', onclick: () => meet(q.id) }, q.name, h('small', {}, tie))))), ...(p.log.length ? [h('h3', {}, 'Lately'), h('ul', { class: 'v-news' }, ...p.log.slice(0, 5).map(l => h('li', {}, h('time', {}, ago(world, l.t)), l.text)))] : [])];
   }
   // ── The market: who is open, and the visitor's own swapping, with both sides on a pair of scales ──
@@ -99,9 +100,27 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
   /** Say something to somebody and hear what comes back: on the card, over their head, and out loud. */
   function talkTo(p, what) {
     const n = greeted[`${p.id} ${what}`] = (greeted[`${p.id} ${what}`] ?? -1) + 1, lines = { news: tidings, need: wishes, others: aboutOthers }[what]?.(world, p), line = what === 'hello' || !lines ? sayHello(world, p, n) : lines.length ? lines[n % lines.length] : '[calm]Nothing that you have not heard already.'; said = read(line).text;
-    if (!p.away && !p.hidden && p.pose !== 'sleep') { toGuest(world, p, line); const a = village.crowd.of(p.id); if (a) a.met = village.crowd.clock; } if (n < 3) greet(world, p.id, what === 'hello' ? .02 : .012); draw();
+    // They stay for as long as the visitor does. The visitor speaks first, then they answer.
+    if (attend(world, p) && partner !== p.id) { partner = p.id; leash = Infinity; } const aloud = !!p.visit && beside(p.id); if (aloud) visitor.says?.(what);
+    answer(world, p, line, aloud ? .35 : 0); heard = p.say; const a = village.crowd.of(p.id); if (a) a.met = village.crowd.clock; if (n < 3) greet(world, p.id, what === 'hello' ? .02 : .012); draw();
   }
-  function meet(id) { who = id; said = ''; show(); if (followed && followed !== id) follow(id); }
+  /** Metres between the visitor and somebody, or null while either of them is not in the valley. */
+  function away(id) { const a = village.crowd.of(id), at = visitor.at(); return a?.here && at ? Math.hypot(a.x - at.x, a.z - at.z) : null; }
+  const beside = id => (away(id) ?? 99) < NEAR;
+  /** Whoever the visitor was talking with has their last word, and then goes on with their day. */
+  function goodbye(line) { const p = partner && person(partner); partner = null; const last = p && part(world, p, line); if (last && who === p.id) said = read(last).text; }
+  /** A conversation lasts until goodbye is said, the card is put away or shows somebody else, or the visitor walks off. */
+  function mind(dt) {
+    const q = who && person(who); if (q?.say && q.say !== heard) { heard = q.say; if (heard.to === 'guest') { said = heard.text; due = 1; } }
+    if (!partner) return; const p = person(partner), far = away(partner); if (!p.visit || p.visit.going) { partner = null; due = 1; return; }
+    // Begun from further off, it bears that distance and a few steps more.
+    if (far !== null) leash = Math.min(leash, Math.max(GONE, far + 4)); if (card.hidden || who !== partner || far > leash) { goodbye(); due = 1; return; } if (far !== null && far < NEAR) visitor.face?.(village.crowd.of(partner), dt);
+  }
+  /** Somebody tapped close by stops at once: with a card to read first, they would be gone before anybody could say hello. */
+  function meet(id) {
+    const p = person(id); if (partner && partner !== id) goodbye(); if (partner !== id && beside(id) && attend(world, p)) { partner = id; leash = GONE; }
+    who = id; said = ''; heard = p.say; show(); if (followed && followed !== id) follow(id);
+  }
 
   // ── Walking along with somebody ──
   // On a phone they stand above the card.
@@ -133,11 +152,13 @@ export function makeVillagePanel({ world, village, hours, camera, controls, canv
   }
   open?.addEventListener('click', () => card.hidden ? show() : shut()); note.addEventListener('click', () => { note.hidden = true; tab = 'today'; who = null; show(); });
   return {
-    meet, openCounter, /** Whose counter somebody stands at. */ counterAt: p => counters(world, p).find(c => c.far < 3.4) ?? null, follow, release, show, shut, get following() { return followed; }, get open() { return !card.hidden; }, leave() { release(true); },
+    meet, openCounter, /** Whose counter somebody stands at. */ counterAt: p => counters(world, p).find(c => c.far < 3.4) ?? null, follow, release, show, shut, get following() { return followed; }, get open() { return !card.hidden; },
+    /** Whom the visitor stands talking with, as a body in the valley, or null. */
+    get partner() { return partner && beside(partner) ? village.crowd.of(partner) : null; }, leave() { release(true); }, /** Goodbye, because the visitor is off somewhere else. */ depart() { release(true); if (partner) { goodbye(); draw(); } },
     /** The village has moved to another day: nothing said before is news. */
     refresh() { release(); told = world.news[0]?.t ?? 0; said = ''; note.hidden = true; due = 1; },
     update(dt) {
-      trail(dt); hover(dt); due += dt; noteFor -= dt; if (noteFor < 0 && !note.hidden) note.hidden = true; if (due < 1) return; due = 0; if (!card.hidden && !card.matches(':active')) draw(); if (place) place.textContent = `${world.now.date}, ${world.now.seasonName}`.toUpperCase();
+      trail(dt); hover(dt); mind(dt); due += dt; noteFor -= dt; if (noteFor < 0 && !note.hidden) note.hidden = true; if (due < 1) return; due = 0; if (!card.hidden && !card.matches(':active')) draw(); if (place) place.textContent = `${world.now.date}, ${world.now.seasonName}`.toUpperCase();
       // Only what a passer-by would notice is said out loud: the bell, and feasts.
       const news = world.news[0]; if (news && news.t > told) { told = news.t; if (/fire|drill|lantern|festival|blossom/i.test(news.text) && card.hidden) { note.textContent = news.text; note.className = `village-note ${news.tone}`; note.hidden = false; noteFor = 9; offered = null; } }
       // Standing at a counter with somebody behind it: they look up and ask.

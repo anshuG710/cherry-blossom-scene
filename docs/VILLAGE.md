@@ -13,7 +13,7 @@ Forty-three people, eleven households, nine rice paddies, a market without money
 ## What a visitor can do
 
 - **Village** (top of the page) opens the village card: *Today* (weather, news, who needs a hand), *People*, and *Figures* (food, water, power, money and wild lives over the past days).
-- **Tap a person** to see what they are doing and why, how they are, whom they are close to and what they did today. *Say hello* gets an answer that depends on all of that; then you can ask what is new, how it is going, what they need, and about the neighbours. *Walk along* follows them.
+- **Tap a person** to see what they are doing and why, how they are, whom they are close to and what they did today. *Say hello* gets an answer that depends on all of that; then you can ask what is new, how it is going, what they need, and about the neighbours. They stop on their way or put down their work, turn to you and stay; when you fall silent they say something themselves. *Say goodbye*, closing the card or walking off lets them go on where they left off. Only the fire bell calls them away, and after two minutes without a word from you they excuse themselves. *Walk along* follows them.
 - **Listen in.** Stand near two people and read what they say above their heads. *Subtitles for the villagers* under **Tune** turns the words off.
 - **Swap things.** There is no money. Catch fish (**Listen**, then **Fish**), walk up to a stall and offer them for vegetables, tea, honey or marigolds. The keeper says what they think of the deal, and is kinder to a familiar face.
 - **Visit the temple.** In its court five buttons appear: ring the bell, light a lamp, offer flowers, pray, and by the river steps float a lamp. The same rules hold as for the villagers: a lamp burns the temple's oil, and marigolds have to come from somebody's garden. To pray or to offer flowers you go up to the door and kneel there; what you bring stays lying on the sill.
@@ -60,6 +60,7 @@ plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, 
 | `hourbell.js`, `bellcall.js` | The hour bell: its timetable (`world.bell`), the ringer that spreads the strokes over real seconds, and what people do when they hear it. Hours that pass while time is skipped are not made up for |
 | `puja.js`, `bells.js` | The temple's day, and the bell as two pendulums on one hook that sounds when they meet |
 | `chatter.js`, `topics.js`, `threads.js`, `tales.js` | Conversations: who talks with whom, about what, and what comes of it. See below |
+| `visit.js` | A conversation with the visitor: who has time for one, what waits while it lasts, and how it ends |
 | `works.js` | Spring, sand filter, tank and taps; reed bed; solar panels, battery and who gets power first; bins and recycling |
 | `herd.js`, `wild.js` | Livestock; and insects, frogs, swallows, voles, foxes, owls, deer and fish as numbers that lean on each other |
 | `life-paths.js`, `talk.js`, `tidings.js` | Friendships and changes over the years; what people answer the visitor |
