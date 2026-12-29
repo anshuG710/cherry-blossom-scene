@@ -97,7 +97,7 @@ export function makeVillage(scene, tier, world, river) {
   const life = makeLife(root, world, smoke, id => info[id]?.tall ?? (sites[id].kind === 'home' ? 6.6 : 5));
   // Whoever is walked up to says something, unless they are in the middle of a talk. Not everybody at once.
   let spoke = -9; crowd.onGreet = p => { if (p.chat || crowd.clock - spoke < 5) return false; const line = welcome(world, p); if (!line) return false; spoke = crowd.clock; toGuest(world, p, line); return true; };
-  const schools = makeSchools(root, world, river), anglers = crowd.anglers; anglers.water = { schools, river };
+  const schools = makeSchools(root, world, river), anglers = crowd.anglers; anglers.water = { schools, river }; crowd.bathers.river = river;
   const waterworks = makeWaterworks(root, world, river), temple = makeTemple(root, world, crowd, river, { info, water: fields.water, light: life.light }), lit = shared.uHomeLit.value;
   function showScans(eye) { for (const s of scans) { const d = eye.distanceTo(s.sphere.center) - s.sphere.radius, here = d < (s.close.visible ? 17 : 14) * (build.lite ? .55 : 1); s.close.visible = here; if (s.away) s.away.visible = !here && d < (build.lite ? 34 : 78); } } let doorsStill = false, mirrored = false;
   /** Each frame: `dt` seconds, `dark` how far lamps are on, `eye` the camera. */

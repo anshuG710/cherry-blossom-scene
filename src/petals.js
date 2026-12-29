@@ -46,7 +46,7 @@ export function makePetals(scene, assets, trees, tier, flow) {
   return { flying, resting, raft, material, state, update(dt, time, strength, amount, riverSpeed) {
     flying.count = Math.floor(count * Math.min(1, amount) * state.density);
     for (let i = 0; i < flying.count; i++) {
-      const p = particles[i]; surface.water = Math.abs(p.x - riverX(p.z)) < riverWidth(p.z); surface.height = surface.water ? waterAt(p.z) + .025 : ground(p.x, p.z) + .05; surface.slope = riverSlope(p.z);
+      const p = particles[i]; surface.water = Math.abs(p.x - riverX(p.z)) < riverWidth(p.z); surface.level = waterAt(p.z); surface.height = surface.water ? surface.level + .025 : Math.max(ground(p.x, p.z) + .05, Math.abs(p.x - riverX(p.z)) < riverWidth(p.z) + 2 ? surface.level + .025 : -9); surface.slope = riverSlope(p.z);
       if (advancePetal(p, dt, time, strength, riverSpeed, surface, wind, amount)) respawn(p);
       if (p.state === 'ground') { settle(p.x, p.y + range(0, .12), p.z, p.phase, p.size, p.tint, time); respawn(p); }
       const air = p.state === 'air'; d.position.set(p.x, air ? p.y : waterAt(p.z) + .025, p.z);
@@ -69,7 +69,7 @@ function petalRaft(atlas, count, flow) {
   for (let i = 0; i < count;) { const z = rand() * LONG, s = rand() * 2 - 1, lone = rand() < .16; if (!lone && wave(z, s) < 1.5 - Math.abs(s) ** 2 * 1.3 - rand() * .5) continue; at.set([z, s * WIDE, rand(), rand()], i * 4); i++; }
   g.setAttribute('afloat', new THREE.InstancedBufferAttribute(at, 4)); g.instanceCount = count;
   const material = petalMaterial(atlas); material.side = THREE.FrontSide; material.color.set('#ffdde7');
-  extend(material, 'raft', { flow, uTime: shared.uTime }, shader => {
+  extend(material, 'raft', { flow, uTime: shared.uTime, uFlood: shared.uFlood }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute vec4 afloat;uniform float flow,uTime;${valleyGLSL}`)
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=normalize(vec3((afloat.z-.5)*.5,1.,(afloat.w-.5)*.5));')
       .replace('#include <begin_vertex>', `float eyeZ=cameraPosition.z-${(LONG * .32).toFixed(1)},rz=mod(afloat.x+flow*(.92+.10*(1.-abs(afloat.y)))-eyeZ+${(LONG / 2).toFixed(1)},${LONG.toFixed(1)})-${(LONG / 2).toFixed(1)}+eyeZ;
@@ -115,7 +115,7 @@ export function makeWeatherAir(scene, assets, tier) {
       }` })); flakes.name = 'snowflakes';
   const splash = new THREE.Mesh(instanced(new THREE.PlaneGeometry(1, 1).translate(0, .5, 0), [500, 1400, 2600][tier]), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { ...base, ...terrain, amount: amounts.rain },
     vertexShader: `${common}${hashGLSL}${valleyGLSL}uniform float amount;varying vec2 vUv;varying float vLife;void main(){vUv=uv;float beat=uTime*(1.7+seed4.w)+seed4.z*9.;vLife=fract(beat);vec2 h=hash22(seed4.xy*91.+floor(beat)*.37);
-      vec2 p2=eye.xz+(h-.5)*${near ? '17.' : '30.'};float y=bankAt(p2)<0.?waterAt(p2.y)+.01:groundAt(p2)+.02;vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount)*(1.-dryAt(p));
+      vec2 p2=eye.xz+(h-.5)*${near ? '17.' : '30.'};float by=bankAt(p2),y=max(by<2.?waterAt(p2.y)+.01:-9.,by<0.?-9.:groundAt(p2)+.02);vec3 p=vec3(p2.x,y,p2.y);vec3 toEye=cameraPosition-p;vec3 side=normalize(vec3(toEye.z,0.,-toEye.x));float s=(.05+.09*vLife)*step(seed4.w,amount)*(1.-dryAt(p));
       p+=side*position.x*s*1.5+vec3(0.,position.y*s,0.);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
     fragmentShader: `uniform vec3 light;varying vec2 vUv;varying float vLife;void main(){vec2 q=vec2(abs(vUv.x-.5)*2.,vUv.y);float arc=smoothstep(.16,.0,abs(q.y-(.15+.85*q.x*(1.2-q.x*.5))*(.55+.45*vLife)))*step(.12,q.x);float drops=step(.55,fract(sin(floor(q.x*7.)*37.)*91.));gl_FragColor=vec4(light*1.2,arc*(.35+.65*drops)*(1.-vLife)*.42);
       #include <tonemapping_fragment>
@@ -133,7 +133,7 @@ export function makeWeatherAir(scene, assets, tier) {
   });
   const most = gale.most, flurry = new THREE.Mesh(instanced(petalGeometry(.075), most, true), flurryMaterial);
   for (const mesh of [rain, splash, flurry, flakes]) { mesh.frustumCulled = false; mesh.layers.set(2); mesh.visible = false; scene.add(mesh); } rain.renderOrder = splash.renderOrder = flakes.renderOrder = 5;
-  return { rain, splash, flurry, update(camera, target, sky) {
+  return { rain, splash, flurry, flakes, update(camera, target, sky) {
     eye.value.copy(camera.position); if (target) { const d = near ? Math.min(7.5, camera.position.distanceTo(target)) : Math.min(16, camera.position.distanceTo(target) * .5); eye.value.lerp(target, d / Math.max(1, camera.position.distanceTo(target))); }
     rain.visible = splash.visible = amounts.rain.value > .01; flakes.visible = amounts.snow.value > .01; flurry.visible = amounts.storm.value > .004; flurry.geometry.instanceCount = Math.min(most, Math.ceil(most * amounts.storm.value) + 1); if (sky) light.value.copy(sky);
   }, set(rainAmount, stormAmount, snowAmount = 0) { amounts.snow.value = snowAmount; amounts.rain.value = rainAmount; amounts.storm.value = stormAmount; } };

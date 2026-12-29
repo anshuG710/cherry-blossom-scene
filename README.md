@@ -28,6 +28,10 @@ Visit: https://anshug710.github.io/cherry-blossom-scene/
 - **They notice you.** Birds keep their distance from whoever walks about. Sit still for a few minutes and they forget you, until a tit sits on the bench beside you.
 - **Seventy-two small seasons.** The old Japanese almanac gives every five days a name: *Swallows return*, *Deer shed their antlers*. Today's stands under the title and in the village card, and each new one appears for a moment as the valley enters it.
 - **After the rain.** When the sun comes out low behind a shower, a rainbow stands opposite, where it would really be. Mist glows where the sun is behind it.
+- **The river answers the rain.** It rises while it rains, runs brown and fast, climbs the temple steps and the legs of the bridge, and takes the rest of the day to fall again. A dark line on the banks shows how high it stood.
+- **Under water.** **Dive** and the camera goes in with you: green light that fades with depth, sunbeams that sway with the waves above, pebbles, weed, koi and trout at eye level, and the valley bent into a bright circle overhead.
+- **Dubki.** On mild mornings people bathe in the river below the temple, the way it is done on the ghats of Nepal and India: down the steps, hands joined, three times under, and home in wet clothes. You can do it too.
+- **Home, and the village on television.** The visitor has a living room in the old inn. The set shows this same village, live: whoever is hard at work just now, the river, the fields, the temple.
 - **Stillness.** Once you have looked around, touch nothing for twenty seconds and the buttons fade away. The view rises and sinks slowly, four seconds up and six down, the pace of a calm breath. Any movement brings the buttons back. Whoever has asked their device for less motion gets a picture that keeps still.
 
 | Sit still, and they come | Cranes in the snow | After the rain |
@@ -58,14 +62,14 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Look around | Drag, with a mouse, a touchpad or a finger. `Q` `E` (or `J` `L`) turn the view and `I` `K` tilt it, `+` and `-` zoom. More under [Moving and looking](#moving-and-looking) |
 | Look closely | Scroll or pinch on anything: the camera travels there, close enough to count the stamens of a single blossom. Zoom out to return |
 | Time of day | The five hour buttons in the dock: golden hour, midday, sunset, blue hour, night. The sun travels to the new hour |
-| Weather | Clear, mist, petal storm or rain |
+| Weather | Clear, mist, petal storm or rain. In the rain the river rises |
 | Village | **Village** in the dock opens the village card. Tap a person to see what they are doing, say hello or walk along with them |
 | Talk | Stand near two people to read what they say. Tap a person and say hello, then ask what is new, how it is going or what they need. They stop, turn to you and stay until you say goodbye, close the card or walk off. **Tune** has a switch for the subtitles |
 | Swap | On the square, every fourth day from the morning on, and at the tea stall, shop and stalls that are open: walk up and offer fish from your bucket for food, tea or flowers |
-| Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp. Friends who are online see it, and hear the bell |
+| Temple | Walk into the court of the Shiva temple. Buttons appear to ring the bell, light a lamp, offer flowers, pray and, by the river, float a lamp or bathe (**Dubki**). Then the camera goes under with you. When the river is high or a storm is on, the steps are closed to bathers. Friends who are online see it, and hear the bell |
 | Hour bell | The tower on the hill beside Fuji strikes every full hour from six in the morning to eight in the evening: one stroke at one o'clock, twelve at noon. **Tune** chooses between every hour, only morning, noon and evening, or off, sets the first and the last bell, the pause between strokes and the volume, and can let the bell ring at night too. **Hear the hour** strikes it at once, **Visit the bell tower** flies there and, if you are out walking, brings you along. You can also go on foot: the path leaves the village at its northern edge, and nearly two hundred stone steps climb to the terrace |
 | Bell keepers and diyas | Seiji and Nagi Tokita live at the foot of the hill and share the watch: one of them climbs to the loft before every hour and draws the beam. At dusk they light fifty clay lamps round the tower; the oil lasts until about midnight, and in the rain they stay dark |
-| Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. The Season button takes the valley to spring, summer, autumn or winter at the hour it has, and back to today. Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
+| Seasons | Every visit opens on today's date and in today's season: blossom in April, red leaves in November, bare trees in winter. The Season button takes the valley to spring, summer, the rice harvest, autumn or winter at the hour it has, and back to today. Rice is cut by day, so **Harvest** in the dark brings the next morning. Time passes by itself: a day in 48 minutes, a year in 32 days. An hour button holds the light at that hour until you let time go again |
 | Photo mode | The camera button or `P`; `Esc` leaves |
 | Fine tuning | **Tune** opens wind, petals, river speed, time, fog, bloom, nature sounds, the hour bell, the slow cinematic camera (it drifts from side to side across the river) and Reset camera |
 | Listen | Plays the songs while the visitor sits on the bench with headphones. Closing the player returns to the valley view |
@@ -73,6 +77,8 @@ Open the local URL printed by Vite. `npm run build` creates the production bundl
 | Fish | Appears at the top once you walk or listen. The visitor walks to the water by themselves and casts. When the float goes under, press **Strike**; then hold the round button (or Space) to reel, and let go when the fish runs. On a laptop one click starts reeling and another stops it. **Keep it** puts the catch into the bucket, **Let it go** sets it free; koi always go back |
 | Fire | The visitor carries the bucket to the fire ring by the gate, lights it and grills the catch on skewers. **Turn** the fish when one side is golden, **Eat** when both are, **Add wood** when the fire burns low. How fast a fish browns depends on the fire, the wind and the rain |
 | Sit | Sits down where the visitor stands: in the grass, on a bench or on a log at the fire if one is close, or on the edge of the pier with the feet over the water. **Stand up** or any walking key gets up again |
+| Dive | **Dive** at the top, `F` at the water's edge, or **Tune › Look under the river**. The walking keys swim, the view turns as always, `Space` or the round button comes up for air and goes under again, and `Esc` gets out |
+| Go home, watch TV | **Go home** walks to the old inn; a second press is there at once. **Tune › Watch the village on TV at home** goes straight in. `Space`, `A` `D` or a tap on the set turn to one of five channels, scrolling or pinching comes closer until the picture fills the screen, a tap on the lamp switches it, and `Esc` or **Go out** leaves by the front door |
 | Benches | Choose a bench and listen with someone else |
 | Talk (button at the top) | Opens a line to write in, also with `T`. The words appear over the visitor's head |
 | Review, Chat | The buttons at the top of the page |
@@ -131,6 +137,9 @@ Everybody who opens **Chat** and gives a name is in the same valley. Each sees t
 | `src/zoom.js`, `src/solids.js` | Zoom toward whatever is under the pointer or the fingers |
 | `src/closeup.js` | Blossom within arm's reach: modelled petals, stamens, stalks and twigs |
 | `src/river.js` | Water that mirrors the valley, a visible bed, ripples and rain rings |
+| `src/spate.js` | How high the river stands, how brown it runs and how far up the banks are wet |
+| `src/riverbed.js`, `src/under.js`, `src/dive.js`, `src/spray.js` | Under water: the bed with its stones and weed, what water does to light and to the picture, the visitor's dive, and drops that fly |
+| `src/home.js`, `src/living-room.js`, `src/television.js`, `src/broadcast.js` | Home: the way there and back, the room with its light worked out once for every corner, the set that films the valley a second time, and the rules by which its station chooses what to show |
 | `src/weather.js` | Rain, mist, petal storm and wet surfaces |
 | `src/rainbow.js` | The bow after the rain, 42° around the point opposite the sun, and its fainter second |
 | `src/creatures.js`, `src/ecosystem.js` | Deer and koi, and the visitor's skin, hair and hand-knitted sweater |

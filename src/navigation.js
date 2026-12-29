@@ -1,6 +1,6 @@
 import { findPath } from './village/paths.js';
-import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
-import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, taps, plots, ridge, waterBoxes, POLES, siteAt, court, inCourt, courtBoxes, shrineFloor, shrineOpen, pati, onGhat, ghatHeight, ghat } from './village/plan.js';
+import { ground, brookNear, slabTop, riverX, riverWidth, bedAt } from './landscape.js';
+import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, taps, plots, ridge, waterBoxes, POLES, siteAt, court, inCourt, courtBoxes, shrineFloor, shrineOpen, pati, onGhat, ghatHeight, ghat, onBath } from './village/plan.js';
 import { stoneAt, wayUp } from './bellhill.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
@@ -33,7 +33,7 @@ const RAMPS = Object.values(sites).filter(s => s.ramp), STEPPED = Object.values(
 export const onVeranda = (x, z) => STEPPED.some(s => { if (s.kind !== 'home' || s.core || Math.abs(x - s.x) > 9 || Math.abs(z - s.z) > 9) return false; const p = toLocal(s, x, z), t = s.treads[0]; return Math.abs(p.x - t.x) < t.w / 2 + .25 && p.z > s.d / 2 && p.z < t.z + t.d / 2 + .3; });
 export const PIER = .62;
 /** Up the hill of the bell the stairs carry whoever climbs them, and the terrace lies above the hilltop. */
-export const walkHeight = (x, z) => stoneAt(x, z) ?? (onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? Math.max(PIER, ground(x, z)) : onGhat(x, z) ? ghatHeight(x) : ground(x, z) + floorAt(x, z));
+export const walkHeight = (x, z) => stoneAt(x, z) ?? (onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? Math.max(PIER, ground(x, z)) : onGhat(x, z) ? ghatHeight(x) : onBath(x, z) ? Math.max(bedAt(x, z), ghatHeight(x)) : ground(x, z) + floorAt(x, z));
 /** Where a foot comes down: the same, but on the stairs each foot has a stone of its own under it. */
 export const footHeight = (x, z) => stoneAt(x, z, true) ?? walkHeight(x, z);
 const within = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.abs(p.x) < s.w / 2 + grow && Math.abs(p.z) < s.d / 2 + grow; };

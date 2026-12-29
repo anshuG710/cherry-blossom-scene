@@ -8,7 +8,7 @@ const whole = (v, least, most) => Math.round(num(v, least, most, least)), list =
 const row = (v, n, reach) => Array.from({ length: n }, (_, i) => num(list(v)[i], -reach, reach)), flag = v => v === true;
 export const short = v => Math.round(v * 1000) / 1000, shorts = a => a.map(short);
 
-export const PHASES = { fish: ['walk', 'take', 'ready', 'cast', 'wait', 'fight', 'land', 'hold', 'keep', 'free', 'haul'], cook: ['fetch', 'lift', 'carry', 'settle', 'light', 'skewer', 'grill', 'turn', 'eat', 'stoke', 'sit'], temple: ['ring', 'light', 'offer', 'pray', 'float'] };
+export const PHASES = { fish: ['walk', 'take', 'ready', 'cast', 'wait', 'fight', 'land', 'hold', 'keep', 'free', 'haul'], cook: ['fetch', 'lift', 'carry', 'settle', 'light', 'skewer', 'grill', 'turn', 'eat', 'stoke', 'sit'], temple: ['ring', 'light', 'offer', 'pray', 'float', 'dip'] };
 /** Phases in which somebody is still on their way there. */
 export const ONTHEWAY = new Set(['walk', 'fetch', 'carry']);
 export const GOALS = { fish: 16, cook: 9, temple: 9 }, FEW = 5;           // springs of a pose; fish in a pail or on skewers
@@ -78,6 +78,6 @@ export function inShort(s) {
   if (!s?.visible) return 'online'; const a = s.act;
   if (a?.as === 'fish') return a.phase === 'walk' ? 'on the way to the water' : a.phase === 'fight' ? 'fish on the line!' : a.phase === 'hold' || a.phase === 'land' ? 'has caught a fish' : 'fishing';
   if (a?.as === 'cook') return ONTHEWAY.has(a.phase) || a.phase === 'lift' ? 'on the way to the fire' : a.phase === 'eat' ? 'eating' : a.phase === 'sit' ? 'by the fire' : 'cooking at the fire';
-  if (a?.as === 'temple') return a.phase === 'ring' ? 'ringing the temple bell' : a.phase === 'pray' ? 'praying' : 'at the temple';
+  if (a?.as === 'temple') return a.phase === 'ring' ? 'ringing the temple bell' : a.phase === 'dip' ? 'bathing in the river' : a.phase === 'pray' ? 'praying' : 'at the temple';
   return s.seated ? 'on a bench' : s.rest ? 'sitting' : s.walking ? 'walking' : 'in the valley';
 }

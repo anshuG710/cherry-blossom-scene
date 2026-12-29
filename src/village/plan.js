@@ -143,7 +143,12 @@ export const parkBenches = [{ x: 40.1, z: 15.2, angle: 2.3 }, { x: 46.8, z: 14.8
 // and a settling basin, down a stone canal to the forebay; a steel pipe drops it from there into the turbine.
 /** `up` and `down` are the river's levels above and below the weir, z its crest; the face slopes down to `foot`. */
 export const weir = { z: -51.6, foot: -48.6, up: 2.9, down: .19, sill: 2.72 };
-export const waterAt = z => z < weir.z + .2 ? weir.up : weir.down;
+/** How far the river has come up with the rain, in metres below the weir; at the very most `FLOOD`. The climate keeps it as a share (climate.high), the picture sets it. */
+export const FLOOD = .36, flood = { rise: 0 };
+/** The river on a dry day: what its bed and banks are measured from. */
+export const lowWater = z => z < weir.z + .2 ? weir.up : weir.down;
+/** Where the surface stands now. Held back above the weir it rises less, for there it spreads. */
+export const waterAt = z => lowWater(z) + flood.rise * (z < weir.z + .2 ? .45 : 1);
 /** Stonework that carries water beside the river: inner width across, and the water's height where it matters. */
 export const waterworks = {
   intake: { x: -4.55, z: -53.4, angle: E, w: 1.3, d: 2.4, water: 2.88 },
@@ -185,9 +190,12 @@ export const spout = inFront(-5.75, 3.4, 1.3, 1.9);
 /** The rest shelter: a platform under a roof where people sit out the rain, and sing in the evening. */
 export const pati = { x: 19.4, z: -30.7, angle: N, w: 4.8, d: 2.2, floor: .42 };
 /** Stone steps down into the river. They fall .6 for every metre from `x` towards the water. */
-export const ghat = { x: 8.0, z: -31.4, half: 1.7, to: 4.7, last: 5.6, top: court.level + court.rise, fall: .6, rise: .18, landing: 10.9 };
+export const ghat = { x: 8.0, z: -31.4, half: 1.7, to: 4.7, last: 5.6, foot: 3.8, top: court.level + court.rise, fall: .6, rise: .18, landing: 10.9 };
 export const onGhat = (x, z) => Math.abs(z - ghat.z) < ghat.half && x > ghat.to && x < ghat.landing;
 export const ghatHeight = x => ghat.top - Math.max(0, ghat.x - x) * ghat.fall;
+/** Where one bathes: from the last dry step (`dry`) down under water and a little way out over the bed. Nobody walks here who has not come for it. */
+export const bath = { from: 2.7, dry: 6.05, half: 1.5 };
+export const onBath = (x, z) => x > bath.from && x <= ghat.last && Math.abs(z - ghat.z) < bath.half;
 /** Height of the temple's floor over its court, from its own axes. */
 export function shrineFloor(x, z) { const r = Math.max(Math.abs(x), Math.abs(z)), [, , [top, F]] = shrine.tiers; if (z > top - .02 && z < top + shrine.stair.long && Math.abs(x) < shrine.stair.wide / 2) return F * (1 - Math.max(0, z - top) / shrine.stair.long); for (let i = 2; i >= 0; i--) if (r < shrine.tiers[i][0]) return shrine.tiers[i][1]; return 0; }
 /** Where feet may go on it: up the stairs, round the gallery, and one step in at the door. */

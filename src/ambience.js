@@ -156,6 +156,10 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     swish(at, much) { hush(at, 'bandpass', 1.6, [[0, 420, 0], [.12, 900, .25 * much], [.24, 2300, .95 * much], [.34, 1300, .35 * much], [.52, 500, 0]]); },
     plop(at, much) { songs.plop(at, { pan: 0 }); hush(at, 'highpass', .5, [[0, 1500, 0], [.008, 1500, .22 * much], [.10, 2600, .07 * much], [.26, 3200, 0]]); },
     splash(at, much) { hush(at, 'bandpass', .35, [[0, 700, 0], [.012, 1300, 1.05 * much], [.09, 1900, .75 * much], [.30, 2600, .28 * much], [.75, 3400, 0]]); for (let i = whole(2, 5); i > 0; i--) { const f = between(420, 1100), t = at + between(.04, .5); voice(t, [[0, f, 0], [.005, f, .8], [.035, f * 1.7, .3], [.06, f * 2.1, 0]], { far: .1, loud: .05 * much }); } },
+    // Air on its way up past the ear, under water.
+    bubbles(at, much) { for (let i = 0, n = whole(5, 10), t = at; i < n; i++, t += between(.035, .13)) { const f = between(260, 760); voice(t, [[0, f, 0], [.006, f, .9], [.05, f * 1.35, .4], [.085, f * 1.7, 0]], { far: 0, loud: .06 * much }); } },
+    // Water running off somebody who has come up again.
+    drip(at, much) { hush(at, 'highpass', .6, [[0, 1900, 0], [.05, 2400, .30 * much], [.5, 3200, .10 * much], [1.3, 3800, 0]]); for (let i = 0, t = at + .15; i < 7; i++, t += between(.05, .22)) { const f = between(900, 2100); voice(t, [[0, f, 0], [.003, f, .8], [.03, f * 1.5, 0]], { far: .1, loud: .03 * much }); } },
     // The pawl of a wooden reel falling into its ratchet.
     click(at, much) { const f = between(1500, 1700); voice(at, [[0, f, 0], [.001, f, 1], [.007, f * .7, .25], [.016, f * .5, 0]], { far: 0, loud: .05 * much, overtone: .5 }); hush(at, 'highpass', .7, [[0, 3600, 0], [.001, 3600, .16 * much], [.010, 3600, 0]]); },
     snap(at) { hush(at, 'highpass', .7, [[0, 1800, 0], [.002, 1800, .75], [.03, 2600, .2], [.08, 3000, 0]]); voice(at, [[0, 1900, 0], [.002, 1700, 1], [.05, 620, .3], [.12, 340, 0]], { far: 0, loud: .09, overtone: .3 }); },
@@ -187,8 +191,8 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
   const set = (param, value, at, ease = .5) => param.setTargetAtTime(value, at, ease);
   /** `state` holds day, night, rain, mist, wind, gust, river, distance and bearing to the water, bearing of the view. */
   function tick(at, state) {
-    const { warm = 1, night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0, date = 0, singer = null } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
-    set(riverGain.gain, (.03 + .36 * close) * (.30 + .55 * Math.min(1.7, river)) * (1 + rain * .2), at); set(riverPan.pan, bearing * .65 * step(1, 7, distance), at, .3); set(riverTone.frequency, 900 + 7500 * close, at); set(hiss.gain, .05 + .16 * river, at); if (loops.brook) set(loops.brook.playbackRate, .88 + .16 * river, at, 1);
+    const { warm = 1, night = 0, rain = 0, mist = 0, wind = .5, gust = 0, river = .8, day = .24, distance = 8, bearing = 0, yaw = 0, home = 0, date = 0, singer = null, flood = 0 } = state, close = 1 / (1 + (distance / 9) ** 1.7), blow = wind * .7 + Math.abs(gust) * .5;
+    set(riverGain.gain, (.03 + .36 * close) * (.30 + .55 * Math.min(1.7, river)) * (1 + rain * .2 + flood * .8), at); set(riverPan.pan, bearing * .65 * step(1, 7, distance), at, .3); set(riverTone.frequency, 900 + 7500 * close, at); set(hiss.gain, .05 + .16 * river, at); if (loops.brook) set(loops.brook.playbackRate, .88 + .16 * river - .16 * flood, at, 1);
     set(windGain.gain, .06 + .30 * blow ** 1.4 * (1 - mist * .4), at, .7); set(windTone.frequency, 210 + 260 * blow, at, .8); set(howlGain.gain, .10 * step(1.0, 2.3, blow), at, .9); set(howlTone.frequency, 480 + 330 * blow, at, 1.2);
     set(leafGain.gain, .02 + .30 * step(.15, 1.9, blow), at, .45); set(rainGain.gain, rain * .52, at, .9); set(nightGain.gain, .85 * step(.12, .95, night) * warm * (1 - rain * .75) * (1 - mist * .25), at, 2); set(wet.gain, 1 + mist * .5, at, 2);
     const s = { light: (1 - step(.2, .65, night)) * (.25 + .75 * warm), night: step(.45, .95, night), rain, wind: blow, near: close, dusk: step(.60, .68, day) * (1 - step(.86, .93, day)), home, date };
@@ -247,7 +251,7 @@ export function makeAmbience() {
       const { camera } = state, e = camera.matrixWorld.elements, p = camera.position; let best = 1e9, bx = 0, bz = 0;
       for (let k = -4; k <= 4; k++) { const z = clamp(p.z + k * 4, -70, 45), x = riverX(z), w = riverWidth(z), dx = Math.sign(x - p.x) * Math.max(0, Math.abs(x - p.x) - w), d = Math.hypot(dx, z - p.z); if (d < best) { best = d; bx = dx; bz = z - p.z; } }
       const length = Math.hypot(bx, bz) || 1, home = 1 / (1 + (Math.hypot(p.x + 18, p.z + 17) / 11) ** 2);
-      shell.frequency.setTargetAtTime(state.indoor ? 1500 : 20000, ctx.currentTime, .25); if (state.world) { people.tick({ ...state, music }); bell.hear(p, { volume: state.world.bell?.volume, indoor: state.indoor, snow: state.world.climate?.snow, gust: state.gust }); } nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
+      shell.frequency.setTargetAtTime(state.under ? 430 : state.indoor ? 1500 : 20000, ctx.currentTime, state.under ? .05 : .25); if (state.world) { people.tick({ ...state, music }); bell.hear(p, { volume: state.world.bell?.volume, indoor: state.indoor, snow: state.world.climate?.snow, gust: state.gust }); } nature.tick(ctx.currentTime, { ...state, distance: Math.hypot(best, Math.max(0, p.y - 1.5) * .8), bearing: (bx * e[0] + bz * e[2]) / length, yaw: Math.atan2(e[8], e[10]), home });
     },
   };
 }

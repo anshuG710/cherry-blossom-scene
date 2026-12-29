@@ -4,6 +4,7 @@ import { build } from './performance.js';
 import { shared } from './shared.js';
 import { fuse } from './lite.js';
 import { haloCards } from './haloes.js';
+import { makeSpray } from './spray.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, step = THREE.MathUtils.smoothstep;
 export const WATER = .19;                                      // the river's level (river.js)
@@ -98,18 +99,15 @@ export function makeTackle(scene, avatar) {
   // Reel, rings, tip, open air, float, hook.
   const CURVE = 26, POINTS = 1 + RINGS.length + CURVE + 5, line = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(POINTS * 3), 3)), new THREE.LineBasicMaterial({ transparent: true, opacity: .62 })); line.frustumCulled = false; line.renderOrder = 5; line.name = 'fishing line'; own.add(line);
   // Drops thrown up by a float, a tail or a lifted fish.
-  const DROPS = build.lite ? 56 : 120, drops = { p: new Float32Array(DROPS * 3), v: new Float32Array(DROPS * 3), size: new Float32Array(DROPS), life: new Float32Array(DROPS), next: 0, live: 0 };
-  const spray = new THREE.Points(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(drops.p, 3)).setAttribute('size', new THREE.BufferAttribute(drops.size, 1)), new THREE.ShaderMaterial({ name: 'drops', transparent: true, depthWrite: false, uniforms: { tint: { value: new THREE.Color() }, uView: shared.uView },
-    vertexShader: 'attribute float size;uniform float uView;varying float fade;void main(){vec4 p=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*p;float px=size*projectionMatrix[1][1]*uView*.5/max(.1,-p.z);fade=min(1.,px/1.6);gl_PointSize=max(1.6,px);if(size<=0.)gl_Position=vec4(2.,2.,2.,1.);}',
-    fragmentShader: 'uniform vec3 tint;varying float fade;void main(){vec2 q=gl_PointCoord-.5;float r=length(q);if(r>.5)discard;float lit=.55+1.1*smoothstep(.24,.0,length(q+vec2(.12,.14)))+.5*smoothstep(.3,.5,r);gl_FragColor=vec4(tint*lit,fade*smoothstep(.5,.38,r)*.85);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' })); spray.frustumCulled = false; spray.renderOrder = 6; spray.name = 'drops'; own.add(spray);
+  const spray = makeSpray(own, build.lite ? 56 : 120);
 
   const d = V(0, .5, .8), x0 = V(1, 0, 0), y0 = V(), last = V(), bend = V(), speed = V(), pull = V(), want = V(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), qLeft = new THREE.Quaternion(), one = V(1, 1, 1), tip = V(), a = V(), b = V(), wrists = [V(), V()], up = V(0, 1, 0);
   const ROLL = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), .34), UNROLL = new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1), -.30), CRANK = new THREE.Quaternion(); right.quaternion.copy(ROLL);
   { const z = V(-1, 0, 0), y = V(.30, .55, -.78).normalize(); y.addScaledVector(z, -y.dot(z)).normalize(); CRANK.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().crossVectors(y, z), y, z)); }
   let first = true;
   return {
-    gear, own, float, rest, tip, wrists, handle, bend, spray, get eyes() { return rod.eyes; },
-    show(on) { gear.visible = own.visible = on; right.visible = left.visible = on; avatar.grip(on); first = true; if (!on) { drops.life.fill(0); drops.size.fill(0); } },
+    gear, own, float, rest, tip, wrists, handle, bend, get eyes() { return rod.eyes; },
+    show(on) { gear.visible = own.visible = on; right.visible = left.visible = on; avatar.grip(on); first = true; if (!on) spray.clear(); },
     hold(on) { right.visible = left.visible = on; avatar.grip(on); },
     /**
      * Rod in the visitor's own space: `grip` is the right hand, `aim` the straight part's direction, `load` 0 to 1.3 how hard
@@ -138,17 +136,12 @@ export function makeTackle(scene, avatar) {
       at.needsUpdate = true;
     },
     /** Throw up `count` drops from a point. */
-    splash(x, y, z, count, force = 1, spread = .1) { for (let i = 0; i < count; i++) { const k = drops.next = (drops.next + 1) % DROPS, a = Math.random() * 6.283, out = Math.random() ** .6; drops.p.set([x + Math.cos(a) * spread * out, y, z + Math.sin(a) * spread * out], k * 3); drops.v.set([Math.cos(a) * out * 1.1 * force, (1.0 + Math.random() * 1.9) * force, Math.sin(a) * out * 1.1 * force], k * 3); drops.life[k] = 1.6; drops.size[k] = .008 + .017 * Math.random() ** 2; } drops.live = 1.7; },
+    splash: spray.splash,
     /** How high the water stands where this rod is used. */
     level(y) { brim = y; },
-    drip(p) { const k = drops.next = (drops.next + 1) % DROPS; drops.p.set([p.x, p.y, p.z], k * 3); drops.v.set([0, -.1, 0], k * 3); drops.life[k] = 1.2; drops.size[k] = .010; drops.live = 1.3; },
-    drops(dt, landed) {
-      spray.visible = drops.live > 0; if (!spray.visible) return; drops.live -= dt;
-      for (let k = 0; k < DROPS; k++) { if (drops.life[k] <= 0) continue; drops.life[k] -= dt; const i = k * 3; drops.v[i + 1] -= 9.8 * dt; for (let j = 0; j < 3; j++) drops.p[i + j] += drops.v[i + j] * dt; if (drops.life[k] <= 0 || drops.p[i + 1] < brim) { if (drops.p[i + 1] < brim && drops.size[k] > .02) landed?.(drops.p[i], drops.p[i + 2]); drops.life[k] = 0; drops.size[k] = 0; } }
-      spray.geometry.attributes.position.needsUpdate = spray.geometry.attributes.size.needsUpdate = true;
-    },
+    drip: spray.drip, drops: (dt, landed) => spray.update(dt, brim, landed),
     /** Line and drops take the colour of the hour; after dark the float's tip glows, as night anglers' floats do. */
-    light(ambient, sun, night) { line.material.color.setRGB(Math.min(1, ambient.r * .85 + sun.r * .4), Math.min(1, ambient.g * .85 + sun.g * .4), Math.min(1, ambient.b * .85 + sun.b * .4)); spray.material.uniforms.tint.value.setRGB(ambient.r * .8 + sun.r * .35, ambient.g * .8 + sun.g * .35, ambient.b * .8 + sun.b * .35); glow.emissiveIntensity = night * 2.2;
+    light(ambient, sun, night) { line.material.color.setRGB(Math.min(1, ambient.r * .85 + sun.r * .4), Math.min(1, ambient.g * .85 + sun.g * .4), Math.min(1, ambient.b * .85 + sun.b * .4)); spray.light(ambient, sun); glow.emissiveIntensity = night * 2.2;
       halo.visible = night > .02; halo.material.uniforms.shine.value = night * .9 * THREE.MathUtils.clamp((float.position.y + crown * 1.2 - brim) / .06, .3, 1); },
   };
 }

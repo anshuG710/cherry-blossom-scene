@@ -13,6 +13,9 @@ import { express } from './faces.js';
 import { feel, breath, fidget, converse, heading, nods, gaze, interest } from './manners.js';
 import { makeAnglers, newRod, think, layDown } from './angler.js';
 import { carried } from './rites.js';
+import { makeBathers, soaked } from './bathers.js';
+import { waterAt } from '../landscape.js';
+import { onBath, ghatHeight } from './plan.js';
 import { probe } from './seats.js';
 import { places } from './spots.js';
 import { makeProps, propMaterials } from './props.js';
@@ -43,14 +46,14 @@ const MOULD = `if(position.z>.0&&position.y>1.695&&position.y<1.90&&paint.a*255.
 // What is worn under a coat or a skirt lies close to the body, or it would come through at every step.
 const TUCK = L => `{float cover=texelFetch(uBones,ivec2(${L + 5},row),0).a,sort=paint.a*255.;if(cover>.5){float denim=step(118.,sort)*step(sort,160.),knit=step(70.,sort)*step(sort,100.)*step(abs(position.x),.23);formed-=normal*(cover<1.5?denim*.038*smoothstep(.84,.95,position.y)+knit*.014*smoothstep(.92,1.,position.y)*smoothstep(1.42,1.36,position.y):denim*.034*smoothstep(.41,.62,position.y)+knit*.016*smoothstep(.2,.9,position.y)*smoothstep(1.12,1.07,position.y));}}`;
 function villagerMaterial(crew) {
-  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), L = crew.looks; const five = 'flat varying vec3 vTop,vLegs,vSkin,vHair,vOver,vShoe;flat varying vec4 vMood;flat varying vec3 vSeated;flat varying vec4 vLips,vGaze;';
+  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), L = crew.looks; const five = 'flat varying vec3 vTop,vLegs,vSkin,vHair,vOver,vShoe;flat varying vec4 vMood;flat varying vec4 vSeated;flat varying vec4 vLips,vGaze;';
   material.userData.bare = true; return extend(material, 'villager', { uBones: crew.uBones, uWet: shared.uWet }, shader => {
-    crew.vertex(shader, five, `{vec4 l0=texelFetch(uBones,ivec2(${L},row),0),l1=texelFetch(uBones,ivec2(${L + 1},row),0),l2=texelFetch(uBones,ivec2(${L + 2},row),0),l3=texelFetch(uBones,ivec2(${L + 3},row),0),l4=texelFetch(uBones,ivec2(${L + 4},row),0),l5=texelFetch(uBones,ivec2(${L + 5},row),0);vTop=l0.rgb;vLegs=l1.rgb;vSkin=l2.rgb;vHair=l3.rgb;vOver=l4.rgb;vShoe=l5.rgb;vMood=vec4(l0.a,l1.a,l2.a,l3.a);vSeated=vec3(l4.a,texelFetch(uBones,ivec2(${L + 8},row),0).xy);vLips=texelFetch(uBones,ivec2(${L + 6},row),0);vGaze=texelFetch(uBones,ivec2(${L + 7},row),0);}`, MOULD + TUCK(L));
+    crew.vertex(shader, five, `{vec4 l0=texelFetch(uBones,ivec2(${L},row),0),l1=texelFetch(uBones,ivec2(${L + 1},row),0),l2=texelFetch(uBones,ivec2(${L + 2},row),0),l3=texelFetch(uBones,ivec2(${L + 3},row),0),l4=texelFetch(uBones,ivec2(${L + 4},row),0),l5=texelFetch(uBones,ivec2(${L + 5},row),0);vTop=l0.rgb;vLegs=l1.rgb;vSkin=l2.rgb;vHair=l3.rgb;vOver=l4.rgb;vShoe=l5.rgb;vMood=vec4(l0.a,l1.a,l2.a,l3.a);vSeated=vec4(l4.a,texelFetch(uBones,ivec2(${L + 8},row),0).xyz);vLips=texelFetch(uBones,ivec2(${L + 6},row),0);vGaze=texelFetch(uBones,ivec2(${L + 7},row),0);}`, MOULD + TUCK(L));
     // A skirt lies over the knees of someone sitting: cloth is drawn a hand's breadth nearer than the legs under it.
     shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nif(vSeated.x>.5&&vPaint.a>.41&&vPaint.a<.455)gl_Position.z-=.11*projectionMatrix[3][2]/(projectionMatrix[2][2]-1.)/gl_Position.w;');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;${five}uniform float uWet;${hashGLSL}`)
       .replace('#include <color_fragment>', `
-        float kind=vPaint.a*255.,isSkin=step(30.,kind)*step(kind,60.),isKnit=step(70.,kind)*step(kind,100.),isCloth=step(105.,kind)*step(kind,115.),isDenim=step(120.,kind)*step(kind,160.),isHair=step(180.,kind),shoe=step(vRest.y,.2);
+        float kind=vPaint.a*255.,soak=max(uWet,vSeated.w),isSkin=step(30.,kind)*step(kind,60.),isKnit=step(70.,kind)*step(kind,100.),isCloth=step(105.,kind)*step(kind,115.),isDenim=step(120.,kind)*step(kind,160.),isHair=step(180.,kind),shoe=step(vRest.y,.2);
         vec3 base=pow(vPaint.rgb,vec3(2.2));float fine=fwidth(vRest.y)+fwidth(vRest.x),weave=mix(.5,sin((vRest.x+vRest.z)*900.)*sin(vRest.y*900.)*.5+.5,smoothstep(.0045,.0012,fine)),crease=vnoise(vRest.xy*vec2(9.,6.)+vRest.z*7.+vMood.w*31.);
         if(isKnit>.5)base=shoe>.5?vShoe*(.8+.3*crease):vTop*(.80+.22*weave)*(.86+.28*crease);
         if(isKnit>.5&&vMood.z>.5&&shoe<.5)base*=mix(1.,.62,step(.5,fract(vRest.y*13.)));
@@ -68,8 +71,8 @@ function villagerMaterial(crew) {
         // Open eyes are painted on the lids; a blink closes them for a moment.
         vec2 lid=vec2(abs(vRest.x)-.0338,vRest.y-1.8505);float open=vMood.x,near=front*step(1.832,vRest.y)*step(vRest.y,1.8685)*step(.066,vRest.z);
         if(near>.5&&open>.05){if(isHair>.5&&abs(vRest.x)<.056)base=vSkin*.86;float edge=.0084*open*(1.-pow(abs(lid.x)/.0168,2.2)),low=edge*(1.-.55*vGaze.w),inside=smoothstep(-.0006,.0006,lid.y>.0008?edge-(lid.y-.0008):low+(lid.y-.0008))*step(abs(lid.x),.0168);vec2 g=vec2(lid.x-sign(vRest.x)*vGaze.x*.0088,lid.y-.0012+vGaze.y*.0060);float iris=smoothstep(.0071,.0064,length(g)),pupil=smoothstep(.0034,.0028,length(g));vec3 eye=mix(vec3(.72,.70,.67),mix(vec3(.10,.050,.025),vec3(.012),pupil),iris);eye*=mix(.45,1.,smoothstep(.0,.0045,edge-(lid.y-.0008)));eye+=vec3(.7)*smoothstep(.0016,.0008,length(g-vec2(.0022*sign(vRest.x),.0026)));base=mix(base,eye,inside);wetEye=inside;float lashes=smoothstep(.0022,.0008,abs(lid.y-.0008-edge))*step(abs(lid.x),.0180);base=mix(base,vec3(.018,.013,.011),lashes*.85*(1.-inside*.3));}
-        diffuseColor.rgb=base*(1.-.35*uWet*(1.-isSkin));`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(isSkin>.5?.55:isHair>.5&&vMood.y<.5?.48:mix(.93,.6,uWet),.08,wetEye);')
+        diffuseColor.rgb=base*(1.-.35*uWet*(1.-isSkin))*(1.-vSeated.w*(isSkin>.5?.07:.34));`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=mix(isSkin>.5?mix(.55,.26,vSeated.w):isHair>.5&&vMood.y<.5?mix(.48,.24,vSeated.w):mix(.93,.6-.16*vSeated.w,soak),.08,wetEye);')
       .replace('#include <normal_fragment_begin>', 'float faceDirection=gl_FrontFacing?1.:-1.;vec3 normal=normalize(vNormal)*faceDirection;vec3 nonPerturbedNormal=normal;')
       .replace('#include <normal_fragment_maps>', `if(isSkin<.5&&isHair<.5)normal=normalize(normal+(vec3(vnoise(vRest.xy*vec2(26.,17.)+vRest.z*21.),vnoise(vRest.yz*vec2(19.,26.)+4.),.5)-.5)*.42);if(isHair>.5&&vMood.y<.5)normal=normalize(normal+(vec3(strand,vnoise(vec2(around*90.,vRest.y*12.)),.5)-.5)*.7);`)
       .replace('#include <opaque_fragment>', 'if(isSkin>.5)outgoingLight+=diffuseColor.rgb*vec3(.34,.10,.05)*(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,.02))*.35*(1.-wetEye);\n#include <opaque_fragment>');
@@ -80,7 +83,7 @@ function villagerMaterial(crew) {
 export function makeCrowd(parent, world, tier) {
   const lite = build.lite, crew = troupe(BONES, world.people.length, 9), root = crew.group; root.name = 'villagers'; parent.add(root); const material = villagerMaterial(crew), REACH = lite ? [0, 12, 70] : [9, 34, 135];
   if (!lite) crew.wear('person', material, { max: 8, as: 'near' }); crew.wear('person-mid', material, { as: 'mid', shadow: !lite }); crew.wear('person-far', material, { as: 'far', shadow: !lite }); for (const name of ['skirt', 'coat', 'apron', 'hair-long', 'hair-bob', 'hair-bun', 'hair-tail']) crew.wear(name, material, { shadow: !lite && !name.startsWith('hair') });
-  const props = makeProps(root, world.people.length, !lite), solve = makeSolver(joints('person')), stage = makeStage(props, crew), anglers = makeAnglers(root, world, lite ? 3 : 6), hsl = {}, C = (c, into = new THREE.Color()) => { into.set(c).getHSL(hsl); return into.setHSL(hsl.h, hsl.s * .72, hsl.l); }; useRig(solve);
+  const props = makeProps(root, world.people.length, !lite), solve = makeSolver(joints('person')), stage = makeStage(props, crew), anglers = makeAnglers(root, world, lite ? 3 : 6), bathers = makeBathers(root, anglers.on), crown = new THREE.Vector3(), FACE = new THREE.Vector3(...joints('person')[3]).add(new THREE.Vector3(0, .09, 0)), hsl = {}, C = (c, into = new THREE.Color()) => { into.set(c).getHSL(hsl); return into.setHSL(hsl.h, hsl.s * .72, hsl.l); }; useRig(solve);
   const actors = world.people.map((p, i) => { const wear = WEAR[p.id] ?? ['', '', null], kid = isChild(p), a = makeActor(p, i, kid); Object.assign(a, { blink: a.luck * 4, hair: wear[0] && `hair-${wear[0]}`, over: wear[1], hat: wear[2], wide: 1 + (p.build - 1) * .9 - (kid ? .02 : 0), headSize: 1 + clamp((1.62 - p.height) * .42, 0, .24), root: new THREE.Matrix4(), near: 99, drawn: false, umbrella: C(['#7c2f35', '#2f4a63', '#3f5a48', '#c9b27a', '#5b4a6b', '#d6d1c2'][i % 6]), satchel: SATCHEL[p.id] && C(SATCHEL[p.id]), hatColor: C(wear[3] ?? '#5a5f52'), rod: newRod(), lips: new Float32Array(9), stamp: 0 });
     crew.look(i, 0, C(p.top), 1); crew.look(i, 1, C(p.legs), p.scarf ? 1 : 0); crew.look(i, 2, new THREE.Color(p.skin), i % 7 === 2 ? 1 : 0); crew.look(i, 3, C(p.scarf ?? p.hair), a.luck); crew.look(i, 4, C(wear[3] ?? '#6a6257')); crew.look(i, 5, C(SHOES[i % SHOES.length]), { coat: 1, skirt: 2 }[wear[1]] ?? 0); return a; }), byId = new Map(actors.map(a => [a.p.id, a])), of = id => byId.get(id), banter = makeBanter(world, of);
   const frustum = new THREE.Frustum(), M = new THREE.Matrix4(), one = new THREE.Vector3(), ball = new THREE.Sphere(new THREE.Vector3(), 2.6), tint = new THREE.Color(), worn = (a, joint) => jointMatrix(crew, a.row, joint, M), up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion(), v = new THREE.Vector3(); let clock = 0, shown = 0, touch = null; const sky = {}, present = [], spare = () => new THREE.Vector3();
@@ -97,7 +100,7 @@ export function makeCrowd(parent, world, tier) {
   /** Mouth, eyes and brows follow what the pose, the talk and the mood ask of them. */
   function face(a, dt) {
     const p = a.p, L = a.lips, k = r => 1 - Math.exp(-dt * r), to = (i, x, r) => { L[i] += (x - L[i]) * k(r); }, F = a.mien, own = F.smile + (a.talkWith ? .06 : 0) + (a.greet < 1 ? .2 : 0); to(0, clamp(Math.max(a.jaw, F.open * .92)), 40); to(1, clamp((a.smile > .05 ? Math.max(a.smile, own) : own) - a.press * .2, -1, 1), 7); to(2, clamp(Math.max(a.round, F.round)), 30); to(3, clamp(a.brow || F.lift, -1, 1), 9); to(8, F.tilt, 9); L[4] = a.gaze.eyeX / .55; L[5] = a.gaze.eyeY / .4; to(6, clamp(a.cheek), 9); to(7, clamp(Math.max(Math.max(a.smile, own) * .7, F.mirth)), 9);
-    const o = (a.row * crew.width + crew.looks) * 4, d = crew.data; for (let i = 0; i < 9; i++) d[o + 24 + i] = L[i]; d[o + 33] = p.tika !== undefined && world.t - p.tika < 600 && world.t >= p.tika ? 1 : 0; a.blink -= dt; if (a.blink < -.14) a.blink = Math.random() < .14 ? .12 : 1.2 + Math.random() * 4.6 * (a.talkWith ? .7 : 1); if ((a.dartIn = (a.dartIn ?? 1) - dt) < 0) { a.dart = (Math.random() - .5) * .16; a.dartIn = .3 + Math.random() * 1.8; if (Math.abs(a.gaze.eyeX) > .4 && Math.random() < .5) a.blink = 0; }
+    const o = (a.row * crew.width + crew.looks) * 4, d = crew.data; for (let i = 0; i < 9; i++) d[o + 24 + i] = L[i]; d[o + 33] = p.tika !== undefined && world.t - p.tika < 600 && world.t >= p.tika ? 1 : 0; d[o + 34] = soaked(p, world.t); a.blink -= dt; if (a.blink < -.14) a.blink = Math.random() < .14 ? .12 : 1.2 + Math.random() * 4.6 * (a.talkWith ? .7 : 1); if ((a.dartIn = (a.dartIn ?? 1) - dt) < 0) { a.dart = (Math.random() - .5) * .16; a.dartIn = .3 + Math.random() * 1.8; if (Math.abs(a.gaze.eyeX) > .4 && Math.random() < .5) a.blink = 0; }
     const shut = a.blink < 0 ? Math.abs(a.blink + .07) / .07 : 1, base = (p.age > 70 ? .74 : 1) * (.80 + .20 * a.energy) * F.wide; d[o + 3] = base * (.06 + .94 * shut) * (1 - clamp(Math.max(a.closed, F.mirth * .4)) * .92);
   }
   function update(dt, camera, visitor, dark) {
@@ -106,7 +109,7 @@ export function makeCrowd(parent, world, tier) {
     // Where everybody is. Whoever goes indoors out of sight still walks up to the door.
     present.length = 0; for (const a of actors) {
       const p = a.p; if (p.away) { a.here = a.drawn = false; continue; } if (p.hidden) { if (!a.here) { a.drawn = false; continue; } a.leaving = (a.leaving ?? 0) + dt; if (a.leaving > 2.5 || !a.trail.length && !a.sits || a.near > 50) { a.here = a.drawn = false; a.leaving = 0; continue; } } else a.leaving = 0;
-      a.waits = p.pose === 'milk' && p.doing && !!api.herd && !api.herd.milking; if (!a.here) place(a, spots); present.push(a); a.near = Math.hypot(a.x - eye.x, a.y + 1 - eye.y, a.z - eye.z);
+      a.lets = 0; a.wl = onBath(a.x, a.z) ? (waterAt(a.z) - a.y) * a.k : 0; a.waits = p.pose === 'milk' && p.doing && !!api.herd && !api.herd.milking; if (!a.here) place(a, spots); present.push(a); a.near = Math.hypot(a.x - eye.x, a.y + 1 - eye.y, a.z - eye.z);
     }
     banter(dt, present, visitor, camera, clock); for (const a of present) { travel(a, dt, spots); feel(a, dt, sky); } if (dt > 0) spread(present, dt, world.visitors?.filter(g => g.guest));
     for (const a of present) {
@@ -125,13 +128,13 @@ export function makeCrowd(parent, world, tier) {
       const full = !lite && far < REACH[0] && fullLeft > 0; if (full) fullLeft--; crew.show(full ? 'near' : far < REACH[1] ? 'mid' : 'far', a.row); shown++; if (far < (lite ? 26 : 60)) { if (a.over) crew.show(a.over, a.row); if (a.hair) crew.show(a.hair, a.row); }
       if (far > (lite ? 32 : 80)) continue;
       // Hats, tools and burdens.
-      const outside = !p.inside, hat = plan?.kind === 'alarm' ? 'helmet' : a.hat === 'straw' ? (outside && sunny ? 'straw' : null) : a.hat === 'cap' ? (outside ? 'cap' : null) : a.hat; if (hat) props.put(hat, worn(a, 3), hat === 'cap' ? a.hatColor : undefined); if (far < 14 && GLASSES.includes(p.id)) props.put('glasses', worn(a, 3)); if (a.satchel && outside && ['learn', 'school', 'study'].includes(plan?.kind) && p.moving) props.put('satchel', worn(a, J.chest), a.satchel);
+      const outside = !p.inside, hat = plan?.kind === 'alarm' ? 'helmet' : a.hat === 'straw' ? (outside && sunny ? 'straw' : null) : a.hat === 'cap' ? (outside ? 'cap' : null) : a.hat; if (a.wl > .2) { bathers.see(a, crown.copy(FACE).applyMatrix4(worn(a, 3)), dt); if (['dubki', 'splash'].includes(p.pose)) { if (p.carry?.kind === 'thali') a.lay('thali', .25, (ghatHeight(5.75) - a.y) * a.k + .02, (5.75 - a.x) * a.k, 0); } } else a.under = undefined; if (hat && !(a.wl > .5)) props.put(hat, worn(a, 3), hat === 'cap' ? a.hatColor : undefined); if (far < 14 && GLASSES.includes(p.id)) props.put('glasses', worn(a, 3)); if (a.satchel && outside && ['learn', 'school', 'study'].includes(plan?.kind) && p.moving) props.put('satchel', worn(a, J.chest), a.satchel);
       if (a.carries || a.base === 'fish' && !a.sits || a.base === 'ledge' && a.down < .12) props.put('creel', worn(a, J.chest)); else if (a.base === 'ledge') a.lay('creelbox', .52, 0, -.34, .3); if (p.wheels) props.put('wheelchair', placed(a, 0, 0, 0)); if (p.carry?.good) tint.set(PRODUCE[p.carry.good] ?? '#b59a6a'); stage(a, S, tint); if (carried(a, S, spare)) a.lit = clock; if (a.base === 'fish') anglers.draw(a, S, dt, 'held'); else if (a.base === 'ledge') anglers.draw(a, S, dt, 'lying'); else if (a.carries) anglers.draw(a, S, dt, 'carried');
     }
-    crew.end(); props.end(); anglers.end(dt); if (blobs) blobs.instanceMatrix.needsUpdate = true;
+    crew.end(); props.end(); anglers.end(dt); bathers.end(dt); if (blobs) blobs.instanceMatrix.needsUpdate = true;
   }
   const ray = new THREE.Vector3(), hitSphere = new THREE.Sphere(), out = new THREE.Vector3(), drop = new THREE.Ray(new THREE.Vector3(), new THREE.Vector3(0, -1, 0));
-  const api = { root, update, actors, onGreet: null, herd: null, get clock() { return clock; }, get shown() { return shown; }, get anglers() { return anglers; }, mirror(on) { root.visible = !on; }, of,
+  const api = { root, update, actors, onGreet: null, herd: null, get clock() { return clock; }, get shown() { return shown; }, get anglers() { return anglers; }, get bathers() { return bathers; }, mirror(on) { root.visible = !on; }, of,
     /** The village is on another day: everyone stands where they are now, and nobody walks there from yesterday. */
     afresh() { for (const a of actors) { a.here = false; a.leaving = 0; a.aside = null; } },
     /** Would this step of the visitor's push into somebody? Stepping back from them is always possible. */

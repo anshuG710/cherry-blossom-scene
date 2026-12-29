@@ -65,6 +65,9 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
     pour(to, at) { for (let i = 0; i < 14; i++) { const f = between(700, 2200); tone(to, at + i * .11 + rand() * .06, [[0, f, 0], [.004, f, between(.3, 1)], [.04, f * 1.6, 0]], { loud: .045 }); } wash(to, at, [[0, 4200, 0], [.2, 5200, .5], [1.4, 4800, .5], [1.6, 4200, 0]], { loud: .05 }); },
     milk(to, at) { wash(to, at, [[0, 2600, 0], [.05, 3400, 1], [.22, 1800, 0]], { q: 2.2, loud: .09 }); tone(to, at + .04, [[0, 620, 0], [.02, 700, .4], [.14, 480, 0]], { loud: .03 }); },
     plop(to, at) { const f = between(420, 620); tone(to, at, [[0, f, 0], [.006, f * .8, 1], [.05, f * 1.9, .4], [.09, f * 2.2, 0]], { loud: .16 }); wash(to, at, [[0, 1800, .6], [.04, 1100, .2], [.12, 700, 0]], { loud: .08 }); },
+    /** Legs through deep water; and a whole head going under. */
+    wade(to, at) { wash(to, at, [[0, 700, 0], [.10, 1100, .8], [.30, 800, .5], [.55, 500, 0]], { q: .6, loud: .10 }); },
+    under(to, at) { wash(to, at, [[0, 1300, 0], [.03, 1900, 1], [.12, 900, .7], [.5, 380, 0]], { q: .5, loud: .20 }); for (let i = 0; i < 7; i++) { const f = between(260, 620); tone(to, at + .22 + rand() * .7, [[0, f, 0], [.008, f, .7], [.06, f * 1.7, 0]], { loud: .05 }); } },
     splash(to, at) { wash(to, at, [[0, 1500, 0], [.02, 2600, 1], [.14, 1500, .5], [.45, 900, 0]], { q: .5, loud: .22 }); for (let i = 0; i < 5; i++) { const f = between(600, 1500); tone(to, at + .08 + rand() * .3, [[0, f, 0], [.004, f, .6], [.035, f * 1.6, 0]], { loud: .06 }); } },
     knife(to, at) { for (let i = 0; i < 5; i++) tone(to, at + i * .17, [[0, 480, 0], [.002, 430, .8], [.035, 360, 0]], { loud: .13 }); },
     clap(to, at) { for (const t of [0, .62]) wash(to, at + t, [[0, 1400, 1], [.012, 1900, .7], [.07, 1000, 0]], { q: 1.1, loud: .55 }); },
@@ -118,7 +121,7 @@ export function villageSounds(ctx, out, hall, { fine = true, voices = 18 } = {})
   const hum = (to, type, f, v) => { const o = ctx.createOscillator(), g = gain(v, to); o.type = type; o.frequency.value = f; o.connect(g); o.start(); return { o, g }; }, slide = (p, v, t = .15) => p.setTargetAtTime(v, ctx.currentTime, t);
 
   const due = {}, after = (key, wait) => { const now = ctx.currentTime; if (due[key] === undefined) { due[key] = now + rand() * wait; return false; } if (now < due[key]) return false; due[key] = now + wait * between(.85, 1.2); return true; };
-  const WORK = { saw: ['saw', 1.05, 34], hoe: ['dig', 1.9, 26], fork: ['dig', 2.2, 26], scythe: ['swish', 1.5, 22], sweep: ['swish', 1.15, 22], water: ['pour', 1.7, 16], milk: ['milk', .62, 13], cook: ['knife', 2.6, 16], sow: ['dig', 3.2, 14], plant: ['step', 2.4, 14] };
+  const WORK = { saw: ['saw', 1.05, 34], hoe: ['dig', 1.9, 26], fork: ['dig', 2.2, 26], scythe: ['swish', 1.5, 22], bind: ['swish', 2.3, 12], rack: ['swish', 2.8, 14], sweep: ['swish', 1.15, 22], water: ['pour', 1.7, 16], milk: ['milk', .62, 13], cook: ['knife', 2.6, 16], sow: ['dig', 3.2, 14], plant: ['step', 2.4, 14] };
   let bell = '', flying = 0; const voiced = {}, amused = {}, settled = {}; let heardAt = 0, heardT = 0;
   const temple = templeSounds({ ctx, tone, wash, gain, noise, hold, slide, from, after, tail, vowels: VOWELS, make, rand, between });
   /** Eight times a second. `state`: camera, world, village (the view), mist, rain. */

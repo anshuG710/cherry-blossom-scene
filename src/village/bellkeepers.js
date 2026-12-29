@@ -112,6 +112,6 @@ export function calledUp(w, p) {
   if ((nextOf(w, p)?.wait ?? Infinity) <= (duty && up && p.aloft == null ? 13 : lead(w, p))) return duty !== 'climb'; return !duty && !p.plan.kept && lampTime(w, p, climbing(w, p)) && dark(w, p).length > 0;
 }
 /** Is it too late to go down into the village before the next bell? Then only what can be done at home is worth beginning. */
-export function staysNear(w, p) { if (p.job !== 'bell' || !able(p) || upThere(p)) return false; return (nextOf(w, p)?.wait ?? Infinity) - lead(w, p) < 95 || lampTime(w, p, climbing(w, p) + 45) && dark(w, p).length > 0; }
+export function staysNear(w, p) { if (p.job !== 'bell' || !able(p) || upThere(p)) return false; return (nextOf(w, p)?.wait ?? Infinity) - lead(w, p) < 95 || lampTime(w, p, climbing(w, p) + 150) && dark(w, p).length > 0; }   // down to the shop and back up takes two and a half hours
 /** When a keeper gets up: the first watch long before its bell, with time for breakfast and the stairs. */
 export const keeperUp = (w, p) => morningWatch(p) ? Math.min(5.6, (signals(w.bell).morning ?? 7) - 1.8) : 7.4;

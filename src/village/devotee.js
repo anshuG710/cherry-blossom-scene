@@ -23,7 +23,7 @@ const DOWN = 1.6, RISE = 1.5, low = kind => kind === 'offer' || kind === 'pray';
 const GATHERED = ['a handful of fallen cherry petals', 'a few meadow flowers', 'three red maple leaves', 'a bel leaf from the keeper’s bowl'], LOOKS = ['petals', 'meadow', 'maple', 'bel'];
 
 /** A hand whose fingers point along `f` and whose palm faces `n`. */
-const facing = (s, f, n, into) => into.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().copy(n).multiplyScalar(-s), V().copy(f).negate(), V().crossVectors(V().copy(n).multiplyScalar(-s), V().copy(f).negate())));
+export const facing = (s, f, n, into) => into.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V().copy(n).multiplyScalar(-s), V().copy(f).negate(), V().crossVectors(V().copy(n).multiplyScalar(-s), V().copy(f).negate())));
 /** How the hands are held, each time right and left: hanging, giving, or palm to palm. */
 export const PALMS = [
   [-1, 1].map(s => facing(s, V(0, -1, .08).normalize(), V(-s, 0, 0), new THREE.Quaternion())),

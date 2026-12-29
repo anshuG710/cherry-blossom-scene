@@ -82,12 +82,12 @@ export function deerCoat() {
 
 /** Skin, knitwear, denim and hair in one material; the paint's fourth channel says which is which. */
 export function personMaterial(shirt) {
-  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), tint = shirt ? new THREE.Color(shirt) : new THREE.Color('#c4baa8');
-  return extend(material, 'person', { uShirt: { value: tint }, uWet: shared.uWet }, shader => {
+  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), tint = shirt ? new THREE.Color(shirt) : new THREE.Color('#c4baa8'), soak = material.userData.soak = { value: 0 };
+  return extend(material, 'person', { uShirt: { value: tint }, uWet: shared.uWet, uSoak: soak }, shader => {
     carry(shader);
     // Folds at the shoulder are smaller than a speck of the shadow map: look a little further out, or they draw slits of shade on the wool.
     shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '.13'));
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;uniform vec3 uShirt;uniform float uWet;${hashGLSL}
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;uniform vec3 uShirt;uniform float uWet;uniform float uSoak;${hashGLSL}
       // Hand-knitted: columns of small Vs, three plaited cables down the front and the back, ribs at the neck, the wrists and the hem. How far the wool stands out, in millimetres.
       float wool(vec3 p,out float fine){
        float x=abs(p.x),sleeve=step(.188,x),up=step(1.215,p.y);
@@ -113,8 +113,8 @@ export function personMaterial(shirt) {
           vec2 mouth=vec2(abs(vRest.x),vRest.y-1.7802);float front=step(.07,vRest.z)*step(1.7,vRest.y),line=mouth.y-mouth.x*mouth.x*7.;
           base*=mix(vec3(1.),vec3(.88,.56,.56),front*.8*smoothstep(1.25,.75,length((mouth-vec2(0.,-.0006))/vec2(.0215,.0090))));
           base*=1.-.55*front*smoothstep(.0020,.0004,abs(line))*smoothstep(.0245,.0170,mouth.x);}
-        diffuseColor.rgb=base*(1.-.3*uWet*(1.-isSkin));`)
-      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=isSkin>.5?.52:isHair>.5?.46:.93;')
+        diffuseColor.rgb=base*(1.-.3*uWet*(1.-isSkin))*(1.-uSoak*(isSkin>.5?.06:.36));`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=(isSkin>.5?.52:isHair>.5?.46:.93)*(1.-.45*uSoak);')
       .replace('#include <normal_fragment_maps>', `if(torso>.5){vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),rx=cross(py,normal),ry=cross(normal,px);float det=dot(px,rx),mm=.0011*smoothstep(.0075,.0025,step1),none;
          // Looked up a pixel further on, not differenced between neighbours: stitches stay round.
          normal=normalize(abs(det)*normal-sign(det)*mm*((wool(vRest+dFdx(vRest),none)-stands)*rx+(wool(vRest+dFdy(vRest),none)-stands)*ry));}
