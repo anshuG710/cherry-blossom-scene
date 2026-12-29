@@ -47,7 +47,7 @@ export function makeEcosystem(scene, bench, mobile) {
     parent.add(mesh); return mesh;
   }
   const flock = (geometry, material, count, attribute, fill, size = 2) => { geometry.setAttribute(attribute, new THREE.InstancedBufferAttribute(new Float32Array(Array.from({ length: count }, (_, i) => fill(i)).flat()), size)); const mesh = new THREE.InstancedMesh(geometry, material, count); mesh.frustumCulled = false; scene.add(mesh); return mesh; };
-  const fish = Array.from({ length: mobile ? 8 : 14 }, () => ({ position: new THREE.Vector3(), full: 0 })), kindOf = i => [[0, 1, 3, 0, 2, 0, 3][i % 7], (i * .618) % 1, 1], bulk = i => .54 + .36 * ((i * .618) % 1), shoal = flock(koiGeometry(), koiMaterial(), fish.length, 'kind', kindOf, 3); shoal.name = 'koi';
+  const fish = Array.from({ length: mobile ? 8 : 14 }, () => ({ position: new THREE.Vector3(), full: 0, away: 0 })), kindOf = i => [[0, 1, 3, 0, 2, 0, 3][i % 7], (i * .618) % 1, 1], bulk = i => .54 + .36 * ((i * .618) % 1), shoal = flock(koiGeometry(), koiMaterial(), fish.length, 'kind', kindOf, 3); shoal.name = 'koi';
   // The koi that comes to the angler's bait leaves the shoal and is drawn on its own, finer.
   const guest = { i: -1 }, solo = flock(koiNear.koiGeometry(), koiNear.koiMaterial(), 1, 'kind', () => [0, 0, 1], 3); solo.name = 'visiting koi'; solo.visible = false;
   // Deer wander a few steps, crop the grass, and now and then look up to listen. At night and in the rain they stand under a roof (herd.js).
@@ -75,30 +75,33 @@ export function makeEcosystem(scene, bench, mobile) {
   const wind={};let sway=0,velocity=0,fishClock=0,lastTime=0;
   const koiAt = new THREE.Matrix4(), ahead = new THREE.Vector3(), level = new THREE.Vector3(0, 1, 0), origin = new THREE.Vector3();
   // Koi on the lines and in the hands of friends (company/friend.js), as finely drawn as the visitor's own.
+  /** The pattern of a koi one is only told about: that of the one in the shoal with this length. */
+  const patternOf = (kind, length) => { const i = fish.findIndex((_, i) => kindOf(i)[0] === kind && Math.round(bulk(i) * 106) === length); return i < 0 ? length * .618 % 1 : kindOf(i)[1]; };
   let lent = null; const lentTo = [false, false, false, false];
-  return { deer:deer.map(one=>one.root),
+  return { deer:deer.map(one=>one.root), patternOf,
   lend(kind, length, dress = () => {}) {
     if (!lent) { lent = flock(koiNear.koiGeometry(), koiNear.koiMaterial(), lentTo.length, 'kind', () => [0, 0, 1], 3); lent.name = 'visiting koi'; lentTo.forEach((_, i) => lent.setMatrixAt(i, away)); dress(lent); }
-    const i = lentTo.indexOf(false), scale = length / 106, at = lent.geometry.attributes.kind; if (i < 0) return { scale, place() {}, farewell() {} }; lentTo[i] = true; lent.visible = true; at.setXYZ(i, kind, .37 + i * .2, 1);
+    const i = lentTo.indexOf(false), scale = length / 106, at = lent.geometry.attributes.kind; if (i < 0) return { scale, place() {}, farewell() {} }; lentTo[i] = true; lent.visible = true; at.setXYZ(i, kind, patternOf(kind, length), 1);
     return { scale,
       place(position, heading, pitch = 0, roll = 0, vigour = 1) { pose.position.copy(position); pose.rotation.set(-pitch, heading, roll, 'YXZ'); pose.scale.setScalar(scale); pose.updateMatrix(); lent.setMatrixAt(i, pose.matrix); lent.instanceMatrix.needsUpdate = true; at.setZ(i, vigour); at.needsUpdate = true; },
       farewell() { lentTo[i] = false; lent.setMatrixAt(i, away); lent.instanceMatrix.needsUpdate = true; lent.visible = lentTo.includes(true); } };
   },
   /** The nearest hungry koi turns towards the bait. Until `farewell` its body is placed by whoever called it. */
   lure(target) {
-    let best = -1; for (const hungry of [true, false]) if (best < 0) fish.forEach((f, i) => { if (f.full <= lastTime === hungry && (best < 0 || f.position.distanceToSquared(target) < fish[best].position.distanceToSquared(target))) best = i; });
+    let best = -1; for (const hungry of [true, false]) if (best < 0) fish.forEach((f, i) => { if (f.away <= lastTime && f.full <= lastTime === hungry && (best < 0 || f.position.distanceToSquared(target) < fish[best].position.distanceToSquared(target))) best = i; });
     if (best < 0) return null; const kind = kindOf(best), scale = bulk(best); guest.i = best; solo.geometry.attributes.kind.setXYZ(0, ...kind); solo.geometry.attributes.kind.needsUpdate = true;
-    return { kind: kind[0], scale, length: Math.round(scale * 106), position: fish[best].position.clone(), heading: fish[best].heading ?? 0, home: () => fish[best].position,
+    return { kind: kind[0], seed: kind[1], scale, length: Math.round(scale * 106), position: fish[best].position.clone(), heading: fish[best].heading ?? 0, home: () => fish[best].position,
       /** heading, pitch and roll in radians; `vigour` 1 is an easy swim, 0 still, 2 a struggle. */
       place(position, heading, pitch = 0, roll = 0, vigour = 1) { ahead.set(Math.sin(heading) * Math.cos(pitch), Math.sin(pitch), Math.cos(heading) * Math.cos(pitch)); pose.position.copy(position); pose.up.copy(level); pose.scale.setScalar(scale); koiAt.lookAt(ahead, origin, level); pose.quaternion.setFromRotationMatrix(koiAt); pose.rotateZ(roll); pose.updateMatrix(); solo.setMatrixAt(0, pose.matrix); solo.instanceMatrix.needsUpdate = true; solo.visible = true; solo.geometry.attributes.kind.setZ(0, vigour); solo.geometry.attributes.kind.needsUpdate = true; },
-      farewell(rest = 0) { if (guest.i !== best) return; fish[best].full = lastTime + rest; guest.i = -1; solo.visible = false; } };
+      /** `kept`: it does not go back to the shoal; much later another one takes its place there. */
+      farewell(rest = 0, kept = false) { if (guest.i !== best) return; if (kept) fish[best].away = lastTime + 900; fish[best].full = lastTime + rest; guest.i = -1; solo.visible = false; } };
   }, update(dt,time,settings) {
     lastTime=time;
     const {night}=daylight(settings.day), activity=1-night*.65;
     fishClock+=dt*activity*(.65+settings.river*.35);
     fish.forEach((f,i)=>{
       const p=fishPosition(fishClock,i), next=fishPosition(fishClock+.04,i);f.position.copy(p);
-      f.heading=Math.atan2(next.x-p.x,next.z-p.z);if(i===guest.i){shoal.setMatrixAt(i,away);return;}
+      f.heading=Math.atan2(next.x-p.x,next.z-p.z);if(i===guest.i||f.away>time){shoal.setMatrixAt(i,away);return;}
       pose.position.copy(p);pose.scale.setScalar(bulk(i));pose.up.set(0,1,0);pose.lookAt(next);pose.updateMatrix();shoal.setMatrixAt(i,pose.matrix);
     });
     shoal.instanceMatrix.needsUpdate=true;

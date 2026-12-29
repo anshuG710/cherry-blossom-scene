@@ -162,6 +162,8 @@ export function natureSounds(ctx, destination, { later = work => { while (!work.
     drip(at, much) { hush(at, 'highpass', .6, [[0, 1900, 0], [.05, 2400, .30 * much], [.5, 3200, .10 * much], [1.3, 3800, 0]]); for (let i = 0, t = at + .15; i < 7; i++, t += between(.05, .22)) { const f = between(900, 2100); voice(t, [[0, f, 0], [.003, f, .8], [.03, f * 1.5, 0]], { far: .1, loud: .03 * much }); } },
     // The pawl of a wooden reel falling into its ratchet.
     click(at, much) { const f = between(1500, 1700); voice(at, [[0, f, 0], [.001, f, 1], [.007, f * .7, .25], [.016, f * .5, 0]], { far: 0, loud: .05 * much, overtone: .5 }); hush(at, 'highpass', .7, [[0, 3600, 0], [.001, 3600, .16 * much], [.010, 3600, 0]]); },
+    // The little bell at the tip of a rod that has been set.
+    bell(at, much) { const f = between(2850, 3000); for (let i = 0, t = at, n = much > .8 ? 4 : much > .5 ? 3 : 1; i < n; i++, t += between(.085, .13)) for (const [k, a, l] of [[1, 1, .55], [2.42, .45, .26], [4.1, .18, .12]]) voice(t, [[0, f * k, 0], [.002, f * k, a], [l * .3, f * k, a * .3], [l, f * k, 0]], { far: .05, loud: (.030 + .035 * much) * (1 - i * .12) }); },
     snap(at) { hush(at, 'highpass', .7, [[0, 1800, 0], [.002, 1800, .75], [.03, 2600, .2], [.08, 3000, 0]]); voice(at, [[0, 1900, 0], [.002, 1700, 1], [.05, 620, .3], [.12, 340, 0]], { far: 0, loud: .09, overtone: .3 }); },
     // By the fire: a match, fat on the embers, teeth through a crisp skin.
     match(at) { hush(at, 'highpass', .6, [[0, 2600, 0], [.02, 3400, .30], [.16, 4200, .22], [.20, 1800, .55], [.45, 1200, .20], [.95, 800, 0]]); },

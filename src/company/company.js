@@ -13,7 +13,7 @@ const V = () => new THREE.Vector3(), $ = id => document.getElementById(id), flat
 const tell = (type, detail) => window.dispatchEvent(new CustomEvent(type, { detail }));
 
 /** `me` answers for the visitor: `seat()` where they are on a bench, `shift(offset)`, `arrive()`, `goBench(bench, offset)`, `open(x, z)` whether one can stand there, `partner()` the face of a villager they are talking with. */
-export function makeCompany({ scene, camera, avatar, benches, stream, river, ecosystem, fire, pail, walking, fishing, cookout, resting, devotee, ringing, dress, sound, say, me }) {
+export function makeCompany({ scene, camera, avatar, benches, stream, river, ecosystem, fire, pail, walking, fishing, cookout, resting, devotee, ferry, ringing, dress, sound, say, me }) {
   const friends = new Map(), online = new Map(), bubbles = makeBubbles({ camera, onTag: id => join(id) }), own = V(), other = V(), heads = [], crowns = new Map();
   let myId = '', before = null, since = 0, clock = 0, speaking = null, listed = '', nextList = 0, fed = -99, offered = null;
   const people = $('chat-people'), context = { scene, benches, stream, river, ecosystem, dress, sound, steam: at => fire.wisp(at.x, at.y, at.z, .20, .95), onTemple: ringing, onFire(kind) { if (kind === 'stoke') { fire.feed(); fed = clock; } if (!fire.burning) fire.light(); } };
@@ -24,10 +24,10 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   // ── What the others are told ──
   const fishes = list => list.map(f => ({ ...f, left: short(f.left), right: short(f.right), phi: short(f.phi) }));
   function state() {
-    const seat = me.seat(), root = avatar.root, cook = cookout.tell(), act = fishing.tell() ?? cook.act ?? devotee.tell(), rest = act ? null : resting.tell(); root.getWorldPosition(own);
-    if (act) { act.t = short(act.t); act.want = shorts(act.want); act.open = shorts(act.open); if (act.as === 'fish') { act.spot = shorts(act.spot); act.target = shorts(act.target); act.mouth = shorts(act.mouth); act.taut = short(act.taut); act.long = short(act.long); if (act.fish) { act.fish.heading = short(act.fish.heading); act.fish.roll = short(act.fish.roll); } } }
+    const seat = me.seat(), root = avatar.root, cook = cookout.tell(), act = fishing.tell() ?? cook.act ?? devotee.tell(), rest = act ? null : ferry.rest() ?? resting.tell(), sails = ferry.tell(); root.getWorldPosition(own);
+    if (act) { act.t = short(act.t); act.want = shorts(act.want); act.open = shorts(act.open); if (act.as === 'fish') { act.rods.other.target = shorts(act.rods.other.target); act.spot = shorts(act.spot); act.target = shorts(act.target); act.mouth = shorts(act.mouth); act.taut = short(act.taut); act.long = short(act.long); if (act.fish) { act.fish.heading = short(act.fish.heading); act.fish.roll = short(act.fish.roll); } } }
     const p = pail.root; return { ...seat, x: short(own.x), y: short(own.y - walking.air), z: short(own.z), angle: short(root.rotation.y), walking: walking.enabled, rest, act, supper: cook.supper && { seat: cook.supper.seat, fish: fishes(cook.supper.fish) },
-      pail: seat.visible && p.visible ? { at: shorts(p.position.toArray()), yaw: short(p.rotation.y), carried: pail.carried, fish: pail.kept.map(body => ({ kind: body.species, length: body.length })) } : null, fire: act?.as === 'cook' ? short(fire.level) : 0 };
+      pail: seat.visible && p.visible ? { at: shorts(p.position.toArray()), yaw: short(p.rotation.y), carried: pail.carried, fish: pail.kept.map(body => ({ kind: body.species, length: body.length })) } : null, fire: act?.as === 'cook' ? short(fire.level) : 0, ...(sails ? { boat: { at: shorts(sails.at), yaw: short(sails.yaw), poling: sails.poling } } : {}) };
   }
 
   // ── Who is there ──
@@ -58,6 +58,8 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   /** To where a friend is, and the same as they do: beside them on the bank, at their fire, on their bench, or in the grass. */
   function join(id) {
     const f = friends.get(id), s = f && latest(f); if (!s?.visible) return say(`${online.get(id) ?? 'Your friend'} is online, but not in the valley yet.`); me.arrive(); if (innerWidth < 700 && !$('chat-card').hidden) $('chat-close').click(); const at = where(f), name = f.name;
+    // Out on the river there is no stepping in. But there is another boatman.
+    if (s.boat) { if (ferry.on) return say(`${name} is out on the river as well. Steer towards them.`); say(`${name} is out on the river.`); return ferry.ask(); }
     if (s.act?.as === 'fish') { const near = { x: s.act.spot[0], z: s.act.spot[1] }; if (fishing.active && flat(fishing.state.S, near) < 3.2) return say(`You are fishing beside ${name} already.`); return fishing.start(near); }
     if (s.act?.as === 'cook') { if (cookout.active) return say(`You are at the fire with ${name} already.`); return cookout.start(); }
     if (s.seated) { const mine = me.seat(); if (mine.seated && mine.bench === s.bench) return say(`You are on the bench with ${name} already.`); const free = placeOn(sitters(s.bench)); return free === null ? say('That bench is full.') : me.goBench(s.bench, free); }
@@ -99,7 +101,10 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   return {
     /** The key for it: open the line, or go on writing in it. */
     talk() { if (bar.hidden) $('talk-toggle').click(); else input.focus(); },
-    friends, join, guest, by, give, bubbles, byTheFire, cooks, spots, state,
+    friends, join, guest, by,
+    /** Where friends lie on the river, for whoever steers another boat. */
+    boats: () => here().map(latest).filter(s => s?.boat).map(({ boat: { at: [x, z] } }) => ({ x, z, r: 1.3 })),
+    give, bubbles, byTheFire, cooks, spots, state,
     /** Would this step lead into a friend? Away from them one may always go. */
     inTheWay: (from, to) => afoot().some(f => { const p = f.root.position, d = Math.hypot(p.x - to.x, p.z - to.z); return d < .5 && d < Math.hypot(p.x - from.x, p.z - from.z); }),
     placeOn: bench => placeOn(sitters(bench)), get figures() { return here().map(f => f.avatar); }, get afoot() { return afoot().map(f => f.root); },

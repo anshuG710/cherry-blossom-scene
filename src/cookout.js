@@ -1,17 +1,17 @@
-// Supper by the river: the visitor carries the pail to the fire, lights it, says how many of the catch to grill and what goes on them,
+// Supper by the river: the visitor carries the tub to the fire, lights it, says how many of the catch to grill and what goes on them,
 // seasons them by hand, puts them on bamboo skewers around the flames, turns them once and eats them to the bones. The rest stay in the
-// pail, for later or for a swap in the village. How a fish browns is decided in roast.js by the heat that reaches each of its flanks from
+// tub, for later or for a swap in the village. How a fish browns is decided in roast.js by the heat that reaches each of its flanks from
 // the fire of hearth.js; how it is eaten, in mouthfuls.js.
 import * as THREE from 'three';
 import { build } from './performance.js';
 import { ground } from './landscape.js';
 import { hearth, atFire, seatYaw } from './places.js';
-import { walkHeight } from './navigation.js';
+import { canWalk, walkHeight } from './navigation.js';
 import { makeSkewers, mirrored, slotAngle, plainTime, BARE, NEAR, PLENTY } from './skewers.js';
 import { hurry } from './mouthfuls.js';
 import { makeBoards, inWords, PLAIN, SALT } from './seasoning.js';
 import { PAIL } from './pail.js';
-import { VARIETIES } from './angling.js';
+import { VARIETIES, isKoi } from './angling.js';
 import { newRoast, roast, turnOver, advice, verdict } from './roast.js';
 import { spring, glide } from './springs.js';
 
@@ -33,15 +33,17 @@ export function makeCookout({ scene, avatar, fire, pail, stream, pad, walking, c
   let phase = 'idle', t = 0, seconds = 0, quick = 5, steer = false, spin = 0, eaten = 0, mine = null, next = null, puff = 0, told = '', asked = false, fed = false, low = false, raining = 0, seat = 0, handed = 0, portion = 1, due = 0, meal = false, mix = SALT, onto = PLAIN;
   const served = [], warm = { left: 0, right: 0 }, S = V(), a = V(), b = V(), c = V();
   const eye = { p: V(), v: V(), t: V(), w: V() }, from = V(), turning = { from: 0, off: 0 };
-  let pot = null;
-  /** The place at the fire, and with it where the pail stands and which way one kneels. */
-  function takePlace(i) { seat = i; const p = atFire(seat, 0, -NEAR); S.set(p.x, ground(p.x, p.z), p.z); pot = atFire(seat, .60, -NEAR + .12); for (const item of served) item.seat = seat; }
+  let pot = null, stand = null, laden = false;
+  /** The place at the fire, and with it where the tub stands and which way one kneels. */
+  function takePlace(i) { seat = i; const p = atFire(seat, 0, -NEAR); S.set(p.x, ground(p.x, p.z), p.z); pot = atFire(seat, .72, -NEAR - .10); for (const item of served) item.seat = seat; }
   takePlace(0);
   /** Back to where the own skewers stand if that place is still free, or else to the first that is. */
   function choose() { const busy = taken(), free = [0, 1, 2].filter(i => !busy.includes(i)); if (!free.length) return false; takePlace(served.length && free.includes(seat) ? seat : free[0]); return true; }
   const names = KNEEL, want = { ...STILL }, now = {}, rate = {}, open = [V(), V()], openWant = [V(), V()];
   const local = (point, into) => avatar.root.worldToLocal(into.copy(point)), world = (x, y, z, into) => avatar.root.localToWorld(into.set(x, y, z)), floor = (x, z) => { world(x, 0, z, c); return ground(c.x, c.z) - avatar.root.position.y; };
   const rest = (over = {}) => Object.assign(want, STILL, over), idle = () => { openWant[0].set(-.17, .50, .34); openWant[1].set(.17, .60, .36); };
+  /** Bent over the tub with straight arms; the hands where its bars are; and upright with it before the belly. */
+  const bow = () => rest({ kneel: .45, lean: 1.12, nod: .10 }), grips = [V(), V()], holdAt = (at, yaw) => { pail.grips(grips, at, yaw); for (const i of [0, 1]) local(grips[i], openWant[i]); }, before = () => { for (const i of [0, 1]) openWant[i].set(i ? .416 : -.416, 1.07, .38); };
   const labels = { fetch: '…', lift: '…', carry: '…', settle: '…', light: '…', choose: 'Grill', season: 'Season', skewer: '…', grill: 'Turn', turn: '…', eat: 'Next bite', stoke: '…', sit: 'Add wood' };
   function enter(to) { phase = to; t = 0; if (labels[to]) pad.label(labels[to]); pad.offer(''); if (to !== 'choose') pad.count(0); if (to !== 'season') pad.season(null); if (to !== 'grill') { pad.ring(0); pad.note(''); } pad.mark('cooking', to === 'grill'); }
 
@@ -49,13 +51,13 @@ export function makeCookout({ scene, avatar, fire, pail, stream, pad, walking, c
   function start() {
     if (phase !== 'idle') return; if (!choose()) return full(); begin(); button.textContent = pad.short ? 'Stop' : 'Leave fire'; button.setAttribute('aria-pressed', 'true'); document.body.classList.add('angling'); pad.claim(hand); steer = false; asked = meal = false; due = 0;
     if (pail.root.visible && Math.hypot(pail.root.position.x - hearth.x, pail.root.position.z - hearth.z) > 2.2) {
-      const p = pail.root.position, dx = avatar.root.position.x - p.x, dz = avatar.root.position.z - p.z, far = Math.hypot(dx, dz) || 1;
-      if (far < 1.1) return lift(); enter('fetch'); say('First the bucket…'); if (walking.goTo({ x: p.x + dx / far * .62, z: p.z + dz / far * .62 }, lift)) return;
+      // Both hands take it, so they stand square before it.
+      stand = pail.beside(avatar.root.position, canWalk); if (stand && Math.hypot(stand.x - avatar.root.position.x, stand.z - avatar.root.position.z) < .3) return lift(); enter('fetch'); say('First the tub…'); if (stand && walking.goTo({ x: stand.x, z: stand.z }, lift)) return;
     }
     carry();
   }
   function lift() {
-    still0(); enter('lift'); from.copy(avatar.root.position); turning.from = avatar.root.rotation.y; b.subVectors(pail.root.position, avatar.root.position); turning.off = Math.atan2(b.x, b.z) - .9; for (const name of names) now[name] = name === 'kneel' ? 0 : STILL[name]; hang(); say('');
+    still0(); enter('lift'); from.copy(avatar.root.position); turning.from = avatar.root.rotation.y; turning.off = stand.yaw; for (const name of names) now[name] = name === 'kneel' ? 0 : STILL[name]; hang(); say('');
   }
   function carry() {
     enter('carry'); say(pail.root.visible && pail.kept.length ? 'Off to the fire with the catch.' : 'Off to the fire.');
@@ -63,13 +65,13 @@ export function makeCookout({ scene, avatar, fire, pail, stream, pad, walking, c
   }
   const still0 = () => { for (const name of names) rate[name] = 0; }, hang = () => { for (const i of [0, 1]) open[i].set(i ? .275 : -.275, .80, .06); };
   function arrive() {
-    walking.set(false); from.copy(avatar.root.position); turning.from = avatar.root.rotation.y; turning.off = seatYaw(seat); still0(); for (const name of names) now[name] = name === 'kneel' ? 0 : STILL[name]; hang(); if (pail.carried) open[1].copy(avatar.palm);
+    walking.set(false); from.copy(avatar.root.position); turning.from = avatar.root.rotation.y; laden = pail.carried; turning.off = laden ? Math.atan2(pot.x - S.x, pot.z - S.z) : seatYaw(seat); still0(); for (const name of names) now[name] = name === 'kneel' ? 0 : STILL[name]; hang(); if (laden) for (const i of [0, 1]) open[i].copy(avatar.palms[i]);
     enter('settle'); say(''); eye.p.copy(camera.position); eye.t.copy(controls.target); eye.v.set(0, 0, 0); eye.w.set(0, 0, 0); steer = true;
   }
   /** Up and away. What is on the skewers stays there; the fire burns on for a while. */
   function cancel(message = '') {
     if (phase !== 'idle') {
-      if (pail.carried) { world(.42, 0, .10, a); pail.set(a.x, walkHeight(a.x, a.z), a.z, avatar.root.rotation.y); } if (next) next.body.strewn = null; if (next?.body.pool) { next.body.mix = PLAIN; served.splice(served.indexOf(next), 1); } else if (next) { skewers.plant(next, 1); next.stick = next.planted = true; next.push = 0; } if (mine) finish(); avatar.free = false; skewers.letGo(); avatar.walk(0, false);
+      if (pail.carried) { world(0, 0, PAIL.before, a); pail.set(a.x, walkHeight(a.x, a.z), a.z, avatar.root.rotation.y); } if (next) next.body.strewn = null; if (next?.body.pool) { next.body.mix = PLAIN; served.splice(served.indexOf(next), 1); } else if (next) { skewers.plant(next, 1); next.stick = next.planted = true; next.push = 0; } if (mine) finish(); avatar.free = false; skewers.letGo(); avatar.walk(0, false);
       if (['fetch', 'carry'].includes(phase) && walking.pending) walking.goTo(null); pad.leave(hand); say(message); button.textContent = 'Fire'; button.setAttribute('aria-pressed', 'false'); document.body.classList.remove('angling');
     } else if (message) say(message);
     phase = 'idle'; next = mine = null; steer = false;
@@ -84,12 +86,15 @@ export function makeCookout({ scene, avatar, fire, pail, stream, pad, walking, c
   function embers() { sound('sizzle', .8); sound('wood', .3); for (let i = 0; i < 3; i++) fire.wisp(hearth.x + (i - 1) * .06, ground(hearth.x, hearth.z) + .18, hearth.z, .30, .6); }
 
   // ── How many ──
-  /** Fish that could go on the fire now: they swim in the pail beside it, and there is a place for a skewer. */
-  const supply = () => Math.hypot(pail.root.position.x - hearth.x, pail.root.position.z - hearth.z) < 2.2 ? Math.min(pail.kept.length, PLENTY - served.length) : 0, helping = () => Math.min(portion, supply());
+  /** What of the catch may be grilled: all but the koi. */
+  const raw = () => pail.kept.filter(body => !isKoi(body.species));
+  /** Fish that could go on the fire now: they swim in the tub beside it, and there is a place for a skewer. */
+  const supply = () => Math.hypot(pail.root.position.x - hearth.x, pail.root.position.z - hearth.z) < 2.2 ? Math.min(raw().length, PLENTY - served.length) : 0, helping = () => Math.min(portion, supply());
   /** Ask how many to grill, if there are any. The last answer is remembered. */
   function ask() { if (!supply()) return after(); enter('choose'); told = ''; count(); }
   function count() {
-    const most = supply(), n = helping(), stay = pail.kept.length - n; pad.label(stay ? `Grill ${n}` : n === 1 ? 'Grill it' : `Grill all ${n}`); pad.offer('Keep to trade'); pad.note(stay ? `${stay} left to trade` : 'none left to trade');
+    // A stall takes koi too, so they count among what is left to trade.
+    const most = supply(), n = helping(), stay = pail.kept.length - n; pad.label(n < raw().length ? `Grill ${n}` : n === 1 ? 'Grill it' : `Grill all ${n}`); pad.offer('Keep to trade'); pad.note(stay ? `${stay} left to trade` : 'none left to trade');
     pad.count(n, most, to => { portion = to; count(); });
   }
 
@@ -125,14 +130,19 @@ export function makeCookout({ scene, avatar, fire, pail, stream, pad, walking, c
     fetch() { if (!walking.pending) cancel(); }, carry() { if (!walking.pending) cancel(); },
     lift(dt) {
       quick = 7; const k = rise(t, 0, .45), off = Math.atan2(Math.sin(turning.off - turning.from), Math.cos(turning.off - turning.from)); avatar.root.rotation.y = turning.from + off * k; avatar.root.position.copy(from);
-      if (t < .85) { rest({ kneel: .45, lean: .62, twist: .30, nod: .4, look: .4 }); openWant[0].set(-.24, .62, .22); local(a.copy(pail.root.position).add(b.set(0, PAIL.bar + .07, 0)), openWant[1]); }
-      else { if (!pail.carried) { sound('wood', .5); avatar.walk(0, false); avatar.load = true; avatar.walk(0, false); pail.carry(true); } carry(); return; }
+      avatar.root.position.x += (stand.x - from.x) * k; avatar.root.position.z += (stand.z - from.z) * k;
+      if (t < .80) { bow(); holdAt(pail.root.position, pail.root.rotation.y); } else { if (!pail.carried) { sound('wood', .5); sound('splash', .10); pail.carry(true); } rest({ kneel: 0, lean: -.06, nod: .10 }); before(); if (t > 1.55) { carry(); return; } }
     },
     settle(dt) {
-      quick = 5.5; const k = rise(t, 0, .5), off = Math.atan2(Math.sin(turning.off - turning.from), Math.cos(turning.off - turning.from)); avatar.root.rotation.y = turning.from + off * k; avatar.root.position.lerpVectors(from, S, k);
+      quick = 5.5; const k = rise(t, 0, .5), off = Math.atan2(Math.sin(turning.off - turning.from), Math.cos(turning.off - turning.from)); avatar.root.rotation.y = turning.from + off * k;
+      // With the tub before them they turn to where it belongs, bend down and set it there; only then they kneel at the fire.
+      if (laden) {
+        c.set(Math.sin(turning.off), 0, Math.cos(turning.off)).multiplyScalar(-PAIL.before).add(a.set(pot.x, S.y, pot.z)); avatar.root.position.lerpVectors(from, c, k); quick = 7; if (t < .45) { rest({ kneel: 0, lean: -.04, nod: .2 }); before(); return; }
+        const y = ground(pot.x, pot.z); bow(); holdAt(a.set(pot.x, y, pot.z), turning.off); if (t < 1.15) return; pail.set(pot.x, y, pot.z, turning.off); sound('wood', .6); sound('splash', .12); laden = false; t = 0; from.copy(avatar.root.position); turning.from = avatar.root.rotation.y; turning.off = seatYaw(seat); return;
+      }
+      avatar.root.position.lerpVectors(from, S, k);
       rest({ lean: t < 1 ? .45 : .2, twist: t < 1 ? .25 : 0, look: t < 1 ? .3 : 0 }); idle();
-      if (pail.carried) { const y = ground(pot.x, pot.z); a.set(pot.x, y, pot.z); local(b.copy(a).add(c.set(0, PAIL.bar + .07, 0)), openWant[1]); if (t > .75) { pail.set(a.x, y, a.z, seatYaw(seat)); sound('wood', .6); sound('splash', .12); } }
-      if (t > 1.5) fire.level < .35 ? enter('light') : ask();
+      if (t > 1.2) fire.level < .35 ? enter('light') : ask();
     },
     // A match under the kindling; the flames do the rest.
     light() {
@@ -143,12 +153,12 @@ export function makeCookout({ scene, avatar, fire, pail, stream, pad, walking, c
       quick = 4; rest({ lean: .20, twist: -.20, look: -.26 + .10 * Math.sin(seconds * .31), nod: .34 }); idle(); avatar.feel({ open: .8, eyeY: .5 }); if (told) return; told = 'season'; say(`What goes on ${due > 1 ? 'them' : 'it'}? Take as many as you like, or nothing at all.`);
     },
     choose() {
-      quick = 4; rest({ lean: .14, twist: .16, look: .18 + .10 * Math.sin(seconds * .27), nod: .26 }); idle(); if (told || meal && t < 3.5) return; told = 'choose'; const n = pail.kept.length;             // what the last one tasted like is read first
-      say(served.length ? `${served.length === 1 ? 'One is' : `${served.length} are`} on the fire already. How many more?` : n === 1 ? `${meal ? 'One more' : 'One fish'} in the bucket. Grill it, or keep it to trade in the village?` : `${n} ${meal ? 'more' : 'fish'} in the bucket. How many go on the fire? The rest stay in the bucket to trade.`);
+      quick = 4; rest({ lean: .14, twist: .16, look: .18 + .10 * Math.sin(seconds * .27), nod: .26 }); idle(); if (told || meal && t < 3.5) return; told = 'choose'; const n = raw().length, tub = `in the tub${pail.kept.length > n ? ' besides the koi' : ''}`;             // what the last one tasted like is read first
+      say(served.length ? `${served.length === 1 ? 'One is' : `${served.length} are`} on the fire already. How many more?` : n === 1 ? `${meal ? 'One more' : 'One fish'} ${tub}. Grill it, or keep it to trade in the village?` : `${n} ${meal ? 'more' : 'fish'} ${tub}. How many go on the fire? The rest stay in the tub to trade.`);
     },
     skewer(dt) {
       const item = next, u = plainTime(item, t); quick = 6; idle();
-      if (t < .55) { rest({ lean: .46, twist: .55, look: .35, nod: .5 }); local(pail.root.position, a); openWant[1].set(a.x - .02, PAIL.water + .12 + a.y, a.z); openWant[0].set(a.x - .20, PAIL.rim + .16 + a.y, a.z + .06); return; }
+      if (t < .55) { rest({ lean: .46, twist: .55, look: .35, nod: .5 }); local(pail.root.position, a); openWant[1].set(a.x - .14, PAIL.water + .13 + a.y, a.z); openWant[0].set(a.x - .34, PAIL.rim + .14 + a.y, a.z + .08); return; }
       if (item.body.pool) { pail.take(item.body); item.body.pool = null; sound('splash', .35); sound('flap', .3); }
       if (u > 1.0 && !item.stick) sound('bite'); skewers.thread(item, u);
       rest({ lean: u < 1.35 ? .20 : .58, twist: u < .9 ? .25 : u < 1.35 ? 0 : slotAngle(item) * .35, nod: .5, look: u < 1.35 ? 0 : slotAngle(item) * .3 });
@@ -179,18 +189,18 @@ export function makeCookout({ scene, avatar, fire, pail, stream, pad, walking, c
       if (t > .95 && !fed) { fed = true; const cold = !fire.burning; fire.feed(); if (cold) fire.light(); sound('wood', 1); say(cold ? 'A few twigs, and it catches again.' : 'A fresh log. It hisses, then the flames take hold.'); }
       if (t > 1.8) { asked = true; after(); }
     },
-    sit() { quick = 4; rest({ lean: .10, look: .16 * Math.sin(seconds * .21), nod: .18 }); idle(); openWant[0].z += .22 * rise(fire.level, .2, .6); openWant[1].z += .20 * rise(fire.level, .2, .6); openWant[0].y += .14; openWant[1].y += .06; const some = supply(); if (t > .6 || eaten) pad.offer(some ? 'Grill fish' : 'Go fishing'); if (!asked) { asked = true; if (some) say(`${some === 1 ? 'The fish stays' : `The ${some} fish stay`} in the bucket. Swap ${some === 1 ? 'it' : 'them'} at a stall in the village, or grill ${some === 1 ? 'it' : 'some'} later.`); else if (!eaten) say(pail.root.visible ? 'The bucket is empty. Warm your hands, or go and catch some supper.' : 'Warm your hands, or go and catch some supper.'); } },
+    sit() { quick = 4; rest({ lean: .10, look: .16 * Math.sin(seconds * .21), nod: .18 }); idle(); openWant[0].z += .22 * rise(fire.level, .2, .6); openWant[1].z += .20 * rise(fire.level, .2, .6); openWant[0].y += .14; openWant[1].y += .06; const some = supply(); if (t > .6 || eaten) pad.offer(some ? 'Grill fish' : 'Go fishing'); if (!asked) { asked = true; if (some) say(`${some === 1 ? 'The fish stays' : `The ${some} fish stay`} in the tub. Swap ${some === 1 ? 'it' : 'them'} at a stall in the village, or grill ${some === 1 ? 'it' : 'some'} later.`); else if (!eaten) say(raw().length ? 'The tub still stands where you left it. Warm your hands, or go and catch some supper.' : pail.root.visible && pail.kept.length ? 'Koi are not for the fire. Warm your hands, or go and catch some supper.' : pail.root.visible ? 'The tub is empty. Warm your hands, or go and catch some supper.' : 'Warm your hands, or go and catch some supper.'); } },
   };
-  /** The next of those asked for out of the pail, or on to the grilling. */
+  /** The next of those asked for out of the tub, or on to the grilling. Koi swim on in it. */
   function prepare() {
-    if (due > 0 && supply()) { due--; const body = pail.kept[0], used = served.map(item => item.slot); next = { body, seat, slot: [0, 1, 2, 3, 4].find(i => !used.includes(i)), phi: 0, roast: newRoast(body.length) }; next.phi = served.length && served[0].roast.facing === 'right' ? Math.PI : 0; if (next.phi) next.roast.facing = 'right'; served.push(next); eaten = 0; body.mix = onto; body.strewn = onto ? BARE : null; body.meal = null; enter('skewer'); const words = inWords(onto); say(`${VARIETIES[body.species]}, ${body.length} cm. ${words ? `${words[0].toUpperCase()}${words.slice(1)}` : 'Plain'}, and on to the skewer.`); return; }
+    if (due > 0 && supply()) { due--; const body = raw()[0], used = served.map(item => item.slot); next = { body, seat, slot: [0, 1, 2, 3, 4].find(i => !used.includes(i)), phi: 0, roast: newRoast(body.length) }; next.phi = served.length && served[0].roast.facing === 'right' ? Math.PI : 0; if (next.phi) next.roast.facing = 'right'; served.push(next); eaten = 0; body.mix = onto; body.strewn = onto ? BARE : null; body.meal = null; enter('skewer'); const words = inWords(onto); say(`${VARIETIES[body.species]}, ${body.length} cm. ${words ? `${words[0].toUpperCase()}${words.slice(1)}` : 'Plain'}, and on to the skewer.`); return; }
     after();
   }
 
   function frame(dt) {
     seconds += dt; t += dt; parts[phase](dt); if (phase === 'idle' || phase === 'fetch' || phase === 'carry') return;
     for (const name of names) spring(now, rate, name, want[name], quick, dt); for (const i of [0, 1]) open[i].lerp(openWant[i], 1 - Math.exp(-dt * (skewers.holding && !i ? 34 : phase === 'skewer' ? 13 : 8)));
-    avatar.root.updateWorldMatrix(true, false); if (pail.carried) avatar.palm.copy(open[1]); avatar.free = ['sit', 'choose', 'season', 'grill'].includes(phase); avatar.angle(now, open, floor, [skewers.hands[0], !pail.carried && skewers.hands[1]], 0, skewers.hang);
+    avatar.root.updateWorldMatrix(true, false); avatar.free = ['sit', 'choose', 'season', 'grill'].includes(phase); const short = avatar.angle(now, open, floor, [0, 1].map(i => !pail.carried && skewers.hands[i]), 0, skewers.hang); if (pail.carried) for (const i of [0, 1]) avatar.palms[i].copy(open[i]).add(short[i]);
   }
   function look(dt) {
     if (!steer || still()) return; const tall = camera.aspect < .8, near = ['season', 'skewer'].includes(phase), eating = phase === 'eat'; const at = (l, f, y, into, far = 0) => { l *= mirrored(seat); const c = Math.cos(far), s = Math.sin(far), p = atFire(seat, l * c - f * s, f * c + l * s); return into.set(p.x, S.y + y, p.z); };

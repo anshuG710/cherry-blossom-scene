@@ -97,7 +97,7 @@ input[type=range]:disabled{opacity:.5}
 button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .toggle i{transform:translateX(11px)}
 
 /* ── Photo mode ── */
-.photo header,.photo .intro,.photo #whisper,.photo footer,.photo .dock,.photo .explore-tools,.photo #walk-pad,.photo .feature-card,.photo #activity-status,.photo .fishing-pad{opacity:0!important;pointer-events:none!important;visibility:hidden}
+.photo header,.photo .intro,.photo #whisper,.photo footer,.photo .dock,.photo .explore-tools,.photo #walk-pad,.photo .feature-card,.photo #activity-status,.photo .fishing-pad,.photo #rod-signs{opacity:0!important;pointer-events:none!important;visibility:hidden}
 .photo #scene{cursor:crosshair}
 #photo-bar{position:fixed;z-index:8;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:center;gap:16px;padding:10px 14px 10px 24px;border:1px solid var(--line);border-radius:42px;background:var(--glass);backdrop-filter:blur(22px) saturate(1.3);-webkit-backdrop-filter:blur(22px) saturate(1.3);animation:sheet .32s ease both}
 #photo-bar label{display:flex;flex-direction:column;gap:1px;width:138px;font-size:11.5px;color:var(--soft)}
@@ -158,14 +158,14 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 /* ── Exploring, benches and fishing ── */
 .tv-eyebrow{display:none}
 .explore-tools{pointer-events:none;position:fixed;top:92px;left:var(--edge);z-index:4;display:flex;flex-wrap:wrap;align-items:center;gap:8px;max-width:min(560px,calc(100vw - 2*var(--edge)))}
-.explore-tools button,#say-bar{pointer-events:auto}.explore-tools button{white-space:nowrap}#temple-tools:not([hidden]){display:contents}#temple-tools button[hidden]{display:none}.at-temple #fish-toggle:not([aria-pressed=true]),.at-temple #fire-toggle:not([aria-pressed=true]),.at-temple #benches-toggle{display:none}
+.explore-tools button,#say-bar{pointer-events:auto}.explore-tools button{white-space:nowrap}#temple-tools:not([hidden]){display:contents}#temple-tools button[hidden]{display:none}.at-temple #fish-toggle:not([aria-pressed=true]),.at-temple #fire-toggle:not([aria-pressed=true]),.at-temple #boat-toggle:not([aria-pressed=true]),.at-temple #benches-toggle{display:none}
 .explore-tools button[aria-pressed=true]{background:#fff4e0eb;color:var(--ink)}
 #walk-status{font-size:12px;max-width:430px;padding:8px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}#walk-status:empty{display:none}
 /* On the sofa there is nothing to do but watch. */
-.at-home :is(#home-toggle,#fish-toggle,#fire-toggle,#sit-toggle,#benches-toggle,#dive-toggle,#walk-toggle,#look-toggle,#walk-status,#temple-tools,#photo-open,#company,#reticle,#jump-button,.name-tag,.said:not(.own)){display:none!important}
+.at-home :is(#home-toggle,#fish-toggle,#fire-toggle,#boat-toggle,#sit-toggle,#benches-toggle,#dive-toggle,#walk-toggle,#look-toggle,#walk-status,#temple-tools,#photo-open,#company,#reticle,#jump-button,.name-tag,.said:not(.own)){display:none!important}
 .at-home :is(.brand,#avatar-tools){transition:opacity .5s}.at-set :is(.brand,#avatar-tools){opacity:0;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
 /* In the river there is one thing to do at a time. */
-.bathing :is(#home-toggle,#fish-toggle,#fire-toggle,#sit-toggle,#benches-toggle,#walk-status),.diving :is(#home-toggle,#fish-toggle,#fire-toggle,#sit-toggle,#benches-toggle,#walk-toggle,#walk-status){display:none}
+.boating :is(#home-toggle,#fire-toggle,#sit-toggle,#benches-toggle,#walk-toggle,#walk-status,#temple-tools,#jump-button),.bathing :is(#home-toggle,#fish-toggle,#fire-toggle,#boat-toggle,#sit-toggle,#benches-toggle,#walk-status),.diving :is(#home-toggle,#fish-toggle,#fire-toggle,#boat-toggle,#sit-toggle,#benches-toggle,#walk-toggle,#walk-status){display:none}
 #walk-pad{position:fixed;left:var(--edge);bottom:max(26px,env(safe-area-inset-bottom));z-index:4;display:flex;flex-direction:column;align-items:center;width:150px;gap:8px;touch-action:none}
 #walk-pad small{font-size:10px;text-align:center;text-shadow:0 1px 4px #14231b}
 #joystick{position:relative;width:116px;height:116px;border-radius:50%;background:var(--glass);border:1px solid #fff4e04d;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);touch-action:none;display:grid;place-items:center;user-select:none}
@@ -191,14 +191,24 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 .cooking #fish-action{--ring:color-mix(in oklab,#f3dfb0,#d98a1f calc(min(var(--done,0),.8)*125%));}
 #fish-action:active span{transform:scale(.94)}#fish-action.busy{cursor:default}#fish-action.busy span{background:#fff4e066;color:#fff4e0b0}
 .bite #fish-action span{background:#ff9fb0;animation:bite .32s ease-in-out infinite alternate}.danger #fish-action span{background:#ffb09a}@keyframes bite{to{transform:scale(1.07)}}
+/* One sign for each rod, and the same over the floats: quiet while it waits, amber for a nibble, red to strike, green to reel, blue to give line. */
+#fish-rods{display:flex;gap:6px;margin-bottom:2px}#fish-rods[hidden]{display:none}
+#fish-rods button{--tone:transparent;display:grid;gap:3px;min-width:84px;min-height:46px;padding:7px 10px 6px;border:1px solid var(--line);border-radius:14px;background:var(--sheet);box-shadow:inset 0 3px 0 var(--tone);color:var(--cream);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font:500 11.5px/1.15 inherit;font-family:inherit;text-align:center;white-space:nowrap;cursor:pointer}
+#fish-rods b{font-weight:500;font-size:10.5px;opacity:.72}#fish-rods span{font-size:13px}
+#rod-signs{position:fixed;inset:0;z-index:4;pointer-events:none;overflow:hidden}#rod-signs>div{position:absolute;left:0;top:0;will-change:transform}#rod-signs>div[hidden]{display:none}
+#rod-signs span{display:block;padding:6px 12px;border-radius:16px;background:#0f1a1ab8;color:var(--cream);font-size:13px;font-weight:500;line-height:1.1;white-space:nowrap;box-shadow:0 4px 16px #0b161666}
+#rod-signs .now span{padding:8px 15px;border-radius:19px;background:var(--tone);color:var(--ink);font-size:16px}
+[data-sign=nibble],[data-sign=bare]{--tone:#e9b65a!important}[data-sign=bite],[data-sign=tight]{--tone:#ff8f9f!important}[data-sign=on],[data-sign=reel]{--tone:#8fd694!important}[data-sign=run]{--tone:#8cc4ee!important}
+#fish-rods :is([data-sign=bite],[data-sign=on],[data-sign=tight]){background:var(--tone);color:var(--ink)}#fish-rods :is([data-sign=bite],[data-sign=on],[data-sign=tight]) b{opacity:1}
+#rod-signs :is([data-sign=bite],[data-sign=on]) span,#fish-rods :is([data-sign=bite],[data-sign=on]){animation:bite .32s ease-in-out infinite alternate}
 .fishing-pad meter{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
-@media(prefers-reduced-motion:reduce){.bite #fish-action span{animation:none}}
+@media(prefers-reduced-motion:reduce){.bite #fish-action span,#rod-signs span,#fish-rods button{animation:none!important}}
 @media(max-width:1680px){#walk-pad{bottom:92px}}
 @media(max-width:760px){
   .explore-tools{top:72px;gap:6px}.explore-tools button{padding-inline:12px}#walk-status{flex-basis:100%;font-size:11px;max-width:270px}
   #walk-pad{bottom:96px;left:8px;transition:opacity .4s,transform .4s}#walk-pad small{display:none}.angling:not(.walking) #walk-pad{opacity:.42;transform:scale(.62);transform-origin:left bottom}
   #bench-panel{left:12px;right:12px;top:124px;width:auto;max-height:calc(100dvh - 200px)}
-  #activity-status{bottom:232px;font-size:12px}.angling #activity-status{top:128px;bottom:auto}.fishing-pad{right:16px;bottom:96px}
+  #activity-status{bottom:232px;font-size:12px}.angling #activity-status{top:172px;bottom:auto}.boating #activity-status{top:128px;bottom:auto}.fishing-pad{right:16px;bottom:96px}
   .listening #walk-pad{bottom:266px;transform:scale(.66);transform-origin:left bottom}
   .walking .music-card{left:152px;right:10px;top:auto;bottom:96px;width:auto;padding:12px 14px 8px}.angling:not(.walking) .music-card{left:12px;right:12px;top:auto;bottom:218px;width:auto;padding:12px 14px 8px}:is(.walking,.angling) .music-card :is(#music-seek,.song-times,.volume-row,.feature-note){display:none}:is(.walking,.angling) .music-card .player-heading{margin:0}:is(.walking,.angling) .music-card h2{font-size:14px}:is(.walking,.angling) .music-card .transport{grid-template-columns:repeat(4,1fr);gap:0;margin:4px 0 0}:is(.walking,.angling) .music-card .transport>span{display:none}
  .listening .music-card{bottom:16px!important;top:auto!important;max-height:40dvh!important}

@@ -1,4 +1,4 @@
-// The visitor at the counter. No coins here either: fish from the pail, or whatever was swapped for before, against what is
+// The visitor at the counter. No coins here either: fish from the tub, or whatever was swapped for before, against what is
 // on the stall. The keeper weighs both, says what they think of it, and is softer on a familiar face. All plain numbers.
 import { clamp } from './random.js';
 import { GOODS, has, put, take, notch } from './market.js';
@@ -25,14 +25,14 @@ export function onShow(w, id) { const s = w.market.stock[id] ?? {}, own = id ===
 export function judge(w, c, want, give, cups = 0) {
   const m = w.market, home = w.homes.find(h => h.id === c.home) ?? null, friend = known(w, c.keeper.id), rate = 1.2 - .28 * friend; let ask = cups * CUP, bid = 0; for (const g in want) ask += want[g] * m.worth[g]; for (const g in give) bid += give[g] * m.worth[g] * fancy(w, home, g); ask *= rate;
   const tilt = clamp((bid - ask) / Math.max(.3, ask), -1, 1), short = ask - bid, debt = c.home ? guestOf(w).owes[c.home] ?? 0 : 0, trust = c.home && debt < .3 ? Math.max(0, friend - .3) * 3 : 0; let answer = 'yes', say = '';
-  if (ask < .001 && bid < .001) { answer = 'none'; say = c.id === 'tea' ? 'Sit, sit. Ginger tea, or something from the shelf?' : 'Look as long as you like. What do you have in that pail?'; }
+  if (ask < .001 && bid < .001) { answer = 'none'; say = c.id === 'tea' ? 'Sit, sit. Ginger tea, or something from the shelf?' : 'Look as long as you like. What do you have in that tub?'; }
   else if (ask < .001) { answer = 'gift'; say = `For me? ${bid > .8 ? 'That is far too kind.' : 'Thank you.'}`; }
   else if (short <= .02) say = tilt > .4 ? 'That is more than it is worth. Let me add something.' : friend > .5 ? 'For you, always.' : 'That is a fair swap.';
   else if (short <= trust) { answer = 'trust'; say = 'Bring me the rest another day. I know where to find you.'; }
   else { answer = 'more'; const have = Object.keys(give)[0]; say = bid < .01 ? 'And what would you give for it?' : short < ask * .25 ? 'Nearly. A little more and it is yours.' : have === 'veg' ? 'Vegetables I have plenty of. Have you got fish?' : 'The scale does not agree with you yet.'; }
   return { answer, say, ask, bid, tilt, short };
 }
-/** Hands across the counter. The fish have been taken from the pail by whoever calls this. Returns what the keeper says, or null if they would not have it. */
+/** Hands across the counter. The fish have been taken from the tub by whoever calls this. Returns what the keeper says, or null if they would not have it. */
 export function strike(w, c, want, give, cups = 0) {
   const v = judge(w, c, want, give, cups); if (!['yes', 'trust', 'gift'].includes(v.answer)) return null; const m = w.market, g = guestOf(w), got = {}, into = c.id;
   for (const k in give) { const own = k === 'fish' ? 0 : Math.min(g.bag[k] ?? 0, give[k]); if (own) { g.bag[k] -= own; if (g.bag[k] < .01) delete g.bag[k]; } put(m, into, k, give[k]); }

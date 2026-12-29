@@ -10,22 +10,26 @@ const whole = (v, least, most) => Math.round(num(v, least, most, least)), list =
 const row = (v, n, reach) => Array.from({ length: n }, (_, i) => num(list(v)[i], -reach, reach)), flag = v => v === true;
 export const short = v => Math.round(v * 1000) / 1000, shorts = a => a.map(short);
 
-export const PHASES = { fish: ['walk', 'take', 'ready', 'cast', 'wait', 'fight', 'land', 'hold', 'keep', 'free', 'haul'], cook: ['fetch', 'lift', 'carry', 'settle', 'light', 'skewer', 'grill', 'turn', 'eat', 'stoke', 'sit'], temple: ['ring', 'light', 'offer', 'pray', 'float', 'dip'] };
+export const PHASES = { fish: ['walk', 'take', 'ready', 'cast', 'wait', 'fight', 'land', 'hold', 'keep', 'free', 'haul', 'set', 'watch', 'grab'], cook: ['fetch', 'lift', 'carry', 'settle', 'light', 'skewer', 'grill', 'turn', 'eat', 'stoke', 'sit'], temple: ['ring', 'light', 'offer', 'pray', 'float', 'dip'] };
 /** Phases in which somebody is still on their way there. */
 export const ONTHEWAY = new Set(['walk', 'fetch', 'carry']);
-export const GOALS = { fish: 16, cook: 9, temple: 9 }, FEW = 5;           // springs of a pose; fish in a pail or on skewers
+export const GOALS = { fish: 16, cook: 9, temple: 9 }, FEW = 5;           // springs of a pose; fish in a tub or on skewers
 
 // Whoever sends no seasoning has an older page, on which everybody took a pinch of salt.
 const mixOf = f => f?.mix === undefined ? SALT : whole(f.mix, 0, EVERYTHING);
 const KINDS = 7, fishOf = f => ({ kind: whole(f?.kind, 0, KINDS), length: whole(f?.length, 15, 110) });
+/** Two rods: which of them is in the hands or was last, whether each has its line out, where the other one's float lies, and what goes on at the hooks (0 nothing, 1 a nibble, 2 a bite, 3 hooked). */
+const pair = p => ({ mine: whole(p.mine, 0, 1), wet: flag(p.wet), sign: whole(p.sign, 0, 3), turn: num(p.turn, 0, 1.6), other: { wet: flag(p.other?.wet), sign: whole(p.other?.sign, 0, 3), target: row(p.other?.target, 2, 150) } });
 function doing(a) {
   const as = a?.as; if (!Object.hasOwn(PHASES, as ?? '') || !PHASES[as].includes(a.phase)) return null;
   const out = { as, phase: a.phase, t: num(a.t, 0, 900), want: row(a.want, GOALS[as], 4), quick: num(a.quick, 1, 30, 5), open: row(a.open, 6, 4) };
   if (as === 'cook') return { ...out, seat: whole(a.seat, 0, 2), bare: flag(a.bare) };
   if (as === 'temple') return { ...out, palm: whole(a.palm, 0, 2), firm: num(a.firm, 0, 1), bare: flag(a.bare) };
-  return { ...out, spot: row(a.spot, 3, 150), open2: flag(a.open2), target: row(a.target, 2, 150), dip: num(a.dip, -1, 0), hooked: flag(a.hooked), mouth: row(a.mouth, 3, 150), taut: num(a.taut, 0, 1.4), pull: flag(a.pull), long: num(a.long, 0, 8, .85), fish: a.fish ? { ...fishOf(a.fish), heading: num(a.fish.heading, -400, 400), roll: num(a.fish.roll, -4, 4) } : null };
+  return { ...out, ...(a.rods ? { rods: pair(a.rods) } : {}), spot: row(a.spot, 3, 150), open2: flag(a.open2), target: row(a.target, 2, 150), dip: num(a.dip, -1, 0), hooked: flag(a.hooked), mouth: row(a.mouth, 3, 150), taut: num(a.taut, 0, 1.4), pull: flag(a.pull), long: num(a.long, 0, 8, .85), fish: a.fish ? { ...fishOf(a.fish), heading: num(a.fish.heading, -400, 400), roll: num(a.fish.roll, -4, 4) } : null };
 }
 const supper = s => s ? { seat: whole(s.seat, 0, 2), fish: list(s.fish).slice(0, FEW).map(f => ({ ...fishOf(f), slot: whole(f?.slot, 0, FEW - 1), left: num(f?.left, 0, 2), right: num(f?.right, 0, 2), phi: num(f?.phi, -200, 200), bites: whole(f?.bites, 0, 9), mix: mixOf(f), at: whole(f?.at, 0, 2) })) } : null;
+/** The boatman's boat, for somebody who is out in it. */
+const afloat = b => ({ at: row(b.at, 2, 150), yaw: num(b.yaw, -400, 400), poling: flag(b.poling) });
 const bucket = p => p ? { at: row(p.at, 3, 150), yaw: num(p.yaw, -400, 400), carried: flag(p.carried), fish: list(p.fish).slice(0, FEW).map(fishOf) } : null;
 
 /** Is this the state of a visitor at all? */
@@ -33,7 +37,7 @@ export function validVisitor(s) { return !!s && typeof s.visible === 'boolean' &
 /** The same state with everything in it bounded, and nothing else. Older pages send only the first line of it. */
 export function believe(s) {
   if (!validVisitor(s)) return null; const { visible, seated, bench, x, y, z, angle, offset } = s;
-  return { visible, seated, bench, x, y, z, angle, offset, walking: flag(s.walking), rest: s.rest ? { high: num(s.rest.high, 0, .7), hang: flag(s.rest.hang), style: whole(s.rest.style, 0, 1) } : null, act: doing(s.act), supper: supper(s.supper), pail: bucket(s.pail), fire: num(s.fire, 0, 1) };
+  return { visible, seated, bench, x, y, z, angle, offset, walking: flag(s.walking), rest: s.rest ? { high: num(s.rest.high, 0, .7), hang: flag(s.rest.hang), style: whole(s.rest.style, 0, 1) } : null, act: doing(s.act), supper: supper(s.supper), pail: bucket(s.pail), fire: num(s.fire, 0, 1), ...(s.boat ? { boat: afloat(s.boat) } : {}) };
 }
 /** A grilled fish handed over at the fire. */
 export const believeGift = g => g && Array.isArray(g.at) ? { ...fishOf(g), mix: mixOf(g), left: num(g.left, 0, 2), right: num(g.right, 0, 2), at: row(g.at, 3, 150) } : null;
@@ -43,7 +47,7 @@ const far = (a, b) => { let most = 0; for (let i = 0; i < a.length; i++) most = 
 /** Is there news worth sending, `since` seconds after the last? A turn in what somebody does goes out at once, a sway of the hips never; without news a sign of life every two seconds. */
 export function worth(now, before, since) {
   if (!before || since >= 2) return true; if (since < .12) return false; const a = now.act, b = before.act;
-  if (now.visible !== before.visible || now.seated !== before.seated || now.walking !== before.walking || !now.rest !== !before.rest || !a !== !b || a && (a.phase !== b.phase || a.as !== b.as || a.open2 !== b.open2 || a.hooked !== b.hooked || a.dip !== b.dip || a.pull !== b.pull || a.bare !== b.bare)) return true;
+  if (now.visible !== before.visible || now.seated !== before.seated || now.walking !== before.walking || !now.rest !== !before.rest || !a !== !b || a && (a.phase !== b.phase || a.as !== b.as || a.open2 !== b.open2 || a.hooked !== b.hooked || a.dip !== b.dip || a.pull !== b.pull || a.bare !== b.bare || a.rods?.mine !== b.rods?.mine || a.rods?.wet !== b.rods?.wet || a.rods?.sign !== b.rods?.sign || a.rods?.other.wet !== b.rods?.other.wet || a.rods?.other.sign !== b.rods?.other.sign) || !now.boat !== !before.boat || now.boat?.poling !== before.boat?.poling) return true;
   if ((now.pail?.fish.length ?? 0) !== (before.pail?.fish.length ?? 0) || (now.supper?.fish.length ?? 0) !== (before.supper?.fish.length ?? 0) || now.supper?.fish.some((f, i) => f.bites !== before.supper.fish[i].bites || f.at !== before.supper.fish[i].at)) return true;
   const way = Math.hypot(now.x - before.x, now.z - before.z), poses = a ? Math.max(far(a.want, b.want), far(a.open, b.open)) : 0;
   if (poses > .16) return true; if (since < .24) return false;
@@ -80,8 +84,8 @@ export function beside(friend, from, others, open, gap = .78) {
 /** What somebody is up to, in words. */
 export function inShort(s) {
   if (!s?.visible) return 'online'; const a = s.act;
-  if (a?.as === 'fish') return a.phase === 'walk' ? 'on the way to the water' : a.phase === 'fight' ? 'fish on the line!' : a.phase === 'hold' || a.phase === 'land' ? 'has caught a fish' : 'fishing';
+  if (a?.as === 'fish') return a.phase === 'walk' ? 'on the way to the water' : a.phase === 'fight' ? 'fish on the line!' : a.phase === 'hold' || a.phase === 'land' ? 'has caught a fish' : s.boat ? 'fishing from the boat' : 'fishing';
   if (a?.as === 'cook') return ONTHEWAY.has(a.phase) || a.phase === 'lift' ? 'on the way to the fire' : a.phase === 'eat' ? 'eating' : a.phase === 'sit' ? 'by the fire' : 'cooking at the fire';
   if (a?.as === 'temple') return a.phase === 'ring' ? 'ringing the temple bell' : a.phase === 'dip' ? 'bathing in the river' : a.phase === 'pray' ? 'praying' : 'at the temple';
-  return s.seated ? 'on a bench' : s.rest ? 'sitting' : s.walking ? 'walking' : 'in the valley';
+  return s.boat ? 'out in the boat' : s.seated ? 'on a bench' : s.rest ? 'sitting' : s.walking ? 'walking' : 'in the valley';
 }
