@@ -9,6 +9,7 @@ import { ground } from '../landscape.js';
 import { bellLodge } from '../places.js';
 import { BUILD } from './houses.js';
 import { nandiStone } from './nandi.js';
+import { lingaStone, lingaBrass } from './linga.js';
 import { shelter, steps, fountain } from './shrine.js';
 import { makeYards } from './yard.js';
 import { makeFields } from './fields.js';
@@ -59,7 +60,7 @@ function oneShade(walls, q) {
 }
 export function makeVillage(scene, tier, world, river) {
   const root = new THREE.Group(); root.name = 'village'; scene.add(root);
-  const materials = Object.assign(villageMaterials(), { nandi: nandiStone(), earth: earthMaterial(), bark: scan('bark', { color: '#a99a90', roughness: 1.05, normal: 1.6, vertexColors: true }), wire: new THREE.MeshBasicMaterial({ color: '#16181b' }), streetlight: new THREE.MeshStandardMaterial({ color: '#fff0d2', emissive: '#ffbf78', emissiveIntensity: 0, vertexColors: true, roughness: .3 }) }); materials.wire.name = 'wire';
+  const materials = Object.assign(villageMaterials(), { nandi: nandiStone(), linga: lingaStone(), naga: lingaBrass(), earth: earthMaterial(), bark: scan('bark', { color: '#a99a90', roughness: 1.05, normal: 1.6, vertexColors: true }), wire: new THREE.MeshBasicMaterial({ color: '#16181b' }), streetlight: new THREE.MeshStandardMaterial({ color: '#fff0d2', emissive: '#ffbf78', emissiveIntensity: 0, vertexColors: true, roughness: .3 }) }); materials.wire.name = 'wire';
   materials.lit = materials.paper.clone(); materials.lit.name = 'lit'; materials.lit.emissive.set('#000000'); materials.lit.userData = { homeGlow: true };
   shared.uHomeMap.value = homeMap();
   const coarse = {}, fine = {}, things = {}, lamps = [], doors = [], smoke = [], pools = [], info = {}, matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);

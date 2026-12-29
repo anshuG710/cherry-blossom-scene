@@ -215,6 +215,8 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 | `build-mountains.py`, `erode.c` | Mountains and Mount Fuji, shaped by simulated rivers |
 | `build-creatures.py`, `build-village.py`, `sculpt.py` | The deer, the visitor, the villagers and the farm animals, sculpted in code; no real person or animal was scanned |
 | `build-nandi.py` | Nandi, the stone bull before the temple: carved in code as one block, then reduced to a mesh and a relief map for either build |
+| `build-linga.py` | The Shivling in the temple's inner room, made the same way: the lingam from two exact formulas, its lotus base with the water channel, and the brass snake round it |
+| `stonework.py` | What the two share: carving in code, reducing to a mesh, unwrapping, and baking the relief map |
 | `paint-birds.py` | The plumage of the fifteen birds, painted in code. `scripts/birds/studio.html` shows them one by one (`npm run dev`, then open it) |
 | `../village/build-motion.py` | The villagers' movements, taken from motion capture and fitted to their bones |
 | `fetch-models.py`, `build-props.py`, `models.json` | Furniture, tools, baskets, firewood and boulders: photoscans packed into one atlas at two levels of detail. Other models, such as Rodin exports, can take their place |

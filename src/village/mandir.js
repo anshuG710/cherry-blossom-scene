@@ -5,6 +5,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { round, strand, paint, box } from './build.js';
 import { RACK_PLACES, HOOKS, EAVES, PLACES, HANGING, BULL } from './shrine.js';
 import { GARLAND } from './nandi.js';
+import { MALA, OFFERED, CROWN, lingaLight } from './linga.js';
 import { sites, spout, ghat, toWorld, doorOf } from './plan.js';
 import { hangBell } from './bells.js';
 import { ground, riverX, riverWidth } from '../landscape.js';
@@ -116,8 +117,8 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
 
   // Marigolds: what is hung up depends on how fresh the flowers are.
   const F = PLACES.linga[1], [nx, ny, nz] = PLACES.nandi, DOOR = F + 1.98, strings = [
-    Array.from({ length: 30 }, (_, i) => { const a = i / 30 * PI * 2; return [sin(a) * .185, F + .44 - .05 * cos(a), cos(a) * .185]; }), swag([-1.02, DOOR, 1.62], [0, DOOR + .02, 1.64], .2, 27), swag([0, DOOR + .02, 1.64], [1.02, DOOR, 1.62], .2, 27), GARLAND.map(([x, y, z]) => [nx - x * BULL.scale, ny + y * BULL.scale, nz - z * BULL.scale]),
-    swag([-1.0, DOOR, 1.62], [-1.04, DOOR - .75, 1.62], 0, 19), swag([1.0, DOOR, 1.62], [1.04, DOOR - .75, 1.62], 0, 19), swag([-2.86, F + 1.9, 3.12], [-1.12, F + 1.9, 3.12], .24, 44), swag([1.12, F + 1.9, 3.12], [2.86, F + 1.9, 3.12], .24, 44), Array.from({ length: 16 }, (_, i) => [sin(i * 2.4) * (.10 + .02 * i), F + .345, cos(i * 2.4) * (.10 + .02 * i)]), Array.from({ length: 14 }, (_, i) => [sin(i * 2.4) * (.04 + .035 * i), F + .085, 1.62 + cos(i * 2.4) * (.02 + .01 * i)]),
+    MALA.map(([x, y, z]) => [x, F + y, z]), swag([-1.02, DOOR, 1.62], [0, DOOR + .02, 1.64], .2, 27), swag([0, DOOR + .02, 1.64], [1.02, DOOR, 1.62], .2, 27), GARLAND.map(([x, y, z]) => [nx - x * BULL.scale, ny + y * BULL.scale, nz - z * BULL.scale]),
+    swag([-1.0, DOOR, 1.62], [-1.04, DOOR - .75, 1.62], 0, 19), swag([1.0, DOOR, 1.62], [1.04, DOOR - .75, 1.62], 0, 19), swag([-2.86, F + 1.9, 3.12], [-1.12, F + 1.9, 3.12], .24, 44), swag([1.12, F + 1.9, 3.12], [2.86, F + 1.9, 3.12], .24, 44), OFFERED.map(([x, y, z]) => [x, F + y, z]), Array.from({ length: 14 }, (_, i) => [sin(i * 2.4) * (.04 + .035 * i), F + .085, 1.62 + cos(i * 2.4) * (.02 + .01 * i)]),
   ], heads = strings.flatMap((s, k) => s.map((p, i) => ({ p, k, tone: (i + k) % 9 === 0 ? '#a02a1e' : (Math.floor(i / 3) + k) % 2 ? '#e67d10' : '#f0a81c' }))), flower = bloom(), petal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, emissive: '#2a1000', emissiveIntensity: .35 });
   const garland = new THREE.InstancedMesh(flower, petal, heads.length); garland.name = 'garlands'; const tone = new THREE.Color(); garland.frustumCulled = false; root.add(garland); let hung = -1;
   function hang(k) { const n = Math.round(clamp(k * 1.25) * strings.length); if (n === hung) return; hung = n; let i = 0; for (const h of heads) { if (h.k >= n) continue; const s = .025 + part(i, .37) * .005; m.compose(v.set(...h.p), q.setFromAxisAngle(up, i), size.set(s, s * .8, s)); garland.setMatrixAt(i, m); garland.setColorAt(i++, tone.set(h.tone)); } size.set(1, 1, 1); garland.count = i; garland.visible = i > 0; garland.instanceMatrix.needsUpdate = true; if (garland.instanceColor) garland.instanceColor.needsUpdate = true; }
@@ -156,7 +157,7 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
       if (root.visible) { const sway = wind * .5 * sin(clock * 1.7) * sin(clock * .43); big.step(dt, sway * .15); for (const b of pair) b.step(dt, sway * .9); hang(k.flowers); }
       // Smoke leans with the wind; the lamps light it from below after dark.
       smoke.lean.set(cos(clock * .23 + sin(clock * .17) * .65), sin(clock * .23 + sin(clock * .17) * .65)).multiplyScalar(min(.55, .06 + wind * .42)); smoke.lamp.value = dark * (.25 + k.rack / 30 * .75); const wet = 1 - clamp(world.climate.rain * 1.4); smoke.set(0, far < 45 ? clamp(.10 + k.incense) * (k.woken === world.now.day || k.incense > 0 ? 1 : .2) * wet : 0); smoke.set(1, far < 26 ? k.incense * .6 : 0);
-      drip += dt; const due = 1.1; if (drip > due) drip -= due; const fall = .5 * 9.81 * drip * drip, from = PLACES.pot[1] - .005; drop.visible = root.visible && k.water > .06 && far < 14 && from - fall > F + .785; drop.position.set(0, from - fall, 0);
+      drip += dt; const due = 1.1; if (drip > due) drip -= due; const fall = .5 * 9.81 * drip * drip, from = PLACES.pot[1] - .005; drop.visible = root.visible && k.water > .06 && far < 14 && from - fall > F + CROWN; lingaLight.uFlame.value = k.lamp > .04 ? .5 + .5 * k.lamp : 0; lingaLight.uPoured.value = k.water > .06 ? 1 : 0; drop.position.set(0, from - fall, 0);
 
       // Flames, wherever they are now.
       flames.begin(); flames.night.value = .22 + .78 * dark; if (far < 260) {

@@ -4,6 +4,7 @@
 import { box, pipe, round, strand, paint, sign, timber, slab, turned, sweep, between, THREE, build, pot } from './build.js';
 import { tiledSlope, soffit, ridge } from '../joinery.js';
 import { nandiShape, SLAB } from './nandi.js';
+import { lingaShape } from './linga.js';
 import { shrine, court, nandi, bigBell, lampRack, trident, censer, spout, pati, ghat } from './plan.js';
 
 const PI = Math.PI, H2 = PI / 2, G = court.rise, TOP = G + shrine.tiers[2][1], GOLD = '#d8a441', BRASS = '#b98a3c', IRON = '#34332f', STONE = '#d2ccbe';
@@ -63,13 +64,11 @@ export const BULL = { y: .365 + SLAB * .94, scale: .94 };
 function bull(c, x, y, z) {
   const g = group(c, x, y, z, PI); g('brick', slab(.92, .3, 1.7), 0, .15, 0); g('carved', slab(1.0, .07, 1.78, .95), 0, .33, 0); g('nandi', nandiShape().scale(BULL.scale, BULL.scale, BULL.scale), 0, BULL.y, 0);
 }
-/** What the god is worshipped as: the smooth dark stone on its base, the snake behind it, the pot that never quite empties. */
+/** What the god is worshipped as: the smooth dark stone in its base, the brass snake round it, the pot that never quite empties. */
 function linga(c) {
-  const F = TOP, D = '#3c3a36'; c.add('carved', round([[0, 0], [.4, 0], [.42, .07], [.33, .11], [.31, .2], [.38, .25], [.4, .31], [.36, .33], [.3, .30], [0, .3]], D, 26), 0, F, 0); c.add('carved', cut([[-.08, 0], [.08, 0], [.05, .3], [-.05, .3]], .1, D).rotateX(H2), -.34, F + .33, 0, -H2); c.add('carved', round([[0, .28], [.155, .28], [.16, .62], [.13, .72], [.07, .775], [0, .785]], D, 22), 0, F, 0);
-  for (const y of [.52, .55, .58]) c.add('paint', box(.2, .010, .01, '#d8d2c2', 0), 0, F + y, .16); c.add('paint', ball(.018, .024, .008, '#b52c20', 8), 0, F + .55, .168);
-  const hood = [[-.05, 0], [-.07, .12], [-.2, .26], [-.21, .4], [-.12, .52], [0, .56], [.12, .52], [.21, .4], [.2, .26], [.07, .12], [.05, 0]]; c.add('gilt', cut(hood, .03, BRASS), 0, F + .42, -.27, 0, .12); for (let i = -2; i <= 2; i++) c.add('gilt', ball(.035, .045, .03, GOLD, 8), i * .078, F + .91 - Math.abs(i) * .05, -.17); c.add('gilt', strand(Array.from({ length: 24 }, (_, i) => { const a = i / 23 * PI * 3.4; return [Math.sin(a) * (.23 - i * .002), F + .34 + i * .004, Math.cos(a) * (.23 - i * .002)]; }), .022, BRASS, 6));
+  const F = TOP; c.add('linga', lingaShape('stone'), 0, F, 0); c.add('naga', lingaShape('brass'), 0, F, 0);
   // The copper pot on its three legs, with a hole no wider than a straw.
-  for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + PI; c.add('metal', strand([[Math.sin(a) * .5, F, Math.cos(a) * .5], [Math.sin(a) * .13, F + 1.24, Math.cos(a) * .13]], .012, '#7a5a34', 5)); } c.add('metal', round([[0, 0], [.03, .01], [.13, .09], [.16, .19], [.1, .27], [.12, .31], [.1, .31], [.085, .27], [0, .25]], '#b4683c', 16), 0, F + 1.18, 0);
+  for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + PI; c.add('metal', strand([[Math.sin(a) * .66, F, Math.cos(a) * .66], [Math.sin(a) * .13, F + 1.24, Math.cos(a) * .13]], .012, '#7a5a34', 5)); } c.add('metal', round([[0, 0], [.03, .01], [.13, .09], [.16, .19], [.1, .27], [.12, .31], [.1, .31], [.085, .27], [0, .25]], '#b4683c', 16), 0, F + 1.18, 0);
   for (const q of [-1, 1]) { c.add('gilt', round([[.09, 0], [.1, .02], [.02, .05], [.016, .55], [.03, .57], [.075, .6], [.07, .61], [0, .595]], BRASS, 12), q * .82, F, -.75); c.add('metal', strand([[q * .95, F, .2], [q * .95, F + 1.25, .1]], .012, BRASS, 5)); } for (const q of [-1, 0, 1]) c.add('metal', strand([[-.95 + q * .02, F + 1.2, .1], [-.95 + q * .09, F + 1.32, .1], [-.95 + q * .08, F + 1.52, .1]], .010, BRASS, 5));
 }
 /** The half-moon over the door: the god in the middle, a sea creature at either end, and the sky-face above that eats all evil. */
