@@ -7,14 +7,15 @@ import { isChild } from './people.js';
 import { ACTS } from './jobs.js';
 import { speak, speaking } from './chatter.js';
 import { signals, DRAW } from './hourbell.js';
+import { keeperUp } from './bellkeepers.js';
 
 /** Who is needed when the others put down their tools: at the stove, by a sickbed, behind the counter, at the altar. */
-const KEEPS = { noon: new Set(['cook', 'nurse', 'doctor', 'shop', 'tea', 'priest']), evening: new Set(['nurse', 'doctor', 'priest', 'tea']) };
+const KEEPS = { noon: new Set(['cook', 'nurse', 'doctor', 'shop', 'tea', 'priest', 'bell']), evening: new Set(['nurse', 'doctor', 'priest', 'tea', 'bell']) };
 /** Out of bed before any bell: the cows, the temple and the first bus do not wait. */
 const EARLY = { herd: 4.8, priest: 4.8, driver: 6.1, student: 6.1 };
 /** When somebody gets up. The young and the busy wait for the morning bell, the old are often awake before it; without a bell people wake by the light and by habit. */
 export function risesAt(w, p) {
-  const bell = signals(w.bell).morning, own = EARLY[p.job]; if (isChild(p)) return bell === null ? 6.6 : bell + .4; if (bell === null) return own ?? (p.age > 64 ? 5.4 : 6.1);
+  if (p.job === 'bell') return keeperUp(w, p); const bell = signals(w.bell).morning, own = EARLY[p.job]; if (isChild(p)) return bell === null ? 6.6 : bell + .4; if (bell === null) return own ?? (p.age > 64 ? 5.4 : 6.1);
   return Math.min(own ?? 9, p.age > 64 ? Math.min(5.4, bell) : bell + .05);
 }
 /** Hours since one of the three bells, or null before it and on days without. */
@@ -37,7 +38,7 @@ export function hearBell(w, toll) {
     if (kind !== 'morning' && plan?.kind === 'work' && !KEEPS[kind].has(p.job)) { p.knocks = w.t + lag(p) * .5; if (p.doing && loose(s)) p.left = Math.min(p.left, Math.ceil(lag(p) * .5)); }
     if (kind === 'evening' && isChild(p) && p.doing && plan && ['play', 'stroll'].includes(plan.kind)) p.left = Math.min(p.left, Math.ceil(lag(p) * .5));
     // Outdoors people stop where they are. The old ones and the priest fold their hands for it. Whoever is in conversation with the visitor stays with them.
-    if (p.hidden || p.inside || p.visit || w.climate.storm > .5) continue; const folds = p.age > 66 || p.job === 'priest';
+    if (p.hidden || p.inside || p.visit || p.plan?.duty || w.climate.storm > .5) continue; const folds = p.age > 66 || p.job === 'priest';
     if (!p.chat && !(isChild(p) && p.n % 2)) p.hark = { from: begins + p.n * .37 % .8, until: begins + (folds ? 5 : 2.2) + p.n * .53 % 1.4, folds, on: false };
     const words = LINES[isChild(p) ? (kind === 'evening' ? 'child' : null) : kind]; if (says > 0 && words && !p.chat && !speaking(w, p) && (p.n + w.now.day) % 3 === 0) { says--; speak(w, p, words[(w.now.day * 3 + p.n) % words.length], 'all', begins - w.t + 1.4 + says * 3); }
   }

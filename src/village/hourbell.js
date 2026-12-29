@@ -38,6 +38,13 @@ export function nextToll(hour, b) { for (let i = 1; i <= 24; i++) { const at = M
 export const pauseBefore = (i, n, gap) => i === 0 ? DRAW + .4 : gap * (n < 3 ? 1 : 1.12 - .24 * (i - 1) / (n - 2));
 /** The beam is drawn back for this long before it is let go. */
 export const DRAW = 1.7;
+/** The beam on its ropes: how far its near end is from the bell's axis at rest, at the stroke, and how much further back it is drawn. */
+export const BEAM = { rest: .62, touch: .565, back: .5 };
+/** Where the beam is, `next` seconds before the coming stroke and `since` seconds after the last: drawn back, let go, and rebounding. The tower and the keeper at its rope both go by this. */
+export function beamAt(next, since) {
+  const { rest, touch, back } = BEAM; if (next < DRAW) { const t = 1 - next / DRAW; return t < .74 ? rest + back * (1 - Math.cos(Math.PI * t / .74)) / 2 : touch + (rest + back - touch) * Math.cos(Math.PI / 2 * (t - .74) / .26); }
+  if (!(since < 9)) return rest; return rest + (since < .02 ? touch - rest : Math.abs(Math.sin(since * 2.1)) * .22 * Math.exp(-since * .55) - (rest - touch) * Math.exp(-since * 6));
+}
 /** Until when, in hours, the bell is busy after a full hour: other bells wait for it. */
 export function doneBy(hour, b, minutes = .5) { const toll = tollAt(hour, b); if (!toll) return hour; let s = 0; for (let i = 0; i < toll.strikes; i++) s += pauseBefore(i, toll.strikes, b.gap); return hour + (s + 4) * minutes / 60; }
 
@@ -55,7 +62,8 @@ export function makeRinger(world) {
     get next() { return wait; }, get since() { return since; }, get toll() { return toll; }, get done() { return done; }, stop,
     /** Strike the present hour because somebody asked for it, whatever the timetable says. */
     ask(hour = world.now.hour) { const h = Math.floor(hour + 1e-6) % 24; start({ hour: h, strikes: strikesOf(h), kind: 'hour', soft: softness(h), asked: true }); return toll; },
-    tick(dt, skipping = false) {
+    tick(dt, skipping = false) { const stroke = this.strike(dt, skipping); world.bell.swing = { next: wait, since }; return stroke; },
+    strike(dt, skipping) {
       since += dt; const last = world.bell.toll; if (last && last.n !== seen) { seen = last.n; if (!skipping && world.t - last.t < STALE && world.t >= last.t) start(last); }
       if (toll && !toll.asked && (skipping || world.hold !== null || world.t < toll.t || world.t - toll.t > LONGEST || !tollAt(toll.hour, world.bell))) stop();
       if (!toll || (wait -= dt) > 0) return null;

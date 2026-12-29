@@ -3,6 +3,7 @@
 // builders all read the same plan. North (-z) is upstream; the river runs south. A building faces its local +z,
 // so angle 0 looks south, PI/2 east, -PI/2 west and PI north.
 import { hutPlaces, torii, pagoda } from '../places.js';
+import { hillWays } from '../bellhill.js';
 
 const W = -Math.PI / 2, E = Math.PI / 2, N = Math.PI, S = 0;
 
@@ -69,7 +70,7 @@ export const sites = {
   house: { name: 'The old inn', kind: 'home', x: -18, z: -18, angle: .3, w: 9.4, d: 7.4, floor: .56, load: .32, front: 5.4, gate: { x: -17.4, z: -8.7 }, spots: [] },
   temple: { name: 'Pagoda', kind: 'temple', x: pagoda.x, z: pagoda.z, angle: S, w: 7.6, d: 7.6, floor: 1.1, load: .05, front: 5.6, spots: [spot(0, 5.6, N, 'pray', 'pray'), spot(1.3, 6, N, 'pray', 'pray')] },
 };
-hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse'][i], kind: 'home', ...h, w: 6.6, d: 6.6, core: 2.67, treads: [{ x: 0, z: 2.92, w: 1.35, d: .5, top: .31 }], floor: .43, load: .26, front: 4.3, spots: [] }; });
+hutPlaces.forEach((h, i) => { sites[`hut${i + 1}`] = { name: ['Mulberry farmhouse', 'Upper farmhouse', 'Pagoda farmhouse', 'Riverside farmhouse', 'Second farmhouse', 'North farmhouse', 'Bell keepers’ house'][i], kind: 'home', ...h, w: 6.6, d: 6.6, core: 2.67, treads: [{ x: 0, z: 2.92, w: 1.35, d: .5, top: .31 }], floor: .43, load: .26, front: 4.3, spots: [] }; });
 // The Adhikaris came from the hills of Nepal and live between the river and the lane, near the temple they look after.
 sites.homeN = { name: 'House of the temple keepers', kind: 'home', gap: [-2.7, 2.1], x: 14.8, z: -20.6, angle: W, w: 8.4, d: 6.4, floor: .5, open: true, load: .3, spots: [] };
 // A Shiva temple in the old way of the Kathmandu valley: brick and carved timber under two tiled roofs, on three stone steps
@@ -217,6 +218,7 @@ export const ways = [
   { width: 1, line: jog([[-28.6, -14], [-29.5, -13]], .1) }, { width: .9, line: jog([[-32.6, -26], [-41, -25], [-48, -26.6]], .8) }, { width: 1, line: jog([[-39.4, -38], [-46, -42], [-50.6, -45]], .8) }, { width: 1, line: jog([[-26, -50], [-32, -52.6], [-36, -54.4]]) },
   { width: 1.2, line: jog([[10.4, -21], [10.4, -15], [14.6, -9.8], [20.9, -6.6]], .4) }, { width: 1.3, line: jog([[10.4, -21], [10.3, -26], [11.4, -29.6]], .2) },          // from the keepers' house to the temple, and to the road
   { width: 1.3, line: jog([[-25.2, -29.4], [-18, -30.8], [-12.9, -28.4]]) }, { width: .9, line: jog([[-13, -29.6], [-12.2, -38.6], [-10.6, -46.4], [-9.8, -55], [-5, -55.9]], .3) },          // to the powerhouse, and on along the canal
+  ...hillWays,                                                                                           // up the valley to the bell
 ];
 /** How far outside a paddy's bund a spot is; below zero is in the paddy. The bund runs along zero, round at the corners. */
 export const offBund = (p, x, z) => { const a = Math.abs(x - p.x) - p.w / 2 + .33, b = Math.abs(z - p.z) - p.d / 2 + .33; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0) - .45; };

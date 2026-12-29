@@ -1,6 +1,7 @@
 import { findPath } from './village/paths.js';
 import { ground, brookNear, slabTop, riverX, riverWidth } from './landscape.js';
 import { sites, toLocal, paddies, pond, reedbed, pasture, plaza, hydrants, stalls, blocks, compost, orchard, hives, pier, slabs, carts, parkBenches, taps, plots, ridge, waterBoxes, POLES, siteAt, court, inCourt, courtBoxes, shrineFloor, shrineOpen, pati, onGhat, ghatHeight, ghat } from './village/plan.js';
+import { stoneAt, wayUp } from './bellhill.js';
 import { secondTree, benchPlaces, hutPlaces, torii, torches, shelterPlaces, shelterPosts, intoShelter, hearth, byHearth } from './places.js';
 export { secondTree } from './places.js';
 
@@ -31,7 +32,10 @@ const RAMPS = Object.values(sites).filter(s => s.ramp), STEPPED = Object.values(
 /** Somebody's veranda: open to all, but not a way through for whoever is only passing. */
 export const onVeranda = (x, z) => STEPPED.some(s => { if (s.kind !== 'home' || s.core || Math.abs(x - s.x) > 9 || Math.abs(z - s.z) > 9) return false; const p = toLocal(s, x, z), t = s.treads[0]; return Math.abs(p.x - t.x) < t.w / 2 + .25 && p.z > s.d / 2 && p.z < t.z + t.d / 2 + .3; });
 export const PIER = .62;
-export const walkHeight = (x, z) => onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? Math.max(PIER, ground(x, z)) : onGhat(x, z) ? ghatHeight(x) : ground(x, z) + floorAt(x, z);
+/** Up the hill of the bell the stairs carry whoever climbs them, and the terrace lies above the hilltop. */
+export const walkHeight = (x, z) => stoneAt(x, z) ?? (onBridge(x, z) ? bridgeHeight(x) : onPier(x, z) ? Math.max(PIER, ground(x, z)) : onGhat(x, z) ? ghatHeight(x) : ground(x, z) + floorAt(x, z));
+/** Where a foot comes down: the same, but on the stairs each foot has a stone of its own under it. */
+export const footHeight = (x, z) => stoneAt(x, z, true) ?? walkHeight(x, z);
 const within = (s, x, z, grow = 0) => { const p = toLocal(s, x, z); return Math.abs(p.x) < s.w / 2 + grow && Math.abs(p.z) < s.d / 2 + grow; };
 /** The village's walls, water and fences. Buildings with an open front can be entered, but only through their door. */
 function openGround(x, z) {
@@ -65,7 +69,7 @@ function openGround(x, z) {
 /** Logs to sit on around the fire: where, seen from it, and which way they lie. */
 export const logs = [{ at: [0, -1.85], along: 0 }, { at: [-1.75, .1], along: Math.PI / 2 }];
 export function canWalk(x, z) {
-  if (!Number.isFinite(x + z) || x < -62.5 || x > 62.5 || z < -58 || z > 50.5) return false;
+  if (!Number.isFinite(x + z) || x < -62.5 || x > 62.5 || z > 50.5) return false; if (z < -58) return wayUp(x, z);          // beyond the last fields only the way to the bell
   // The four end posts of the bridge, and the stones they stand on where these stick out beside the deck.
   { const e = Math.abs(x - bridge.x) - bridge.halfLength, f = Math.abs(z - bridge.z) - bridge.halfWidth; if (Math.hypot(e, f) < .3 || e <= 0 && e > -.62 && f > 0 && f < .5) return false; }
   if (onBridge(x, z)) return Math.abs(z - bridge.z) < bridge.halfWidth - .3;

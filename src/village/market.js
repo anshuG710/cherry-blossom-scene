@@ -17,7 +17,7 @@ export const DRY = 4;
 export const TOWN = 500;                                       // what the town pays, in yen, for the worth of a kilo of rice
 export const PLACES = ['kura', 'store', 'stall0', 'stall1', 'stall2', 'stall3', 'stall4', 'stall5', 'tea', 'racks', 'hall', 'clinic', 'workshop', 'mill', 'barn', 'bus'];
 /** The storehouse keeps a notched stick for every family. Work that feeds everybody, but leaves nothing to swap, is paid from it: kilos of rice, or as much of anything else, for a day. */
-export const SHARE = { doctor: 2.4, nurse: 2.1, teacher: 2, driver: 1.9, waste: 1.8, water: 1.8, hall: 1.7, miller: 1.9, cook: 1.5, smith: 1.4, carpenter: 1.3, forest: 1.3, shop: 1.5, fisher: .8, priest: .7, tea: .5, weaver: .5, rice: 1.3, veg: .4, herd: .5, elder: .7, pupil: .4, student: .4 };
+export const SHARE = { doctor: 2.4, nurse: 2.1, teacher: 2, driver: 1.9, waste: 1.8, water: 1.8, hall: 1.7, miller: 1.9, cook: 1.5, smith: 1.4, carpenter: 1.3, forest: 1.3, shop: 1.5, fisher: .8, priest: .7, tea: .5, weaver: .5, bell: 1.5, rice: 1.3, veg: .4, herd: .5, elder: .7, pupil: .4, student: .4 };
 /** Of what somebody grows, milks or catches, this part stays with the family. The rest feeds the storehouse, and so the shares. */
 export const KEEP = { veg: .4, fruit: .45, soy: .5, milk: .22, egg: .5, fish: .55, honey: .5, flower: .5 };
 

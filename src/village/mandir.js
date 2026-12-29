@@ -21,7 +21,7 @@ const end = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n
 
 // ── Flames ───────────────────────────────────────────────────────────────────
 /** Lamp flames, each no bigger than a thumb: a clear blue foot, a bright drop, and the light it leaves in the air around it. */
-function makeFlames(parent, most) {
+export function makeFlames(parent, most) {
   const g = quads(), each = name => { const a = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(name, a); return a; }, spot = each('spot'), look = each('look'); let n = 0;
   const material = new THREE.ShaderMaterial({ name: 'lamp flames', transparent: true, premultipliedAlpha: true, depthWrite: false, uniforms: { ...hazeFor(), uTime: shared.uTime, uWind: shared.uWind, uView: shared.uView, bright: { value: lite ? 2.4 : 9 }, night: { value: 1 } },
     vertexShader: `attribute vec4 spot,look;uniform float uView;varying vec2 at;varying vec4 vLook;varying float clear;varying float lean;

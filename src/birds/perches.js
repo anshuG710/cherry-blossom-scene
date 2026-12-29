@@ -1,6 +1,7 @@
 // Where a bird can come down in this valley. Each group is one place (a stretch of wire, a bough, a clearing) with the spots in
 // it: { x, y, z } where the feet go, and `yaw` for those who can only face two ways there, across the wire or the branch.
 import { ground, riverX, riverWidth, waterAt } from '../landscape.js';
+import { bellAt } from '../bellhill.js';
 import { walkHeight, bridge, bridgeHeight, onBridge, onPier, PIER } from '../navigation.js';
 import { torii, postRows, bareRow, benchPlaces, hearth } from '../places.js';
 import { POLES, LINES, ways, plaza, playground, paddies, orchard, pond, pier, court } from '../village/plan.js';
@@ -17,9 +18,9 @@ export const RIDGES = [
   [9.04, 29.5, .5, 38.1, .5, 5], [7.74, 55, 4, 55, 10, 5], [6.77, 54, 17.4, 54, 26.2, 5], [6.49, 49.99, 31.6, 49.99, 37.3, 4.5], [4.69, 33.47, 39.8, 33.52, 44.2, 3], [7.35, -38, 26.3, -37.99, 35.8, 4.5], [4.23, -30.8, 37.61, -28.2, 37.61, 2.4],
   [6.67, 30.3, -15.01, 38.6, -15.01, 4.6], [6.81, 14.8, -24.8, 14.8, -16.5, 4.6], [9.4, -20.7, -17.13, -15.3, -18.76, 6.5], [5.89, -18.9, -1.3, -18.1, -1.9, 2.4], [5.36, 28.2, -8.5, 29, -7.9, 2.4],
 ];
-/** What a bird on its way has to clear: ground, water, roofs. */
+/** What a bird on its way has to clear: ground, water, roofs, and the tower of the hour bell. */
 export function over(x, z) {
-  let top = max(ground(x, z), waterAt(z)); if (abs(z - 9) < 2 && abs(x - bridge.x) < bridge.halfLength) top = max(top, bridgeHeight(x) + .9);
+  let top = max(ground(x, z), waterAt(z)); if (hypot(x - bellAt.x, z - bellAt.z) < 7) top = max(top, bellAt.y + 8); if (abs(z - 9) < 2 && abs(x - bridge.x) < bridge.halfLength) top = max(top, bridgeHeight(x) + .9);
   for (const [y, x0, z0, x1, z1, reach] of RIDGES) { const dx = x1 - x0, dz = z1 - z0, t = min(1, max(0, ((x - x0) * dx + (z - z0) * dz) / (dx * dx + dz * dz))), d = hypot(x - x0 - dx * t, z - z0 - dz * t); if (d < reach) top = max(top, y - d * .62); }
   return top;
 }
@@ -40,7 +41,7 @@ export function makePerches({ trees = [], stones = [], bare = () => true, grass 
   // The parapet of the bridge, both sides, in lengths of a few metres.
   for (const z of [7.35, 10.65]) for (let x = 2.4; x < 14.6; x += 4) add('rail', row([x, 0, z], [min(x + 3.6, 15), 0, z], .3).map(s => ({ ...s, y: rail(s.x) })));
   for (const z of postRows) if (!bareRow(z)) for (const s of [-1, 1]) { const x = riverX(z) + s * (riverWidth(z) + .22); add('post', [{ x, y: ground(x, z) + 2.225, z }]); }
-  for (let x = pier.from + .4; x < pier.to; x += 1.5) for (const s of [-1, 1]) add(x > pier.from + 2 ? 'pier' : 'post', [{ x, y: PIER + (s > 0 ? .31 : .23), z: pier.z + s * .66 }]);
+  for (let x = pier.from + .4; x < pier.to; x += 1.5) for (const s of [-1, 1]) { const y = PIER + (s > 0 ? .31 : .23), z = pier.z + s * .66; if (y > lie(x, z)) add(x > pier.from + 2 ? 'pier' : 'post', [{ x, y, z }]); }     // the first posts are deep in the bank
   add('torii', row([torii.x - 2.5, 5.55, torii.z], [torii.x + 2.5, 5.55, torii.z], .34, t => 5.45 + .15 * (2 * t - 1) ** 2));
   // The back of a bench, and the ground before it, for whoever has learned that nothing bad comes from there.
   for (const b of benchPlaces) { const c = cos(b.angle), s = sin(b.angle), y = ground(b.x, b.z), at = (x, z) => [b.x + x * c + z * s, y + 1.205, b.z - x * s + z * c]; add('bench', row(at(-1.55, -.5), at(1.55, -.5), .22)); const p = at(0, 2); worn(p[0], p[2], 2); }

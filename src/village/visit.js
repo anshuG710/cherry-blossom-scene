@@ -18,10 +18,10 @@ const choose = (w, p, list) => list[(p.n + Math.floor(w.t)) % list.length];
 /** Out loud, unless they are somewhere out of sight and hearing. */
 const utter = (w, p, line, gap = 0) => { if (!p.hidden) toGuest(w, p, line, gap); return line; };
 
-/** Ask somebody for a moment of their time. False if they have none: asleep, away, called to a fire, or before the god at the evening aarti. */
+/** Ask somebody for a moment of their time. False if they have none: asleep, away, called to a fire, on the ladder of the bell tower, or before the god at the evening aarti. */
 export function attend(w, p) {
   if (p.visit) { p.visit.going = false; return true; }
-  if (p.away || p.plan?.kind === 'alarm' || p.plan?.kind === 'sleep' && p.doing || p.at === 'mandir' && w.mandir.aarti) return false;
+  if (p.away || p.climb || p.plan?.kind === 'alarm' || p.plan?.kind === 'sleep' && p.doing || p.at === 'mandir' && w.mandir.aarti) return false;
   quit(w, p); unhark(p); p.talk = 'guest'; p.visit = { since: w.t, idle: 0, quiet: 0, said: 0, alone: 0, going: false, pose: null, heard: new Set() }; return true;
 }
 /** Their answer to something the visitor said, `gap` minutes after it. */

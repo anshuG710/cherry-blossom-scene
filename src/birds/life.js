@@ -179,8 +179,10 @@ export function makeLife({ groups, lie, over, river, crowns = [], lite = false, 
   }
   // ── Geese, on their way through: once in a while a wedge crosses the whole sky ──
   const wedge = { t: 1e9, next: between(18, 50) };
+  /** The lowest they may fly on that line and still be well above trees, roofs and the bell on its hill. */
+  const above = w => { let top = 0; for (let s = -220; s < 236; s += 5) for (const o of [-10, 0, 10]) top = max(top, over(w.x + w.dx * s + w.dz * o, -20 + w.dz * s - w.dx * o)); return top + 9; };
   function migrate(dt, some) {
-    if (wedge.t > 1e8) { if (some && (wedge.next -= dt) < 0) { const a = E.spring ? between(-.35, .35) + PI : between(-.35, .35); Object.assign(wedge, { t: 0, dx: sin(a), dz: cos(a), x: between(-26, 14), y: between(34, 44) }); tell('sound', 'goose', { x: 0, y: 40, z: -60 }, 1); } else { for (const b of geese) b.here = false; return; } }
+    if (wedge.t > 1e8) { if (some && (wedge.next -= dt) < 0) { for (let i = 0, low = 1; low > 0 && i < 12; i++) { const a = E.spring ? between(-.35, .35) + PI : between(-.35, .35); Object.assign(wedge, { t: 0, dx: sin(a), dz: cos(a), x: between(-26, 14), y: between(34, 44) }); low = above(wedge) - wedge.y; if (low > 0 && i === 11) wedge.y += low; } tell('sound', 'goose', { x: 0, y: 40, z: -60 }, 1); } else { for (const b of geese) b.here = false; return; } }
     wedge.t += dt; const s = wedge.t * HABITS.magan.speed - 190; if (s > 230) { wedge.t = 1e9; wedge.next = between(150, 320); return; } geese.forEach((b, i) => { const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1, back = row * 2.3 + sin(clock * .5 + i) * .25, out = side * row * 1.75 + sin(clock * .37 + i * 2) * .2, px = b.x; b.here = true; b.state = 'wedge'; b.x = wedge.x + wedge.dx * (s - back) + wedge.dz * out; b.z = -20 + wedge.dz * (s - back) - wedge.dx * out; b.y = wedge.y + sin(clock * .6 + i) * .3; b.yaw = atan2(wedge.dx, wedge.dz); b.fly = 1; b.pitch = 0; b.roll = .04 * sin(clock + i); beat(b, dt, .92); b.look = b.nod = b.tip = 0; b.fan = 0; });
   }
 

@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { ground, earth, riverX, riverWidth } from './landscape.js';
-import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces, eastRoad, bellHill } from './places.js';
+import { hutPlaces, benchPlaces, torii, torches, hearth, pagoda, secondTree, shelterPlaces, eastRoad, bellHill, bellLodge } from './places.js';
 import { shared, extend, matte, leafGLSL, leafUniforms, leafEnd, valleyGLSL, layoutGLSL, layout, hashGLSL, windGLSL, seasonGLSL } from './shared.js';
 import { build } from './performance.js';
-import { hillAt, withHill, woodsAt, offHill } from './bellhill.js';
+import { hillAt, withHill, woodsAt, offHill, offTrail, farFloor } from './bellhill.js';
 import { sites, ways, plaza, paddies, plots, channels, playground, compost, woodyard, pond, reedbed, pasture, stalls, teaStall, racks, toWorld, taps, taken, waterBoxes, court, ghat, PADDY_BLOCK } from './village/plan.js';
 
 // Baked by scripts/realism/build-mountains.py: keep these in step with it.
@@ -47,7 +47,7 @@ export function groundPlan() {
     line(left, 1.15); line(right, 1.25);
     line([[bridgeX - reach, 9], [-6.6, 11.4], [torii.x, torii.z], [-8.2, 16], [-14, 18], left[2]], 1.5); line([[bridgeX + reach, 9], [18, 8.6], right[8]], 1.4);
     line([[-6.6, 11], [-7.6, 4], [-6.6, -2.4]], .75); line([garden, [-21, -9], left[14]], .8);
-    for (const h of hutPlaces) { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? left : right; line([f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)], .8); }
+    for (const h of hutPlaces) if (h !== bellLodge) { const f = [h.x + Math.sin(h.angle) * 4.4, h.z + Math.cos(h.angle) * 4.4], side = h.x < 0 ? left : right; line([f, side.reduce((a, b) => Math.hypot(a[0] - f[0], a[1] - f[1]) < Math.hypot(b[0] - f[0], b[1] - f[1]) ? a : b)], .8); }
     for (const way of ways) line(way.line, way.width * .8);
     disc(plaza.x, plaza.z, plaza.r - 1.1);
   };
@@ -296,7 +296,7 @@ function bellHillMesh(assets, near, height, tier) {
   for (let j = 0; j < rings; j++) for (let i = 0; i < spokes; i++) { const a = j * (spokes + 1) + i, b = a + spokes + 1; index.push(a, a + 1, b, a + 1, b + 1, b); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(position, 3)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cover, 2)); g.setIndex(index); g.computeVertexNormals(); g.computeBoundingSphere();
   const n = g.attributes.normal; for (let j = 0; j <= rings; j++) { const a = j * (spokes + 1), b = a + spokes; n.setXYZ(b, n.getX(a), n.getY(a), n.getZ(a)); } for (let i = 0; i <= spokes; i++) n.setXYZ(i, 0, 1, 0);
-  const mesh = new THREE.Mesh(g, farMaterial(assets, near, true)); mesh.name = 'bell hill'; return mesh;
+  const mesh = new THREE.Mesh(g, farMaterial(assets, near, true)); mesh.name = 'bell hill'; mesh.userData.walkSurface = true; return mesh;
 }
 /** Cedars and oaks up its flanks, low enough towards the top for the tower to look out over them, and a few cherries round the terrace. */
 function hillWoods(height, tier) {
@@ -315,7 +315,7 @@ export function makeLand(scene, assets, tier) {
   // Close to the river the exact analytic ground rules; it eases into the baked hills at the rim.
   const height = (x, z) => {
     const d = Math.abs(x - riverX(z)), t = Math.max(smooth(d, 75, 88), smooth(z, 78, 104), smooth(-z, 128, 160));
-    const g = earth(x, z); return t > 0 ? g + (field(x, z) - g) * t : g;
+    const g = earth(x, z), far = t > 0 ? t * offTrail(x, z) : 0; return far > 0 ? g + (field(x, z) - g) * far : g;
   };
   const valley = valleyMaterial(assets), banks = [], step = build.lite ? 2.1 : tier ? 1 : 1.6, across = build.lite ? 54 : tier ? 92 : 64;
   for (const side of [-1, 1]) {
@@ -336,7 +336,7 @@ export function makeLand(scene, assets, tier) {
   }
   const cells = build.lite ? 136 : tier === 2 ? 290 : tier ? 220 : 160, far = new THREE.PlaneGeometry(1, 1, cells, cells), p = far.attributes.position, warp = t => Math.sign(t) * Math.abs(t) ** 1.22;
   far.rotateX(-Math.PI / 2);
-  for (let i = 0; i < p.count; i++) { const x = CX + warp(p.getX(i) * 2) * SIZE * .4985, z = CZ + warp(p.getZ(i) * 2) * SIZE * .4985; p.setXYZ(i, x, baked(x, z) - 3 * smooth(hillAt(x, z), 0, .06), z); }
+  for (let i = 0; i < p.count; i++) { const x = CX + warp(p.getX(i) * 2) * SIZE * .4985, z = CZ + warp(p.getZ(i) * 2) * SIZE * .4985; p.setXYZ(i, x, farFloor(x, z, baked(x, z)), z); }
   if (build.lite) {                                            // leave out what the valley floor hides
     const index = far.index.array, kept = [], under = i => Math.abs(p.getX(i) - riverX(p.getZ(i))) < near.x - 1 && p.getZ(i) > near.y + 1 && p.getZ(i) < near.z - 1;
     for (let i = 0; i < index.length; i += 3) if (![0, 1, 2].every(k => under(index[i + k]))) kept.push(index[i], index[i + 1], index[i + 2]); far.setIndex(kept);

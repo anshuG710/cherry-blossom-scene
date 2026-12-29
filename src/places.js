@@ -6,6 +6,7 @@ export const benchPlaces = [
 export const hutPlaces = [
   {x:-30,z:-29,angle:.2}, {x:-39,z:-43,angle:.4}, {x:-24,z:-55,angle:-.2},
   {x:26,z:-22,angle:-.5}, {x:31,z:-39,angle:-.3}, {x:22,z:-57,angle:-.6},
+  {x:-36.4,z:-150,angle:1.42},                                  // up the valley by the trail to the bell: its keepers live there
 ];
 // Vermilion gate on the west bank, facing down the valley (pillars ±span along the gate's local z axis),
 // and the pagoda on the far-left slope in front of the wooded ridges.
@@ -24,6 +25,8 @@ export const atFire = (seat, left, front) => { const yaw = seatYaw(seat); return
 export const pagoda = { x: -36, z: -60 };
 /** The hill of the hour bell, upstream on the west bank: its flat top, how high that lies, and which way the tower looks (down the valley, to the village). */
 export const bellHill = { x: -41, z: -226, top: 43, flat: 7.6, angle: .22 };
+/** The keepers' house at its foot, the last one up the valley. */
+export const bellLodge = hutPlaces[6];
 const ease = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 /** The old road up the east bank. It swings out towards the river to pass before the door of the Nepali temple. */
 export const eastRoad = z => { const x = 22 + Math.sin(z * .05) * 3; return x + (14.3 - x) * ease(-53, -45, z) * ease(-24.5, -30.6, z); };
