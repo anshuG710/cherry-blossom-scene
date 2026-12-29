@@ -12,7 +12,8 @@ import { makeSkewers, BITES, NEAR } from '../skewers.js';
 import { ANGLE, STRIDE, LINE, layRod, layLine, footing } from '../fishing.js';
 import { KNEEL } from '../cookout.js';
 import { isKoi } from '../angling.js';
-import { DEVOUT, PALMS, MOMENT } from '../village/devotee.js';
+import { DEVOUT, PALMS, MOMENT, tipped } from '../village/devotee.js';
+import { thing } from '../village/props.js';
 import { spring } from '../springs.js';
 import { ONTHEWAY, shirtOf } from './wire.js';
 
@@ -23,11 +24,11 @@ const swing = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(t
 /** Where the fish is held in these phases, and the rod lies on its rest. */
 const LAID = { take: [0, 1.15], land: [0, 99], hold: [0, 99], keep: [0, 99], free: [0, 2.35] };
 
-export function makeFriend(id, name, { scene, benches, stream, river, ecosystem, dress = () => {}, sound = () => {}, onFire = () => {}, onTemple = () => {} }) {
+export function makeFriend(id, name, { scene, benches, stream, river, ecosystem, dress = () => {}, sound = () => {}, onFire = () => {}, onTemple = () => {}, wears = () => {}, pours = () => {} }) {
   const avatar = makeListener(scene, { shirt: shirtOf(id) }), root = avatar.root; dress(root);
   let tackle = null, pail = null, skewers = null, mode = 'away', reports = [], state = null, clock = 0, first = true;
   const now = {}, rate = {}, open = [V(), V()], openWant = [V(), V()], a = V(), b = V(), c = V(), start = V();
-  let phase = '', t = 0, seconds = 0, turnFrom = 0, stride = 0, bench = { on: null, seconds: 0 }, sat = 0, laidBack = null, lounging = null, heard = null, done = ''; const turned = new THREE.Quaternion();
+  let phase = '', t = 0, seconds = 0, turnFrom = 0, stride = 0, bench = { on: null, seconds: 0 }, sat = 0, laidBack = null, lounging = null, heard = null, done = '', off = '', lota = null, pouring = false; const turned = new THREE.Quaternion();
   const line = { S: V(), E: V(), out: V(0, 0, 1), across: V(1, 0, 0), grip: V(), aim: V(0, .4, .9), target: V(), hook: V(), M: V(), drift: V(), toward: V(), bob: { p: V(), last: V() }, dip: 0, sink: 0, long: LINE, water: null, brim: 0, turned: 0, flying: 0, thrown: 0, v: V(), hands: 'open', spot: '' };
   const catchOf = { fish: null, body: null, koi: null, p: V(), heading: 0, roll: 0, leaving: 0, wet: false }, served = []; let gift = null, stolen = 0;
   const far = () => ears ? root.getWorldPosition(c).distanceTo(ears.position) : 0, hear = (kind, much = 1) => { if (first) return; const k = much / (1 + (far() / 5) ** 2); if (k > .03) sound(kind, k); }; let ears = null;
@@ -133,11 +134,18 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
   }
   // ── At the temple ──
   const palms = [0, 1].map(() => PALMS[0][0].clone());
+  /** Shoes, clothes and the bathing cloth as they are on their own screen; what they took off lies here as well. */
+  function attired(wear) { const now = wear ? `${wear.shoes}${wear.robes}${wear.cloth}` : ''; if (now === off) return; off = now; avatar.wear({ cloth: !!wear?.cloth, barefoot: !!wear?.shoes }, first); wears(id, wear, root.position); }
+  /** The water they bring, from their hands into the pot. */
+  function vessel(act) {
+    if (act?.phase !== 'jal') { if (lota) lota.visible = false; if (pouring) pours(null); pouring = false; return; }
+    if (!lota) { lota = thing('lota'); scene.add(lota); dress(lota); } const stream = tipped(lota, root, open[0], open[1], t); if (stream || pouring) pours(stream); pouring = !!stream;
+  }
   function devout(act, dt) {
     if (act.phase !== done && t > MOMENT[act.phase]) { done = act.phase; if (!first) onTemple(act.phase); }
     DEVOUT.forEach((key, i) => { spring(now, rate, key, act.want[i], 9, dt); }); a.set(way.x, walkHeight(way.x, way.z), way.z); root.position.lerp(a, 1 - Math.exp(-dt * 10)); root.rotation.set(0, swing(root.rotation.y, way.angle, 1 - Math.exp(-dt * 10)), 0); root.updateWorldMatrix(true, false);
     for (const i of [0, 1]) { open[i].lerp(openWant[i].fromArray(act.open, i * 3), 1 - Math.exp(-dt * 11)); palms[i].slerp(turned.copy(PALMS[0][i]).slerp(PALMS[act.palm][i], act.firm), 1 - Math.exp(-dt * 11)); }
-    avatar.angle(now, open, act.phase === 'float' ? (x, z) => Math.min(.06, floorOf(x, z)) : floorOf, palms, 0); avatar.grip([act.bare, !!pail?.carried]);
+    avatar.angle(now, open, act.phase === 'float' ? (x, z) => Math.min(.06, floorOf(x, z)) : floorOf, palms, 0); avatar.grip([act.bare, !!pail?.carried]); vessel(act);
   }
   /** The skewers they have planted stay by the fire, also while they are away. */
   function supper(told, act, dt) {
@@ -190,7 +198,7 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
       // Up again from the bench or the ground before they walk off.
       if (mode === 'bench' && to !== 'bench' && to !== 'away' && bench.seconds > 0) { bench.seconds = Math.min(bench.seconds, 2.7) - dt * 3.6; if (bench.seconds > 0) { avatar.live(dt); avatar.update(bench.seconds); return; } }
       if (mode === 'rest' && to !== 'rest' && to !== 'away' && sat > 0) { sat = Math.max(0, sat - dt * 2.4); avatar.live(dt); avatar.lounge(sat, lounging, floorOf); if (sat > 0) return; }
-      if (to !== mode) change(to, act); root.visible = to !== 'away'; if (to === 'away') { bucket(null); supper(null, null, dt); if (tackle?.own.visible) tackle.show(false); first = true; return; }
+      if (to !== 'temple') vessel(null); attired(to === 'away' ? null : s.wear); if (to !== mode) change(to, act); root.visible = to !== 'away'; if (to === 'away') { bucket(null); supper(null, null, dt); if (tackle?.own.visible) tackle.show(false); first = true; return; }
       avatar.live(dt); bucket(s.pail);
       if (to === 'bench') { const seat = benches[s.bench]; if (bench.on !== seat || root.parent !== seat) { if (!first) bench.seconds = .4; else bench.seconds = 10; bench.on = seat; seat.add(root); root.position.set(s.offset, 0, 0); root.rotation.set(0, 0, 0); } bench.seconds += dt; avatar.update(bench.seconds, true); root.position.x += (s.offset - root.position.x) * Math.min(1, dt * 4); }
       else if (to === 'rest') {
@@ -204,7 +212,7 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
     },
     /** Gone home: everything of theirs with them. */
     remove() {
-      release(); for (const item of served.splice(0)) stream.remove(item.body); if (pail) for (const body of pail.kept.splice(0)) stream.remove(body); skewers?.remove();
+      vessel(null); attired(null); lota?.removeFromParent(); release(); for (const item of served.splice(0)) stream.remove(item.body); if (pail) for (const body of pail.kept.splice(0)) stream.remove(body); skewers?.remove();
       for (const group of [root, tackle?.own, pail?.root]) if (group) { group.removeFromParent(); group.traverse(o => { o.geometry?.dispose(); if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
     },
   };

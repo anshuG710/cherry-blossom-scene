@@ -15,7 +15,7 @@ import { seasonSigns, moment, sunTimes, openingOn, goldenHour, seasonDate } from
 import { openVillage, memoryOf } from '../src/village/opening.js';
 import { makeSeasons } from '../src/village/seasons.js';
 import { makeHours, hourOf } from '../src/village/hours.js';
-import { sites, siteAt, onBath, paddies, taps, stalls, pond, pondReach } from '../src/village/plan.js';
+import { sites, siteAt, onBath, onGhat, paddies, taps, stalls, pond, pondReach } from '../src/village/plan.js';
 import { PONDSIDE, RIVERSIDE } from '../src/waters.js';
 import { riverX, riverWidth } from '../src/landscape.js';
 
@@ -89,12 +89,12 @@ const w = createWorld(7), cash = totalPurse(w.market), done = new Set(), stages 
 const kilos = g => Object.values(w.market.stock).reduce((a, s) => a + (s[g] ?? 0), 0) + w.people.reduce((a, p) => a + (p.carry?.good === g ? p.carry.kg : 0), 0); let paddyBefore = kilos('paddy'), drift = 0;
 for (let i = 0; i < 1440 * 32; i++) {
   const made = w.market.made.paddy ?? 0, racks = paddies.reduce((a, p) => a + w.land.fields[p.id].rack, 0), out = w.market.exported; w.advance(1);
-  if (i % 7 === 0) for (const p of w.people) if (!p.away) { if (p.plan) done.add(p.plan.label); if (p.moving && !p.hidden) { steps++; if (!onBridge(p.x, p.z) && !onPier(p.x, p.z) && !onBath(p.x, p.z) && Math.abs(p.x - riverX(p.z)) < riverWidth(p.z) - .4) onWater++; } lowest = Math.min(lowest, p.health); assert(Number.isFinite(p.x + p.z + p.mood), p.name); }
+  if (i % 7 === 0) for (const p of w.people) if (!p.away) { if (p.plan) done.add(p.plan.label); if (p.moving && !p.hidden) { steps++; if (!onBridge(p.x, p.z) && !onPier(p.x, p.z) && !onGhat(p.x, p.z) && !onBath(p.x, p.z) && Math.abs(p.x - riverX(p.z)) < riverWidth(p.z) - .4) onWater++; } lowest = Math.min(lowest, p.health); assert(Number.isFinite(p.x + p.z + p.mood), p.name); }
   if (i % 60 === 0) for (const p of paddies) stages.add(w.land.fields[p.id].stage); if (w.bus.at !== was) { if (w.bus.at === 'out') trips++; was = w.bus.at; }
 }
 const s = w.sums();
 assert(Math.abs(totalPurse(w.market) - cash) < 1, 'the purse and the town have what they had between them'); assert(w.market.swaps > 250, `people trade with each other (${w.market.swaps})`); assert(!('money' in w.market)); assert(w.market.made.dried > .5 && w.market.made.craft > .3 && w.market.made.flower > 5 && w.market.made.tofu > 5, 'fish are dried, baskets woven, garlands strung, tofu pressed'); assert(w.market.eaten.fish > 25 && w.market.eaten.fish < 150, 'the river feeds the houses'); for (const place in w.market.stock) for (const g in w.market.stock[place]) assert(w.market.stock[place][g] > -1e-6, `${place} never owes ${g}`);
-assert.equal(onWater, 0, 'nobody walks on the river, but for the bathing place at the temple steps'); assert(steps > 5000);
+assert.equal(onWater, 0, 'nobody walks on the river, but for the temple steps and the bathing place below them'); assert(steps > 5000);
 assert(lowest > .4, 'nobody is left to starve'); assert(s.foodDays > 8, 'there is food in store'); assert(s.homegrown > .4 && s.homegrown < .9, 'over half the food is grown here'); assert(s.mood > .6);
 for (const stage of ['fallow', 'ploughed', 'flooding', 'flooded', 'growing', 'ripe', 'racked', 'stubble']) assert(stages.has(stage), `the paddies went through ${stage}`); assert(w.market.made.paddy > 250, 'there was a rice harvest');
 for (const work of ['milking', 'planting out rice', 'cutting rice', 'threshing and carrying in the rice', 'milling rice', 'cooking lunch', 'at school', 'seeing patients', 'driving to town', 'joinery', 'collecting kitchen scraps', 'raking the sand filter', 'playing', 'planting rice with everyone (yui)', 'raking the rack at the weir', 'clearing the canal with everyone (parma)', 'reading the meters at the power station', 'selling at the market', 'shopping', 'making tea', 'tea and talk at Maya’s stall', 'weaving baskets', 'hanging fish to dry at the power station', 'fishing for fun', 'making tofu and miso', 'bringing a snack to the field']) assert(done.has(work), `somebody was ${work}`); assert(Object.values(w.market.favours).some(rice => rice > .3), 'trade leaves favours to be made good');

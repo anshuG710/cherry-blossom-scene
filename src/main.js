@@ -61,7 +61,8 @@ import { makeCookout } from './cookout.js';
 import { makeResting, upFrom } from './company/resting.js';
 import { makeCompany } from './company/company.js';
 import { makeDevotee } from './village/devotee.js';
-import { makeAttire } from './village/attire.js';
+import { makeAttire, leftBy } from './village/attire.js';
+import { shirtOf } from './company/wire.js';
 import { ring as ringBell, lightLamp, offerJal, floatLamp } from './village/puja.js';
 import { makeReady } from './ready.js';
 import { makeJapan } from './japan.js';
@@ -155,7 +156,7 @@ const pad=makePad(input),stream=makeStreamFish(scene),pail=makePail(scene,listen
 const outing={scene,avatar:listener,pad,pail,stream,walking,camera,controls,input,sound:(kind,much)=>ambience.tackle(kind,much),still:()=>panel.photo||frozen,
  begin(){villagers.leave();window.dispatchEvent(new Event('anshu:leave-seat'));if(!walking.enabled||listenerActive){stand();walking.set(true);}panel.collapse(true);if(!$('music-card').hidden)$('music-minimize').click();}};
 const fishing=makeFishing({...outing,ecosystem,river,stones:meadow.stones,shoals:village.schools,open:(x,z)=>!village.crowd.actors.some(q=>q.here&&Math.hypot(q.x-x,q.z-z)<1.1),grill:()=>cookout.start(),others:()=>company.spots()}),cookout=makeCookout({...outing,fire,fish:()=>fishing.start(),taken:()=>company.cooks(),guest:()=>company.guest(),give:(to,gift)=>company.give(to,gift),full:()=>company.byTheFire()});
-const attire=makeAttire({world,village,avatar:listener}),devotee=makeDevotee({world,village,avatar:listener,attire,walking,say:pad.say,begin:()=>outing.begin(),tools:$('avatar-tools'),camera,controls,still:outing.still,others:()=>company.spots(),muted:()=>ambience.muted,ready:()=>avatarUnlocked&&!listenShot&&!fishing.active&&!cookout.active&&!resting.active});
+const attire=makeAttire({world,village,avatar:listener}),devotee=makeDevotee({world,village,avatar:listener,attire,walking,say:pad.say,begin:()=>outing.begin(),tools:$('avatar-tools'),camera,controls,sound:outing.sound,still:outing.still,others:()=>company.spots(),muted:()=>ambience.muted,ready:()=>avatarUnlocked&&!listenShot&&!fishing.active&&!cookout.active&&!resting.active});
 /** The visitor is up and about: the camera keeps close to them. */
 const resting=makeResting({avatar:listener,walking,camera,controls,taken:()=>company.spots(),say:pad.say,begin:()=>outing.begin(),risen:()=>walking.set(true)});
 const atWork=()=>fishing.active||cookout.active||dubki.on,rested=()=>{indoors.quit();dive.quit();dubki.quit();fishing.cancel();cookout.cancel();resting.stand(true);},onFoot=()=>walking.enabled||atWork()||resting.busy;
@@ -440,7 +441,7 @@ $('sit-toggle').addEventListener('click',()=>{
 });
 /** Whoever joins the others online comes into the valley as well, on the bench under the old tree until they get up. */
 function arrive(){if(avatarUnlocked||listenShot)return;seatIndex=0;seatOffset=company.placeOn(0)??0;benches[0].add(listener.root);listener.root.position.set(seatOffset,0,0);listener.root.rotation.set(0,0,0);listenerSeconds=10;appear();}
-const beside=new THREE.Vector3(),company=makeCompany({scene,camera,avatar:listener,benches,stream,river,ecosystem,fire,pail,walking,fishing,cookout,resting,devotee:{tell:()=>dubki.tell()??devotee.tell()},ringing:kind=>({ring:ringBell,light:lightLamp,jal:offerJal,float:floatLamp}[kind]?.(world,'friend')),dress:addAtmosphere,say:pad.say,sound:(kind,much)=>ambience.tackle(kind,much),
+const beside=new THREE.Vector3(),company=makeCompany({scene,camera,avatar:listener,benches,stream,river,ecosystem,fire,pail,walking,fishing,cookout,resting,devotee:{tell:()=>dubki.tell()??devotee.tell(),wear:()=>attire.tell()},wears:(id,wear,at)=>leftBy(world,village,id,wear,at,shirtOf(id)),pours:from=>{village.temple.poured=from;},ringing:kind=>({ring:ringBell,light:lightLamp,jal:offerJal,float:floatLamp}[kind]?.(world,'friend')),dress:addAtmosphere,say:pad.say,sound:(kind,much)=>ambience.tackle(kind,much),
  me:{partner:()=>{const a=villagers.partner;return a&&beside.set(a.x,a.y+(a.sits?1.1:1.5)*a.size,a.z);},seat:()=>({visible:avatarUnlocked&&!indoors.on,seated:listenerActive,bench:seatIndex,offset:seatOffset}),shift,arrive,goBench,up(){stand();walking.set(true);},open:(x,z)=>canWalk(x,z)&&!bumps({x:x-.25,z},{x:x+.25,z})}});
 $('benches-toggle').addEventListener('click',()=>{$('bench-panel').hidden=!$('bench-panel').hidden;$('benches-toggle').setAttribute('aria-expanded',String(!$('bench-panel').hidden));});
 $('benches-close').addEventListener('click',()=>{$('bench-panel').hidden=true;$('benches-toggle').setAttribute('aria-expanded','false');});

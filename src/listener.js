@@ -59,7 +59,7 @@ export function makeListener(bench, look = {}) {
   // ── Shoes and the bathing cloth ──
   // Whoever changes (village/attire.js) only says what is to be worn. As with everybody here the cloth is wound round over the clothes first,
   // then the clothes come off under it, and afterwards the other way round: there is no moment with neither on.
-  const wearing = { cloth: false, barefoot: false }, bath = body.material.userData.dress.uBath.value; let settled = true;
+  const wearing = { cloth: false, barefoot: false, /** are the feet bare just now? */ get feet() { return bath.z > 0; } }, bath = body.material.userData.dress.uBath.value; let settled = true;
   function wear({ cloth = wearing.cloth, barefoot = wearing.barefoot }, atOnce = false) { if (cloth === wearing.cloth && barefoot === wearing.barefoot && !atOnce) return; wearing.cloth = cloth; wearing.barefoot = barefoot; settled = false; if (atOnce) bath.x = bath.y = cloth ? 1 : 0; }
   function dressing(dt) {
     if (settled) return; const { cloth: on, barefoot } = wearing; if (on) { bath.x = Math.min(1, bath.x + dt / .9); if (bath.x >= 1) bath.y = Math.min(1, bath.y + dt / .65); } else { bath.y = Math.max(0, bath.y - dt / .65); if (!bath.y) bath.x = Math.max(0, bath.x - dt / .9); }

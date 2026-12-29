@@ -63,10 +63,10 @@ export function devote(w, kind) {
   const ask = q && prayer(w, q); return ask?.for === 'rain' ? 'It is quiet. You catch yourself asking for rain, for the fields.' : k.water > .5 ? 'It is quiet. A drop falls on the stone, and then another.' : 'It is quiet. Bronze, brick, and the river below.';
 }
 
-export function makeDevotee({ world, village, avatar, attire, walking, say, begin, tools, ready, camera, controls, still = () => false, others = () => [], muted = () => false }) {
+export function makeDevotee({ world, village, avatar, attire, walking, say, begin, tools, ready, camera, controls, sound = () => {}, still = () => false, others = () => [], muted = () => false }) {
   const T = village.temple, group = document.createElement('span'), buttons = {}; group.id = 'temple-tools'; group.hidden = true; tools.insertBefore(group, tools.querySelector('#walk-status'));
   for (const kind in NAMES) { const b = document.createElement('button'); b.type = 'button'; b.textContent = NAMES[kind]; b.dataset.temple = kind; b.addEventListener('click', () => ask(kind)); group.append(b); buttons[kind] = b; }
-  const wrists = [V(), V()], want = [V(), V()], hands = [new THREE.Quaternion(), new THREE.Quaternion()], spot0 = V(), a = V(), rest = s => V(s * .23, .92, .07), cup = leafLamp(), lota = thing('lota'); cup.visible = lota.visible = false; T.root.parent.add(lota); let wants = null, asked = -9, clock = 0;
+  const wrists = [V(), V()], want = [V(), V()], hands = [new THREE.Quaternion(), new THREE.Quaternion()], spot0 = V(), a = V(), rest = s => V(s * .23, .92, .07), cup = leafLamp(), lota = thing('lota'); cup.visible = lota.visible = false; T.root.parent.add(lota); let wants = null, asked = -9, clock = 0, beside = false;
   // Three handfuls take turns, so that what was laid down before stays lying while the next is brought.
   const brought = [0, 1, 2].map(() => { const m = new THREE.Mesh(handful('petals'), propMaterials().material); m.name = 'offering'; m.visible = false; m.userData.laid = -1e9; return m; }), eye = { p: V(), t: V(), v: V(), w: V(), side: 1 }, b = V(), b2 = V(), a4 = new THREE.Quaternion(); let steer = false, turnOf = 0;
   let act = null, going = null, shown = null, since = 0, turnSum = 0, last = null; const now = { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, both: 0, step: 0 };
@@ -86,7 +86,8 @@ export function makeDevotee({ world, village, avatar, attire, walking, say, begi
     const s = attire.stand(taken); if (!s) { walking.goTo(null); say('Somebody is at the shoe stand. Wait a moment.'); return; } if (!walking.enabled) begin();
     if (walking.detour(s, () => { going = null; attire.begin(kind); commence(kind, s, then); })) { if (!act) going = kind; say(kind === 'shoesOff' ? 'Shoes off first. The stand is beside the temple.' : 'Your shoes are still on the stand.'); } else say('Come a little closer first.');
   }
-  function stop() { const next = act?.next; if (act?.item && !act.done) act.item.visible = false; if (act && atShoes(act.kind)) attire.settle(); act = shown = null; steer = false; T.held.length = 0; T.poured = null; cup.visible = lota.visible = false; avatar.grip(false); return next; }
+  /** `over` when it has come to its end by itself; otherwise nothing that was to follow does. */
+  function stop(over = false) { const next = act?.next; if (!over) walking.drop(); if (act?.item && !act.done) act.item.visible = false; if (act && atShoes(act.kind)) attire.settle(); act = shown = null; steer = false; T.held.length = 0; T.poured = null; cup.visible = lota.visible = false; avatar.grip(false); return next; }
   // ── Under the eaves ──
   // From behind and above, the roof hides whoever kneels at the door. So the camera comes down to the head of the stairs, on the side
   // it is on already unless somebody stands in the way there, and looks in between the two middle posts. A hand on the picture stops it.
@@ -107,7 +108,7 @@ export function makeDevotee({ world, village, avatar, attire, walking, say, begi
   function round(p) { const l = toLocal(sites.mandir, p.x, p.z), far = Math.max(Math.abs(l.x), Math.abs(l.z)); if (far > shrine.tiers[0][0] + 1.2 || far < 1.2) { last = null; turnSum = 0; return; } const at = Math.atan2(l.x, l.z); if (last !== null) turnSum += Math.atan2(Math.sin(at - last), Math.cos(at - last)); last = at; if (Math.abs(turnSum) < Math.PI * 1.94) return; const right = turnSum < 0; turnSum = 0; const g = guestOf(world), q = keeper(world); (g.temple ??= {}).round = right ? world.t : undefined; if (q && right) greet(world, q.id, .03); say(right ? 'Once round, with the god on your right hand, as it should be.' : 'Someone on the steps smiles, and draws a circle in the air the other way round.'); }
   const mark = new THREE.Mesh(new THREE.CircleGeometry(.0085, 10).scale(.8, 1.5, 1), new THREE.MeshStandardMaterial({ color: '#b3201c', roughness: .95, side: THREE.DoubleSide })); mark.visible = false; avatar.brow(mark);
   return {
-    ask, stop, group,
+    ask, stop: () => stop(), group,
     /** For steps from `from` to `to`: does the temple begin there for somebody with shoes on, or the world for somebody without? Then they are led to the stand first. */
     threshold(from, to) { if (!walking.enabled || act) return false; const kind = attire.bare ? inCourt(from.x, from.z, .3) && !inCourt(to.x, to.z, .3) && 'shoesOn' : inTemple(to.x, to.z) && !inTemple(from.x, from.z) && 'shoesOff'; if (!kind) return false; wants = kind; return true; },
     /** Whoever still has their shoes on the stand fetches them, and `then` goes on. False if they are wearing them. */
@@ -120,11 +121,11 @@ export function makeDevotee({ world, village, avatar, attire, walking, say, begi
     get busy() { return !!act; }, get going() { return going; },
     /** After walking has set the body for this frame. */
     update(dt) {
-      clock += dt; if (going && !walking.pending) going = null; if (wants) { const kind = wants; wants = null; if (!act && !going && clock - asked > 1) { asked = clock; toStand(kind); } } world.left.jal = going === 'jal' || act?.kind === 'jal';
+      clock += dt; if (going && !walking.pending) going = null; if (wants) { const kind = wants; wants = null; if (!act && !going && clock - asked > 1) { asked = clock; toStand(kind); } } world.left.jal = going === 'jal' || act?.kind === 'jal' || beside;
       const p = avatar.root.position, on = ready() && avatar.root.visible; if ((since += dt) > .2) {
-        since = 0; if (!act) attire.square(avatar.root.visible); const court = on && inCourt(p.x, p.z, .8), steps = on && onGhat(p.x, p.z), dusk = world.now.hour > 17 || world.now.hour < 5; group.hidden = !court && !steps; document.body.classList.toggle('at-temple', !group.hidden); for (const k in buttons) buttons[k].hidden = k === 'float' ? !dusk : !court; if (on) round(p); else last = null; const t = guestOf(world).temple?.tika; mark.visible = t !== undefined && world.t >= t && world.t - t < 600; for (const m of brought) if (m !== act?.item) m.visible = world.t >= m.userData.laid && world.t - m.userData.laid < 600;
+        since = 0; if (!act) attire.square(avatar.root.visible); const [stone] = places().mandir.spots.filter(s => s.tag === 'jal'); beside = others().some(o => Math.hypot(o.x - stone.x, o.z - stone.z) < .6); const court = on && inCourt(p.x, p.z, .8), steps = on && onGhat(p.x, p.z), dusk = world.now.hour > 17 || world.now.hour < 5; group.hidden = !court && !steps; document.body.classList.toggle('at-temple', !group.hidden); for (const k in buttons) buttons[k].hidden = k === 'float' ? !dusk : !court; if (on) round(p); else last = null; const t = guestOf(world).temple?.tika; mark.visible = t !== undefined && world.t >= t && world.t - t < 600; for (const m of brought) if (m !== act?.item) m.visible = world.t >= m.userData.laid && world.t - m.userData.laid < 600;
       }
-      if (!act) return; if (!(on || atShoes(act.kind) && walking.enabled && avatar.root.visible) || Math.hypot(p.x - spot0.x, p.z - spot0.z) > .08) { stop(); walking.drop(); return; }
+      if (!act) return; if (!(on || atShoes(act.kind) && walking.enabled && avatar.root.visible) || Math.hypot(p.x - spot0.x, p.z - spot0.z) > .08) { stop(); return; }
       if (inside(act.kind) || atShoes(act.kind)) { const near = Math.min(1, dt * 6), x = (act.spot.x - p.x) * near, z = (act.spot.z - p.z) * near; p.x += x; p.z += z; spot0.x += x; spot0.z += z; }      // the last hand's breadth
       act.t += dt; const { kind, t, spot } = act, L = LONG[kind], k = smooth(0, .7, t) * (1 - smooth(L - .6, L, t)), root = avatar.root; root.rotation.y += Math.atan2(Math.sin(spot.turn - root.rotation.y), Math.cos(spot.turn - root.rotation.y)) * Math.min(1, dt * 9); root.updateWorldMatrix(true, false);
       const was = low(kind) ? { ...now } : null; Object.assign(now, { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, both: 0 }); want.forEach((w, i) => w.copy(rest(i ? 1 : -1))); let open = [HANG[0], HANG[1]], fist = false; T.held.length = 0; cup.visible = false; const say1 = line => { if (line) say(line); };
@@ -135,7 +136,7 @@ export function makeDevotee({ world, village, avatar, attire, walking, say, begi
         // Over the rim of the pot with both hands, and tipped until it is empty; then palm to palm.
         const { up, tip, join } = jal(t); view(0, 1.49, 0, a); root.worldToLocal(a); const far = clamp(a.z - .17, .3, .60), high = Math.min(a.y + .13, 1.80); now.lean = .05 + .13 * up; now.nod = lerp(.10, -.02, up) + .20 * tip + .16 * join; now.look = 0;
         for (const i of [0, 1]) { const s = i ? 1 : -1; want[i].lerp(b.set(s * .078, lerp(1.06, high, up) - .02 * tip, lerp(.27, far, up)), k * (1 - join)).lerp(b.set(s * .028, 1.27, .29), join); } open = join > .02 || t > 5.1 ? UP : tip > .3 ? TIPPED : ROUND; act.firm = Math.max(k * (1 - smooth(4.9, 5.4, t)), join);
-        if (!act.done && t > MOMENT.jal) { act.done = true; say1(devote(world, kind)); }
+        if (!act.done && t > MOMENT.jal) { act.done = true; sound('drip', .8); say1(devote(world, kind)); }
       }
       else if (kind === 'float') { const down = smooth(.4, 1.4, t) * (1 - smooth(L - 1.1, L - .1, t)); now.kneel = .62 * down; now.lean = .62 * down + .1 * k; now.nod = .12 * k; const y = 1.02 - .52 * down; want[0].lerp(V(-.09, y, .44 + .10 * down), k); want[1].lerp(V(.09, y, .44 + .10 * down), k); open = GIVE; if (!act.done) { root.localToWorld(cup.position.set(0, y + .035, .60 + .10 * down)); cup.visible = k > .3; if (cup.visible) T.held.push(cup.position.clone().setY(cup.position.y + .035)); if (t > MOMENT.float) { act.done = true; cup.visible = false; say1(devote(world, kind)); } } }
       else {
@@ -151,7 +152,7 @@ export function makeDevotee({ world, village, avatar, attire, walking, say, begi
       }
       wrists.forEach((w, i) => w.lerp(want[i], 1 - Math.exp(-dt * 11))); const firm = act.firm ?? clamp(k * 1.3), follow = inside(kind) || atShoes(kind) ? 1 - Math.exp(-dt * 12) : 1; if (kind === 'jal') T.poured = tipped(lota, root, wrists[0], wrists[1], t); for (const i of [0, 1]) hands[i].slerp(a4.copy(HANG[i]).slerp(open[i], firm), follow);
       if (act.item) { const m = act.item, l = toLocal(sites.mandir, spot.x, spot.z), laid = smooth(2.5, MOMENT.offer, t); m.visible = t > .45; view(l.x * .62 + eye.side * .17 + (turnOf % 3 - 1) * .10, .078, 1.66, b); m.position.copy(root.localToWorld(a.addVectors(wrists[0], wrists[1]).multiplyScalar(.5).add(b2.set(0, .035, .11)))).lerp(b, laid); m.scale.setScalar(smooth(.4, .8, t)); }
-      avatar.angle(now, wrists, kind === 'float' ? (x, z) => Math.min(.06, floor(x, z)) : floor, hands, 0); avatar.grip([fist, false]); shown = { palm: Math.max(0, PALMS.findIndex(p => p[0] === open[0])), firm, bare: fist }; if (inside(kind)) look(dt); if (t >= L) { const { then } = act, next = stop(); if (then) then(); else if (atShoes(kind)) walking.resume(); if (next) ask(next); }
+      avatar.angle(now, wrists, kind === 'float' ? (x, z) => Math.min(.06, floor(x, z)) : floor, hands, 0); avatar.grip([fist, false]); shown = { palm: Math.max(0, PALMS.findIndex(p => p[0] === open[0])), firm, bare: fist }; if (inside(kind)) look(dt); if (t >= L) { const { then } = act, next = stop(true); if (then) then(); else if (atShoes(kind)) walking.resume(); if (next) ask(next); }
     },
   };
 }
