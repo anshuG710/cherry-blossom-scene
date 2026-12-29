@@ -56,13 +56,13 @@ export function makeSky(scene, renderer, assets) {
     frameA: { value: new THREE.Vector4() }, frameB: { value: new THREE.Vector4() }, frameC: { value: new THREE.Vector4() }, printA: { value: new THREE.Vector4(1, 1, 1, 0) }, printB: { value: new THREE.Vector4(1, 1, 1, 0) }, printC: { value: new THREE.Vector4(1, 1, 1, 0) },
     blend: { value: new THREE.Vector3(1, 0, 0) }, below: { value: new THREE.Color('#5c6650') }, drift: { value: 0 }, gain: { value: 1 },
     ...hazeFor(), disc: { value: new THREE.Color(0, 0, 0) },
-    stars: { value: 0 }, uTime: shared.uTime, veil: { value: 0 }, flash: { value: 0 },
+    stars: { value: 0 }, uTime: shared.uTime, veil: { value: 0 }, flash: { value: 0 }, pale: { value: new THREE.Color(0, 0, 0) },
   };
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms, name: 'photo sky',
     vertexShader: `varying vec3 vDir;void main(){vDir=position;vec4 p=projectionMatrix*mat4(mat3(modelViewMatrix))*vec4(position,1.);gl_Position=p.xyww;}`,
     fragmentShader: `varying vec3 vDir;${skyGLSL}${hashGLSL}${hazeGLSL}
-      uniform vec3 disc;uniform float stars;uniform float uTime;uniform float veil;uniform float flash;
+      uniform vec3 disc;uniform float stars;uniform float uTime;uniform float veil;uniform float flash;uniform vec3 pale;
       void main(){
         vec3 d=normalize(vDir);vec3 c=skyColor(d);
         float mu=dot(d,uSunDir);
@@ -78,6 +78,8 @@ export function makeSky(scene, renderer, assets) {
         // In thick mist the sky sinks into the same air as the hills in front of it.
         float murk=max(uAir.y-.0014,0.);if(murk>0.){float rise=clamp(d.y*60.,-20.,20.),shape=abs(rise)>.01?(1.-exp(-rise))/rise:1.;c=mix(c,mix(uHaze,uGlow,pow(clamp(dot(d,uSunDir)*.5+.5,0.,1.),7.)*uAir.w),1.-exp(-murk*400.*shape));}
         if(uFogReach.w>.5){vec4 fog=fogAt(d*uFogReach.y*1.2,uFogReach.y*1.2);c=c*fog.a+fog.rgb;}
+        // The sun behind mist: a pale coin one can look into, in a wide soft light.
+        if(pale.r>0.)c+=pale*(smoothstep(.99968,.99984,mu)*.95+pow(max(mu,0.),420.)*.50+pow(max(mu,0.),36.)*.32);
         gl_FragColor=vec4(c,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -106,14 +108,14 @@ export function makeSky(scene, renderer, assets) {
   if (unroll) { unroll.frustumCulled = false; unrollStage.add(unroll); shared.uEnv.value = unrolled.texture; }
   let environment = null, dirty = true, lastKey = '', wait = 0;
   const state = { ready: false, sunColor: new THREE.Color(), intensity: 0, env: 1, exposure: 1, air: .002, direction: new THREE.Vector3(0, 1, 0), night: 0, ambient: new THREE.Color() };
-  const tint = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), work = new THREE.Vector3(), mean = new THREE.Vector3();
+  const tint = new THREE.Color(), glowing = new THREE.Color(), a = new THREE.Vector3(), b = new THREE.Vector3(), work = new THREE.Vector3(), mean = new THREE.Vector3();
   const air = { horizon: new THREE.Vector3(), glow: new THREE.Vector3(), away: new THREE.Vector3(), zenith: new THREE.Vector3() };
   const frame = (target, moment) => target.set(rad(moment.azimuth), moment.lift, moment.deep || 0, 0);
   const printed = (target, moment) => target.set(...(moment.tint || [1, 1, 1]), moment.ease || 0);
   /** The same print for a colour that was measured from the photograph; `by` is the light it is held back by. */
   const print = (v, name, by = v) => { const { tint = [1, 1, 1], ease = 0 } = MOMENTS[name], k = 1 / (1 + ease * (by.x * .2126 + by.y * .7152 + by.z * .0722)); v.x *= tint[0] * k; v.y *= tint[1] * k; v.z *= tint[2] * k; return v; };
 
-  /** `day` 0–1, `weather` {name, amount}: which photographs are on the dome, and the light they cast. */
+  /** `day` 0–1, `weather` {name, amount, sun: how much of the hour's own light still comes through}: which photographs are on the dome, and the light they cast. */
   function set(day, weather = { name: null, amount: 0 }, dawn = 0) {
     // Before sunrise the blue hour runs the other way, straight into the golden morning.
     const { from, to, mix } = dawn > 0 && dawn < 1 ? { from: 'dusk', to: 'golden', mix: dawn * dawn * (3 - 2 * dawn) } : momentAt(day);
@@ -132,7 +134,8 @@ export function makeSky(scene, renderer, assets) {
     setGrade([[from, (1 - mix) * (1 - amount)], [to, mix * (1 - amount)], [weather.name, amount * (1 - night * .6)], ['night', C ? amount * night * .6 : 0]]);
     state.veil = ((1 - mix) * (A.veil ?? 0) + mix * (B.veil ?? 0)) * (1 - amount);
     state.steam = ((1 - mix) * (A.steam ?? 0) + mix * (B.steam ?? 0)) * (1 - amount * .4);
-    const w = uniforms.blend.value.set((1 - mix) * (1 - amount), mix * (1 - amount), amount * dim);
+    // Thin mist keeps some of the hour's colours; under rain clouds nothing is left of them.
+    const through = C ? (weather.sun ?? 0) * amount : 0, over = amount * (1 - through * .16), w = uniforms.blend.value.set((1 - mix) * (1 - over), mix * (1 - over), over * dim);
     const lerp3 = (key) => {
       const clear = (1 - mix) * A[key] + mix * B[key]; return C ? clear + (C[key] - clear) * amount : clear;
     };
@@ -154,6 +157,9 @@ export function makeSky(scene, renderer, assets) {
     const haze = air.away.clone().lerp(air.zenith, .5); haze.multiply(work.set(.94, 1, 1.10));
     shared.uHaze.value.setRGB(haze.x, haze.y, haze.z);
     const warm = air.horizon.clone().lerp(air.glow, .22); shared.uGlow.value.setRGB(warm.x, warm.y, warm.z);
+    // Drops of mist scatter the light onward, so the air shines around the sun and everything before it is a silhouette.
+    { const low = (1 - night) * (1 - dusk * .55), much = through * low, bright = haze.x * .3 + haze.y * .6 + haze.z * .1; tint.set(A.sun).lerp(glowing.set(B.sun), mix); const l = tint.r * .3 + tint.g * .6 + tint.b * .1; tint.multiplyScalar(bright / l);
+      shared.uGlow.value.lerp(glowing.copy(tint).multiplyScalar(2.1), much * .85); uniforms.pale.value.copy(tint).multiplyScalar(much * much * 3.2); }
     const sky = air.zenith.clone().lerp(air.horizon, .4), sun = state.intensity * Math.max(.12, state.direction.y);
     uniforms.below.value.setRGB(.13 * (sky.x + sun * state.sunColor.r * .32), .145 * (sky.y + sun * state.sunColor.g * .32), .085 * (sky.z + sun * state.sunColor.b * .32));
     state.ambient.setRGB(sky.x, sky.y, sky.z); shared.uEnvLow.value.copy(uniforms.below.value).multiplyScalar(state.env);

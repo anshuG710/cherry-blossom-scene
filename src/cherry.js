@@ -184,21 +184,23 @@ function blossomMaterials(tree, atlas) {
 const clusterGLSL = `
 attribute vec3 corner;attribute vec4 cluster;attribute vec4 aim;attribute vec2 flex;
 uniform vec3 boxLow;uniform vec3 boxSize;uniform vec3 crownCentre;uniform vec3 crownSize;uniform float flowerSize;uniform vec4 uSight;varying vec2 vCell;
-vec3 sprayWorld;vec3 sprayNormal;vec3 crownAt;vec2 h;
+vec3 sprayWorld;vec3 sprayNormal;vec3 crownAt;vec2 h;float leafy;
 void placeSpray(mat4 toWorld){
- vec3 origin=boxLow+cluster.xyz*boxSize;h=hash22(cluster.xy*917.+cluster.z*331.);
+ vec3 origin=boxLow+cluster.xyz*boxSize;h=hash22(cluster.xy*917.+cluster.z*331.);leafy=step(uYear.x,.02+.96*h.y);
  vec3 away=normalize(aim.xyz+vec3(1e-4)),dir=normalize(away+(vec3(h,hash21(h*71.))-.5)*1.1);
  vec3 a=normalize(cross(dir,abs(dir.y)<.9?vec3(0.,1.,0.):vec3(1.,0.,0.))),b=cross(a,dir);float roll=h.x*6.283;vec3 side=a*cos(roll)+b*sin(roll),up=b*cos(roll)-a*sin(roll);
+ // Flowers crowd round their spur in any position; a twig in leaf grows outward and hangs a little.
+ if(leafy>.5){up=normalize(away*vec3(1.,.55,1.)+vec3(h.x-.5,-.42,h.y-.5)*.9);side=normalize(cross(up,dir));dir=cross(side,up);}
  vec3 at=(toWorld*vec4(origin,1.)).xyz,see=normalize((cameraPosition-at)*mat3(toWorld)),fx=corner.z<.5?side:dir,fy=up;
  // Seen from nearby, a card on edge is a smear: turn both toward the eye and fold away the one that shows less of its face.
  float close=1.-smoothstep(5.,11.,distance(at,cameraPosition)),mine=abs(dot(see,corner.z<.5?dir:side)),best=max(abs(dot(see,dir)),abs(dot(see,side)));
  fx=normalize(fx-see*dot(fx,see)*.8*close);fy=normalize(fy-see*dot(fy,see)*.8*close);
  vec3 off=(fx*corner.x+fy*corner.y)*cluster.w*1.3*flowerSize*mix(1.,smoothstep(.30,.75,mine/max(best,.01)),close)*smoothstep(uClose.w*.72,uClose.w+1e-3,distance(at,uClose.xyz));
- vec3 p=origin+off+(corner.z<.5?dir:side)*(dot(corner.xy,corner.xy)-1.)*cluster.w*-.10,world=(toWorld*vec4(p,1.)).xyz;
+ vec3 p=origin+off+up*leafy*cluster.w*.42+(corner.z<.5?dir:side)*(dot(corner.xy,corner.xy)-1.)*cluster.w*-.10,world=(toWorld*vec4(p,1.)).xyz;
  if(uSight.w>0.){vec3 line=uSight.xyz-cameraPosition,gone=world-cameraPosition;float along=clamp(dot(gone,line)/dot(line,line),0.,1.),gap=length(gone-line*along);p=mix(p,origin,uSight.w*(1.-smoothstep(1.1,2.1,gap+along*along*.7))*step(along,.98));world=(toWorld*vec4(p,1.)).xyz;}
  sprayWorld=world+sway(world,flex.x,flex.y);crownAt=(origin-crownCentre)/crownSize;
  sprayNormal=normalize(mat3(toWorld)*(normalize(crownAt+vec3(0.,.12,0.))*.35+away*.85+normalize(off)*.5));
- float v=floor(fract(h.y*7.+corner.z*.37)*4.);vCell=(vec2(mod(v,2.),floor(v*.5))+corner.xy*.488+.5)*.5;
+ float v=floor(fract(h.y*7.+corner.z*.37)*4.);vCell=(vec2(mod(v,2.),floor(v*.5))+corner.xy*.488+.5)*vec2(.25,.5)+vec2(leafy*.5,0.);
 }
 `;
 function clusterMaterials(tree, atlas) {
@@ -206,11 +208,11 @@ function clusterMaterials(tree, atlas) {
   const material = new THREE.ShaderMaterial({ name: 'blossom clusters', uniforms: own, side: THREE.DoubleSide, alphaToCoverage: true,
     vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${leafGLSL()}${seasonGLSL}${clusterGLSL}
       void main(){placeSpray(modelMatrix);float depth=aim.w*1.2,crownAO=mix(.40,1.,smoothstep(.15,1.02,depth))*mix(.72,1.,smoothstep(-.75,.35,crownAt.y));
-        leafLight(sprayWorld,sprayNormal,vec3(1.52,.92,1.16),crownAO*vec3(1.10,1.,.86),shadeAt(sprayWorld)*mix(.62,1.,crownAO));
-        float leafy=step(uYear.x,.02+.96*h.y);vLight*=mix(mix(vec3(1.18,1.13,1.10),vec3(1.16,.96,.99),clamp(h.x*.62+clamp(1.1-depth,0.,1.)*.5-.12,0.,1.)),leafNow(mix(vec3(.11,.21,.04),vec3(.18,.28,.05),h.x)*1.25,h.x*.5),leafy);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
+        leafLight(sprayWorld,sprayNormal,mix(vec3(1.52,.92,1.16),vec3(1.22,1.24,.62),leafy),crownAO*vec3(1.10,1.,.86),shadeAt(sprayWorld)*mix(.62,1.,crownAO));
+        vLight*=mix(mix(vec3(1.18,1.13,1.10),vec3(1.16,.96,.99),clamp(h.x*.62+clamp(1.1-depth,0.,1.)*.5-.12,0.,1.)),leafNow(mix(vec3(.11,.21,.04),vec3(.18,.28,.05),h.x)*1.75,h.x*.5),leafy);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
     fragmentShader: `uniform sampler2D atlas;varying vec2 vCell;varying vec3 vLight;varying vec3 vAdd;
       void main(){vec4 t=texture2D(atlas,vCell);float cover=clamp((t.a-.36)/max(fwidth(t.a),.14)+.5,0.,1.);if(cover<.06)discard;gl_FragColor=vec4(t.rgb*vLight+vAdd,cover);${leafEnd}}` });
-  const depth = new THREE.ShaderMaterial({ uniforms: { ...own, uClose: never }, side: THREE.DoubleSide, vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}${clusterGLSL}void main(){placeSpray(modelMatrix);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
+  const depth = new THREE.ShaderMaterial({ uniforms: { ...own, uClose: never }, side: THREE.DoubleSide, vertexShader: `${windGLSL}${hashGLSL}${swayGLSL}uniform vec4 uYear;${clusterGLSL}void main(){placeSpray(modelMatrix);gl_Position=projectionMatrix*viewMatrix*vec4(sprayWorld,1.);}`,
     fragmentShader: '#include <packing>\nuniform sampler2D atlas;varying vec2 vCell;void main(){if(texture2D(atlas,vCell).a<.5)discard;gl_FragColor=packDepthToRGBA(gl_FragCoord.z);}' });
   return { material, depth, own };
 }

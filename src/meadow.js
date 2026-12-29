@@ -140,9 +140,18 @@ export function makeMeadow(scene, assets, tier, land) {
   };
   const stalk = (h, bend = 0) => { const g = new THREE.CylinderGeometry(.0035, .006, h, 3, 2, true).translate(0, h / 2, 0), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + bend * (p.getY(i) / h) ** 2); return g; };
   const leafAt = (y, a, l) => { const g = new THREE.PlaneGeometry(.022, l, 1, 2).translate(0, l / 2, 0); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = p.getY(i) / l; p.setX(i, p.getX(i) * (1 - t * .9)); p.setZ(i, t * t * l * .5); } return g.rotateX(.7).rotateY(a).translate(0, y, 0); };
+  /** One small open flower of four round petals at `at`, looking the way `face` points. */
+  const floret = (at, face, size, spin, c) => {
+    const p = [], up = new THREE.Vector3(...face).normalize(), side = new THREE.Vector3(0, 1, 0).cross(up); if (side.lengthSq() < 1e-6) side.set(1, 0, 0); side.normalize(); const over = up.clone().cross(side), v = (a, r, lift) => [0, 1, 2].map(k => at[k] + (side.getComponent(k) * Math.cos(a) + over.getComponent(k) * Math.sin(a)) * r * size + up.getComponent(k) * lift * size);
+    for (let k = 0; k < 4; k++) { const a = spin + k * Math.PI / 2, base = v(a, .04, 0), l = v(a - .50, .66, .10), m = v(a - .27, .99, .02), n = v(a + .27, .99, .02), r = v(a + .50, .66, .10); p.push(...base, ...l, ...r); if (lite) p.push(...l, ...v(a, 1, .02), ...r); else p.push(...l, ...m, ...r, ...m, ...n, ...r); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array.from({ length: p.length }, (_, i) => up.getComponent(i % 3)), 3)); return tinted(g, c);
+  };
   function plant(kind) {
     const green = '#43602a', dark = '#1f3212', parts = [];
-    if (kind === 'nanohana') { parts.push(tinted(stalk(.62), green, dark)); for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.08 + i * .11, i * 2.2, .15), '#4f7233', dark)); for (let i = 0; i < 9; i += lite ? 2 : 1) { const a = i * 2.4, r = .012 + i * .0042, y = .68 - i * .013; parts.push(tinted(petal(lite ? .024 : .017, lite ? .021 : .014, -.2, lite ? 3 : 4).translate(Math.cos(a) * r * 1.5, y, Math.sin(a) * r * 1.5), i < 2 ? '#c9c22c' : '#f2cb12')); } }
+    if (kind === 'nanohana') {      // buds at the tip, and round them a dome of open flowers, the lowest looking outwards
+      parts.push(tinted(stalk(.665), green, dark), tinted(new THREE.OctahedronGeometry(.0105).scale(1, 1.25, 1).translate(0, .692, 0), '#b9c236')); for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.08 + i * .11, i * 2.2, .15), '#4f7233', dark));
+      for (let i = 0, n = lite ? 6 : 12; i < n; i++) { const t = (i + .5) / n, a = i * 2.4, out = Math.sin(.35 + t * 1.25), r = .031 * out; parts.push(floret([Math.cos(a) * r, .698 - .048 * t * t - .004 * (i % 2), Math.sin(a) * r], [Math.cos(a) * out, 1.15 - t * .95, Math.sin(a) * out], lite ? .021 : .0155 + .002 * (i % 3), i * 1.3, i % 4 ? '#f6d010' : '#ffdf3a')); }
+    }
     else if (kind === 'daisy') { parts.push(tinted(stalk(.34, .03), green, dark), tinted(petal(.03, lite ? .02 : .0085, .15, lite ? 5 : 13).rotateX(.22).translate(.03, .345, 0), '#f4f1e8'), tinted(new THREE.SphereGeometry(.0105, 6, 4).scale(1, .55, 1).translate(.03, .349, 0), '#e3a713')); for (let i = 0; i < 3; i++) parts.push(tinted(leafAt(.02, i * 2.1, .12), '#486b2f', dark)); }
     else if (kind === 'lilac') { parts.push(tinted(stalk(.42), '#56683c', dark)); for (let i = 0; i < 6; i++) { const a = i * 2.4; parts.push(tinted(petal(.023, .019, .1, 4).rotateX(.35).rotateY(a).translate(Math.cos(a) * .03, .44 - i * .02, Math.sin(a) * .03), i % 2 ? '#9d7cc9' : '#b397da')); } for (let i = 0; i < 3; i++) parts.push(tinted(leafAt(.06 + i * .08, i * 2.5, .11), '#4b6a34', dark)); }
     else { parts.push(tinted(stalk(.24, .02), green, dark)); for (let i = 0; i < 12; i += lite ? 3 : 1) { const t = i / 12, a = i * 2.4, r = .016 * Math.sin(Math.PI * (t * .8 + .15)); parts.push(tinted(petal(lite ? .02 : .013, lite ? .012 : .0055, 0, 3).translate(.02 + Math.cos(a) * r, .235 + t * .028, Math.sin(a) * r), i % 3 ? '#d98aa9' : '#efc3d0')); } for (let i = 0; i < 4; i++) parts.push(tinted(leafAt(.03, i * 1.6, .08), '#3f662f', dark)); }
@@ -167,7 +176,7 @@ export function makeMeadow(scene, assets, tier, land) {
   // From a dozen steps away a flower is a dab of colour: a few tilted leaves of it, in the same place and tone.
   function dab(kind) {
     const parts = [], leaf = (w, l, x, y, z, tilt, turn, c) => parts.push(tinted(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2 + tilt).rotateY(turn).translate(x, y, z), c));
-    if (kind === 'nanohana') { for (let i = 0; i < 3; i++) leaf(.075, .06, Math.cos(i * 2.1) * .035, .64 - i * .035, Math.sin(i * 2.1) * .035, .75, i * 2.1, i ? '#e6b916' : '#f0c81e'); leaf(.05, .3, 0, .3, 0, 1.35, .6, '#3f5c29'); }
+    if (kind === 'nanohana') { leaf(.062, .062, 0, .682, 0, .12, .4, '#f3cd1e'); for (let i = 0; i < 2; i++) leaf(.072, .05, 0, .662, 0, Math.PI / 2 - .1, .5 + i * Math.PI / 2, i ? '#e6b916' : '#eec21a'); leaf(.05, .3, 0, .3, 0, 1.35, .6, '#3f5c29'); }
     else if (kind === 'daisy') { leaf(.054, .054, .03, .347, 0, .25, .3, '#f1e2ae'); leaf(.054, .054, .03, .346, 0, .25, 1.08, '#f4f1e8'); }
     else if (kind === 'lilac') { for (let i = 0; i < 3; i++) leaf(.05, .045, Math.cos(i * 2.1) * .025, .43 - i * .03, Math.sin(i * 2.1) * .025, .7, i * 2.1, i % 2 ? '#9d7cc9' : '#b397da'); leaf(.04, .2, 0, .2, 0, 1.35, .6, '#3f5a2c'); }
     else { leaf(.036, .036, .02, .255, 0, .5, .2, '#d98aa9'); leaf(.036, .036, .02, .245, 0, .8, 2.2, '#efc3d0'); }
@@ -202,9 +211,11 @@ export function makeMeadow(scene, assets, tier, land) {
   }
 
   // ── Scanned rocks along the banks, in the shallows and scattered through the meadow ──
-  const rocks = rockMaterial(assets), full = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), shapes = lite ? full.map(g => coarse(g, 4)) : full, small = full.map(g => coarse(g, lite ? 2 : 5)), beds = [...shapes, ...small].map(() => []), stones = [];
+  const rocks = rockMaterial(assets), full = table.rocks.map(r => rockGeometry(assets.data.rocks, r)), shapes = lite ? full.map(g => coarse(g, 4)) : full, small = full.map(g => coarse(g, lite ? 2 : 5)), beds = [...shapes, ...small].map(() => []), stones = [], seats = [], summit = new THREE.Vector3(), peak = new THREE.Vector3();
+  /** The highest point of a stone just laid, which is where a bird sits on it. */
+  const topOf = (shape, matrix) => { const p = shape.attributes.position; summit.set(0, -1e9, 0); for (let i = 0; i < p.count; i++) if (peak.fromBufferAttribute(p, i).applyMatrix4(matrix).y > summit.y) summit.copy(peak); return { x: summit.x, y: summit.y, z: summit.z }; };
   const place = (x, z, s, sink, y = ground(x, z)) => {
-    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); if (Math.abs(z - weir.z - .6) < 4.4 && Math.abs(x - riverX(z)) < riverWidth(z) + 2 || [...waterBoxes, sites.hydro].some(b => { const p = toLocal(b, x, z); return Math.abs(p.x) < b.w / 2 + .5 && Math.abs(p.z) < b.d / 2 + .5; })) return; beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone());
+    const k = Math.floor(rand() * shapes.length); dummy.position.set(x, y - s * sink, z); dummy.rotation.set(range(-.2, .2), range(0, 6.28), range(-.2, .2)); dummy.scale.set(s * range(.85, 1.25), s * range(.7, 1.05), s * range(.85, 1.25)); dummy.updateMatrix(); if (Math.abs(z - weir.z - .6) < 4.4 && Math.abs(x - riverX(z)) < riverWidth(z) + 2 || [...waterBoxes, sites.hydro].some(b => { const p = toLocal(b, x, z); return Math.abs(p.x) < b.w / 2 + .5 && Math.abs(p.z) < b.d / 2 + .5; })) return; beds[s < .24 ? k + shapes.length : k].push(dummy.matrix.clone()); if (s > .34 && Math.abs(z) < 46 && seats.length < 60) seats.push({ ...topOf(shapes[k], dummy.matrix), inWater: Math.abs(x - riverX(z)) < riverWidth(z) });
   };
   const many = [210, 320, 640][tier];
   for (let i = 0; i < many; i++) {                             // boulders gather in groups at the bends
@@ -216,7 +227,7 @@ export function makeMeadow(scene, assets, tier, land) {
   const rockMeshes = beds.map((list, k) => { const mesh = new THREE.InstancedMesh(shapes[k] ?? small[k - shapes.length], rocks, Math.max(1, list.length)); mesh.count = list.length; list.forEach((m, i) => mesh.setMatrixAt(i, m)); mesh.castShadow = k < shapes.length; mesh.receiveShadow = true; if (k >= shapes.length) mesh.layers.set(2); mesh.name = 'rocks'; mesh.userData.still = list.length > 0; mesh.computeBoundingSphere(); scene.add(mesh); return mesh; });
 
   const forward = new THREE.Vector3(), gaze = new THREE.Vector3();
-  return { near, far, flowers, rocks: rockMeshes, stones, rockMaterial: rocks, shapes,
+  return { near, far, flowers, rocks: rockMeshes, stones, seats, rockMaterial: rocks, shapes,
     setDensity(value) { turf.geometry.instanceCount = Math.floor(turf.userData.full * value); near.geometry.instanceCount = Math.floor(near.userData.full * value); far.geometry.instanceCount = Math.floor(far.userData.full * value); for (const f of flowers) { f.userData.count = Math.floor(f.userData.full * value); if (!lite) f.count = f.userData.count; } sortedAt.x = 1e9; },
     update(camera) {
       // Spend the blades in front of the eye rather than behind it.
