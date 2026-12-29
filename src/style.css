@@ -182,6 +182,11 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 #fish-action{--ring:hsl(calc(128 - 128*var(--strain)) 62% 60%);position:relative;width:108px;height:108px;padding:0;border:0;border-radius:50%;color:var(--ink);background:conic-gradient(var(--ring) calc(var(--strain)*360deg),#fff4e03d 0);box-shadow:0 8px 30px #0b161666;font-family:inherit;font-size:14.5px;font-weight:500;line-height:1.15;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:pointer}
 #fish-action span{position:absolute;inset:8px;display:grid;place-items:center;padding:0 12px;border-radius:50%;background:#fff4e0f0;transition:transform .12s,background .2s;pointer-events:none}
 #fish-other{min-height:40px;padding:0 16px;border:1px solid var(--line);border-radius:20px;background:var(--sheet);color:var(--cream);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);font:500 13px/1 inherit;font-family:inherit;white-space:nowrap;cursor:pointer}#fish-other[hidden]{display:none}
+#fish-count{display:flex;align-items:center;border:1px solid var(--line);border-radius:24px;background:var(--sheet);color:var(--cream);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}#fish-count[hidden]{display:none}#fish-count output{min-width:46px;text-align:center;font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#fish-count button{width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:inherit;font:inherit;font-size:20px;line-height:1;touch-action:manipulation;cursor:pointer}#fish-count button:hover:not(:disabled){background:#fff4e01c}#fish-count button:disabled{opacity:.28;cursor:default}
+#fish-spices{position:absolute;right:0;bottom:calc(100% + 6px);display:grid;grid-template-columns:repeat(2,max-content);justify-content:end;gap:6px;padding:8px;border:1px solid var(--line);border-radius:22px;background:var(--sheet);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}#fish-spices[hidden]{display:none}
+#fish-spices button{display:flex;align-items:center;gap:7px;min-height:40px;padding:0 14px 0 10px;border:1px solid transparent;border-radius:20px;background:#fff4e00f;color:var(--cream);font:inherit;font-size:13px;white-space:nowrap;touch-action:manipulation;cursor:pointer;transition:background .15s,color .15s}#fish-spices button:hover{background:#fff4e024}#fish-spices button[aria-pressed=true]{background:#fff4e0f0;color:var(--ink)}#fish-spices button.marked{border-color:var(--petal);box-shadow:0 0 0 2px var(--petal)}
+#fish-spices i{width:12px;height:12px;border-radius:50%;background:var(--tint);box-shadow:inset 0 0 0 1px #0004}#fish-spices button:last-child i{box-shadow:inset 0 0 0 1px currentColor}#fish-spices kbd{font:inherit;font-size:10.5px;opacity:.5}@media(pointer:coarse){#fish-spices kbd{display:none}#fish-spices button{min-height:44px}}
 /* By the fire the ring browns with the fish: pale, golden, then black. */
 .cooking #fish-action{--ring:color-mix(in oklab,#f3dfb0,#d98a1f calc(min(var(--done,0),.8)*125%));}
 #fish-action:active span{transform:scale(.94)}#fish-action.busy{cursor:default}#fish-action.busy span{background:#fff4e066;color:#fff4e0b0}
@@ -199,7 +204,8 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
  .listening .music-card{bottom:16px!important;top:auto!important;max-height:40dvh!important}
 }
 @media(max-width:345px){.pick-open,.tool{font-size:9.5px;padding:0 1px}header{gap:6px}.top-right{gap:4px}.top-right .round{width:36px}.top-right .feature-button:not(.round):not(#music-open){padding:0 9px}#music-open{padding:0 11px 0 9px!important}.explore-tools{gap:5px}.explore-tools button{padding-inline:9px;font-size:12px}}
-@media(max-height:500px){.explore-tools{top:72px}#walk-pad{bottom:16px}}
+@media(max-height:500px){.explore-tools{top:72px}#walk-pad{bottom:16px}#fish-count{position:absolute;right:calc(100% + 8px);top:23px}#fish-spices{right:calc(100% + 10px);bottom:44px;grid-template-columns:repeat(3,max-content);gap:4px;padding:6px;border-radius:26px}}
+@media(max-height:500px) and (max-width:760px){#fish-count{top:105px}}
 @media(max-height:500px) and (max-width:780px){.dock-head :is(.tool,.pick-open){min-width:54px}}
 
 /* ── Phones and slow machines ──

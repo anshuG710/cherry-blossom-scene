@@ -235,7 +235,7 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
       quick = 6; local(pail.root.position, a); const px = a.x, py = a.y, pz = a.z, k = rise(t, .05, .75), down = rise(t, .75, 1.15); rest({ kneel: 1, step: 1, lean: lerp(.20, .52, k), twist: .62 * k, look: .35 * k, nod: .55 }); laid(1);
       if (koi) {
         world(lerp(0, px, k), lerp(.60, py + PAIL.rim + .20, k) - down * .20, lerp(.52, pz, k), goal); swim.p.lerp(goal, Math.min(1, dt * 14)); swim.roll *= 1 - Math.min(1, dt * 5); swim.pitch += (-.5 * down - swim.pitch) * Math.min(1, dt * 8); swim.vigour += (1.1 - swim.vigour) * Math.min(1, dt * 4); place(); cradle(0);
-        if (t > 1.12) { const { body, kind, length } = koi; koi = null; pail.put(body); shoals?.kept(kind, length, S.x, S.z); sound('splash', .45); sound('plop', .7); buzz(25); a.copy(pail.root.position); tackle.splash(a.x, a.y + PAIL.water, a.z, 9, .42, .10); say(pail.room ? `${VARIETIES[kind]}, ${length} cm, into the bucket.` : 'The bucket is full. Time to light the fire!'); pad.note(`${full()} in the bucket`); }
+        if (t > 1.12) { const { body, kind, length } = koi; koi = null; pail.put(body); shoals?.kept(kind, length, S.x, S.z); sound('splash', .45); sound('plop', .7); buzz(25); a.copy(pail.root.position); tackle.splash(a.x, a.y + PAIL.water, a.z, 9, .42, .10); say(pail.room ? `${VARIETIES[kind]}, ${length} cm, into the bucket.` : 'The bucket is full. Grill a few by the fire, or trade them in the village.'); pad.note(`${full()} in the bucket`); }
       } else { openWant[0].set(px - .20, py + PAIL.rim + .16, pz + .04); openWant[1].set(px + .04, py + PAIL.rim + .18, pz - .04); }
       if (t > 1.65) { enter('free'); t = 1.2; }
     },

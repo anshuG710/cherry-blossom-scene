@@ -8,7 +8,7 @@ import { makeListener } from '../listener.js';
 import { makeTackle } from '../tackle.js';
 import { waterBy } from '../waters.js';
 import { makePail, PAIL } from '../pail.js';
-import { makeSkewers, BITES, NEAR } from '../skewers.js';
+import { makeSkewers, plainTime, BARE, NEAR } from '../skewers.js';
 import { ANGLE, STRIDE, LINE, layRod, layLine, footing } from '../fishing.js';
 import { KNEEL } from '../cookout.js';
 import { isKoi } from '../angling.js';
@@ -23,7 +23,7 @@ const swing = (from, to, k) => from + Math.atan2(Math.sin(to - from), Math.cos(t
 /** Where the fish is held in these phases, and the rod lies on its rest. */
 const LAID = { take: [0, 1.15], land: [0, 99], hold: [0, 99], keep: [0, 99], free: [0, 2.35] };
 
-export function makeFriend(id, name, { scene, benches, stream, river, ecosystem, dress = () => {}, sound = () => {}, onFire = () => {}, onTemple = () => {} }) {
+export function makeFriend(id, name, { scene, benches, stream, river, ecosystem, dress = () => {}, sound = () => {}, steam = () => {}, onFire = () => {}, onTemple = () => {} }) {
   const avatar = makeListener(scene, { shirt: shirtOf(id) }), root = avatar.root; dress(root);
   let tackle = null, pail = null, skewers = null, mode = 'away', reports = [], state = null, clock = 0, first = true;
   const now = {}, rate = {}, open = [V(), V()], openWant = [V(), V()], a = V(), b = V(), c = V(), start = V();
@@ -123,13 +123,14 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
   function swimOff(dt) { if (!catchOf.leaving) return; catchOf.leaving += dt; const { p } = catchOf; p.x += Math.sin(catchOf.heading) * dt * 1.4; p.z += Math.cos(catchOf.heading) * dt * 1.4; p.y -= dt * .28; catchOf.heading = swing(catchOf.heading, 0, Math.min(1, dt * 1.6)); drawCatch(1.4); if (catchOf.leaving > 4) release(); }
 
   // ── By the fire ──
+  const toolsOut = () => { skewers ??= makeSkewers(scene, avatar, { cue: (kind, much = 1) => hear(kind === 'drop' ? 'sizzle' : kind, much), steam, dress }); };
   function cooking(act, dt) {
-    if (!skewers) { skewers = makeSkewers(scene, avatar); dress(skewers.sticks); dress(skewers.fingers); }
+    toolsOut();
     KNEEL.forEach((key, i) => { spring(now, rate, key, act.want[i], act.quick, dt); }); for (const i of [0, 1]) openWant[i].fromArray(act.open, i * 3);
     const come = rise(seconds, 0, .55); if (act.phase === 'lift') { root.position.set(way.x, walkHeight(way.x, way.z), way.z); root.rotation.set(0, way.angle, 0); } else { const p = atFire(act.seat, 0, -NEAR); a.set(p.x, ground(p.x, p.z), p.z); root.position.lerpVectors(start, a, come); root.rotation.set(0, swing(turnFrom, seatYaw(act.seat), come), 0); } root.updateWorldMatrix(true, false);
-    const mine = act.phase === 'eat' ? served.find(item => item.hand === 2) : null; if (mine) { const bite = skewers.bitesAt(t); if (bite > mine.body.bites) { mine.body.bites = Math.min(BITES, bite); hear('bite'); } local(skewers.lips(mine, t, dt), openWant[0]); } else if (skewers.holding) skewers.letGo();
-    for (const i of [0, 1]) open[i].lerp(openWant[i], 1 - Math.exp(-dt * (i || !mine ? 8 : 26))); if (pail?.carried) avatar.palm.copy(open[1]);
-    avatar.free = act.phase === 'sit' || act.phase === 'grill'; avatar.angle(now, open, (x, z) => { world(x, 0, z, c); return ground(c.x, c.z) - root.position.y; }, [!skewers.holding, !pail?.carried], 0);
+    const mine = act.phase === 'eat' ? served.find(item => item.hand === 2) : null, next = act.phase === 'skewer' ? served.find(item => item.hand === 1) : null; if (next) { skewers.thread(next, plainTime(next, t)); next.posed = true; } if (mine) skewers.feast(mine, t, dt, openWant); else if (next && skewers.season(next, t, dt, openWant)) avatar.feel({ open: .8, eyeY: .6 }); else if (skewers.holding) skewers.letGo();
+    for (const i of [0, 1]) open[i].lerp(openWant[i], 1 - Math.exp(-dt * (skewers.holding && !i ? 34 : next ? 13 : 8))); if (pail?.carried) avatar.palm.copy(open[1]);
+    avatar.free = act.phase === 'sit' || act.phase === 'grill'; avatar.angle(now, open, (x, z) => { world(x, 0, z, c); return ground(c.x, c.z) - root.position.y; }, [skewers.hands[0], !pail?.carried && skewers.hands[1]], 0, skewers.hang);
   }
   // ── At the temple ──
   const palms = [0, 1].map(() => PALMS[0][0].clone());
@@ -147,15 +148,15 @@ export function makeFriend(id, name, { scene, benches, stream, river, ecosystem,
       let item = served.find(one => one.key === key(f));
       if (!item) {
         // Out of their pail; until the hand is in the water it still swims there.
-        if (f.at === 1 && act?.phase === 'skewer' && t < .55) continue; if (!skewers) { skewers = makeSkewers(scene, avatar); dress(skewers.sticks); dress(skewers.fingers); }
+        if (f.at === 1 && act?.phase === 'skewer' && t < .55) continue; toolsOut();
         const i = f.at === 1 ? pail?.kept.findIndex(body => body.species === f.kind && body.length === f.length) ?? -1 : -1, body = i >= 0 ? pail.take(pail.kept[i]) : stream.add(f.kind, f.length); if (i >= 0) { body.pool = null; stolen = 1; hear('splash', .35); }
-        item = { key: key(f), body, seat: told.seat, slot: f.slot, phi: f.phi, hand: f.at }; body.vigour = 0; served.push(item); if (f.at !== 1) { item.stick = item.planted = true; skewers.plant(item, 1); body.bend = -.040; body.left = f.left; body.right = f.right; }
+        item = { key: key(f), body, seat: told.seat, slot: f.slot, phi: f.phi, hand: f.at }; body.mix = f.mix; body.strewn = f.at === 1 && f.mix ? BARE : null; body.meal = null; body.vigour = 0; served.push(item); if (f.at !== 1) { item.stick = item.planted = true; skewers.plant(item, 1); body.bend = -.040; body.left = f.left; body.right = f.right; }
         if (f.at === 2 && gift && gift.kind === f.kind && gift.length === f.length) { item.from = V().fromArray(gift.at); gift = null; }
       }
-      if (f.at === 0 && item.hand === 1 && !item.planted) { item.stick = item.planted = true; item.push = 0; hear('sizzle', .5); } item.hand = f.at; item.seat = told.seat; item.phi += (f.phi - item.phi) * (1 - Math.exp(-dt * 5)); const k = Math.min(1, dt * 1.5); item.body.left += (f.left - item.body.left) * k; item.body.right += (f.right - item.body.right) * k;
-      if (f.at === 1 && act?.phase === 'skewer') skewers.thread(item, t); else if (f.at !== 2 || act?.phase !== 'eat') { skewers.plant(item, 1); item.start = null; }
+      if (f.at === 0 && item.hand === 1 && !item.planted) { item.stick = item.planted = true; item.push = 0; item.body.strewn = null; hear('sizzle', .5); } item.hand = f.at; item.seat = told.seat; item.phi += (f.phi - item.phi) * (1 - Math.exp(-dt * 5)); const k = Math.min(1, dt * 1.5); item.body.left += (f.left - item.body.left) * k; item.body.right += (f.right - item.body.right) * k;
+      if (item.posed) item.posed = false; else if (f.at === 1 && act?.phase === 'skewer') skewers.thread(item, plainTime(item, t)); else if (f.at !== 2 || act?.phase !== 'eat') { skewers.plant(item, 1); item.start = null; }
     }
-    skewers?.draw(served);
+    skewers?.draw(served); skewers?.crumbs.fall(dt);
   }
 
   // ── From one thing to the next ──
