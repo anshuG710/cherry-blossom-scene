@@ -1,17 +1,26 @@
 // The round button for whatever the visitor's hands are doing, with a ring that shows a strained line or a browning fish,
-// a small second button for the other choice, and − and + where there is a number to settle first. Fishing and the fire share it.
+// a small second button for the other choice, − and + where there is a number to settle first, and the seasonings before a fish is
+// grilled. Fishing and the fire share it.
 //
 // Reeling can be held or switched. Hold the button or Space and let go, as on a phone; or, as a touchpad cannot hold well,
 // click once to begin and once more to stop. Which of the two it was is told by how long the first press lasted.
+import { SHELF } from './seasoning.js';
+
 const QUICK = 260;                                             // milliseconds: anything shorter was a click, not a hold
 
 export function makePad(input) {
   const status = document.getElementById('activity-status'), touch = matchMedia('(pointer: coarse)').matches;
   const root = document.createElement('div'); root.className = 'fishing-pad'; root.hidden = true;
   // `data-play`: Space goes to the rod even while this button has the focus.
-  root.innerHTML = '<p id="fish-distance"></p><div id="fish-count" role="group" aria-label="How many" hidden><button type="button" aria-label="One less">−</button><output></output><button type="button" aria-label="One more">+</button></div><button id="fish-other" type="button" hidden></button><button id="fish-action" type="button" data-play><span></span></button><meter aria-label="Line tension" min="0" max="1.2" low=".55" high=".9" optimum=".4" value="0"></meter>'; status.insertAdjacentElement('afterend', root);
+  root.innerHTML = '<p id="fish-distance"></p><div id="fish-count" role="group" aria-label="How many" hidden><button type="button" aria-label="One less">−</button><output></output><button type="button" aria-label="One more">+</button></div><div id="fish-spices" role="group" aria-label="Seasoning" hidden></div><button id="fish-other" type="button" hidden></button><button id="fish-action" type="button" data-play><span></span></button><meter aria-label="Line tension" min="0" max="1.2" low=".55" high=".9" optimum=".4" value="0"></meter>'; status.insertAdjacentElement('afterend', root);
   const action = root.querySelector('#fish-action'), label = action.firstChild, other = root.querySelector('#fish-other'), note = root.querySelector('p'), meter = root.querySelector('meter');
   const counter = root.querySelector('#fish-count'), [less, more] = counter.querySelectorAll('button'), number = counter.querySelector('output'), sum = { n: 0, most: 0, change: null };
+  // One small button for each seasoning, on or off, and one for none of them: clicked or tapped, by its number, or marked with the arrows or the cross and taken with F or X.
+  const spices = root.querySelector('#fish-spices'), shelf = { mix: 0, change: null, at: 0 }, bits = [...SHELF.map(s => s.bit), 0], flip = i => shelf.change?.(bits[i] ? shelf.mix ^ bits[i] : 0);
+  const chips = bits.map((bit, i) => { const b = document.createElement('button'), s = SHELF[i]; b.type = 'button'; b.innerHTML = `<kbd>${i + 1}</kbd><i></i>`; b.append(s ? s.name[0].toUpperCase() + s.name.slice(1) : 'Plain'); b.style.setProperty('--tint', s?.tint ?? 'transparent'); b.addEventListener('click', e => { mark(i, false); flip(i); if (owner && e.detail) action.focus({ preventScroll: true }); }); spices.append(b); return b; });
+  function mark(i, seen = true) { shelf.at = (i + bits.length) % bits.length; chips.forEach((b, k) => b.classList.toggle('marked', seen && k === shelf.at)); }
+  const chosen = () => chips.some(b => b.classList.contains('marked')), along = way => mark(chosen() ? shelf.at + way : 0);
+  addEventListener('keydown', e => { if (spices.hidden || e.repeat || e.ctrlKey || e.metaKey || e.altKey || input.typing?.()) return; const i = /^[1-7]$/.test(e.key) ? +e.key - 1 : -1; if (i >= 0) { mark(i, false); flip(i); } });
   let owner = null, grabbed = null, latched = false;
 
   function grab(id, at) {
@@ -44,7 +53,7 @@ export function makePad(input) {
     root, touch, get short() { return innerWidth <= 480; }, get latched() { return latched; }, say(text) { if (status.textContent !== text) status.textContent = text; }, clear(text = '') { status.textContent = text; },
     /** `who` answers to press(down), holds() – is this a moment for holding on? –, other() and, where there is something to count, more(). */
     claim(who) { if (owner && owner !== who) release(); owner = who; root.hidden = false; action.focus({ preventScroll: true }); },
-    leave(who) { if (owner !== who) return; release(); owner = null; root.hidden = true; root.className = 'fishing-pad'; this.note(''); this.ring(0); this.offer(''); this.count(0); },
+    leave(who) { if (owner !== who) return; release(); owner = null; root.hidden = true; root.className = 'fishing-pad'; this.note(''); this.ring(0); this.offer(''); this.count(0); this.season(null); },
     /** A click somewhere else that means the same as the button. */
     tap() { grab('tap', 0); drop('tap', 1); },
     /** The hand lets go by itself, because the moment for holding has passed. */
@@ -53,6 +62,10 @@ export function makePad(input) {
     offer(text) { if (other.textContent !== text) other.textContent = text; other.hidden = !text; },
     /** `n` out of `most`, and `change(n)` for whoever wants another number. Nothing to choose from: no − and +. */
     count(n, most = 0, change = null) { Object.assign(sum, { n, most, change }); counter.hidden = !(n && most > 1); if (counter.hidden) return; const text = `${n} of ${most}`; if (number.textContent !== text) number.textContent = text; less.disabled = n <= 1; more.disabled = n >= most; },
+    /** `mix` is what is chosen so far, `change(mix)` for whoever wants it otherwise; null puts the spices away. */
+    season(mix, change = null) { if ((spices.hidden = mix === null)) { if (shelf.change) input.aside = shelf.change = null; mark(0, false); return; } Object.assign(shelf, { mix, change }); input.aside = along; chips.forEach((b, i) => b.setAttribute('aria-pressed', bits[i] ? !!(mix & bits[i]) : !mix)); },
+    /** The one that is marked is taken, or put back; if none is yet, the first is marked. */
+    pick() { if (chosen()) flip(shelf.at); else mark(0); },
     note(text) { if (note.textContent !== text) note.textContent = text; }, ring(part, value = part) { root.style.setProperty('--strain', Math.min(1, Math.max(0, part)).toFixed(3)); meter.value = Math.min(1.2, value); },
     mark(name, on) { root.classList.toggle(name, on); },
   };

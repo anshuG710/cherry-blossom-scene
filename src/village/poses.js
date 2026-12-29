@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { play, clip, overlay } from './motion.js';
 import { SIZE, HIP, PELVIS, TRUNK, HEAD, FOOT, HAND, TOOL, CHEST, SHRUG, TOE, KNEE, CURL, THUMB, POLE, GRIP, AXIS, ANKLE, UPPER, ARMS, lerp, sm, clamp, ankleOver, mirror } from './skeleton.js';
+import { chewing } from '../face.js';
 
 const { sin, cos, PI, abs, max, min, floor, hypot, sqrt } = Math, V = () => new THREE.Vector3(), v = V(), w = V(), was = [V(), V()];
 /** Palm against palm, fingers up: the wrists bend back while the forearms come in from both sides. `x` is how far each palm is from the middle. */
@@ -131,8 +132,7 @@ export function kneeling(P, a, u) {
 }
 
 // ── Food and drink ───────────────────────────────────────────────────────────
-/** Where a meal has got to. Mouthfuls differ in length and what is left grows less; a.food is 1 at the start and 0 at the end. */
-function chewing(a, since, long) { const c = max(0, min(1, since / .25)) * (1 - sm((since - long + .5) / .5)); a.jaw = max(a.jaw, c * (.13 + .17 * max(0, sin(since * 8.4 + a.luck * 5)) ** 1.3)); a.cheek = max(a.cheek, c * .55); a.press = max(a.press, c * .5); if (since > long - .35 && since < long + .1) { a.swallow = 1; return sin((since - long + .35) / .45 * PI); } return 0; }
+// Mouthfuls differ in length and what is left grows less: a.food is 1 at the start of a meal and 0 at the end.
 /** A bowl held under the chin, chopsticks that go down, pick, and come up to the open mouth; every few bites a sip from the bowl. */
 function eatBowl(P, a, table) {
   const cycle = 5.2 + a.luck * 1.1, n = floor(a.t / cycle + a.luck * 3), c = (a.t / cycle + a.luck * 3 - n) * cycle, soup = n % 5 === 3, left = a.food; lean(P, .10 + .05 * span(c, .9, 1.5, 1.9, 2.4), .08, .02);

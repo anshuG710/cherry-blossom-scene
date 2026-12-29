@@ -26,5 +26,5 @@ export function verdict({ left, right }) {
   const least = min(left, right), most = max(left, right);
   if (most >= BURNT) return least >= BURNT ? 'burnt to charcoal. The next one will be better' : 'black on one side, but fine on the other';
   if (most < .45) return 'nearly raw. Give the next one more time'; if (least < .55) return 'crisp on one side, still pale on the other'; if (most > DARK) return 'very dark and smoky, but good';
-  return 'golden on both sides, crisp and salty. Delicious!';
+  return 'golden on both sides and crisp. Delicious!';
 }
