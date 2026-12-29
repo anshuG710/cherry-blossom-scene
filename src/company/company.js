@@ -16,7 +16,7 @@ const tell = (type, detail) => window.dispatchEvent(new CustomEvent(type, { deta
 export function makeCompany({ scene, camera, avatar, benches, stream, river, ecosystem, fire, pail, walking, fishing, cookout, resting, devotee, ferry, ringing, dress, sound, say, me }) {
   const friends = new Map(), online = new Map(), bubbles = makeBubbles({ camera, onTag: id => join(id) }), own = V(), other = V(), heads = [], crowns = new Map();
   let myId = '', before = null, since = 0, clock = 0, speaking = null, listed = '', nextList = 0, fed = -99, offered = null;
-  const people = $('chat-people'), context = { scene, benches, stream, river, ecosystem, dress, sound, onTemple: ringing, onFire(kind) { if (kind === 'stoke') { fire.feed(); fed = clock; } if (!fire.burning) fire.light(); } };
+  const people = $('chat-people'), context = { scene, benches, stream, river, ecosystem, dress, sound, steam: at => fire.wisp(at.x, at.y, at.z, .20, .95), onTemple: ringing, onFire(kind) { if (kind === 'stoke') { fire.feed(); fed = clock; } if (!fire.burning) fire.light(); } };
 
   /** News that nobody has to act on: gone again after a while, unless something else has been said since. */
   function note(text) { say(text); setTimeout(() => { if ($('activity-status').textContent === text) say(''); }, 5000); }
@@ -69,6 +69,8 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
     }
     me.up(); const spot = beside({ x: s.x, z: s.z, angle: s.angle }, own, here().map(where), me.open, 1.0); if (!spot || !walking.goTo(spot, () => { avatar.root.rotation.y = Math.atan2(at.x - avatar.root.position.x, at.z - avatar.root.position.z); })) say(`Walk a little closer to ${name} first.`);
   }
+  /** The face of whoever is nearest by the fire, to look at between two bites; null if one eats alone. */
+  const by = () => { let best = null, least = 3.4; const me = crowns.get('me'); if (me) for (const [id, at] of crowns) if (id !== 'me' && at.distanceTo(me) < least) { least = at.distanceTo(me); best = at; } return best; };
   /** All places at the fire are taken: there is still a log. */
   function byTheFire() { const others = here().map(where), log = seats.find(s => s.log && others.every(o => flat(o, s) > .5)); if (!log) return say('It is crowded round the fire. Try again in a while.'); say('Every place at the fire is taken, but there is room on a log.'); resting.sit({ ...log, hang: false }); }
   /** A friend at the fire with nothing to eat. */
@@ -99,7 +101,7 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   return {
     /** The key for it: open the line, or go on writing in it. */
     talk() { if (bar.hidden) $('talk-toggle').click(); else input.focus(); },
-    friends, join, guest,
+    friends, join, guest, by,
     /** Where friends lie on the river, for whoever steers another boat. */
     boats: () => here().map(latest).filter(s => s?.boat).map(({ boat: { at: [x, z] } }) => ({ x, z, r: 1.3 })),
     give, bubbles, byTheFire, cooks, spots, state,

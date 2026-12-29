@@ -315,7 +315,7 @@ export function makeFishing({ scene, avatar, ecosystem, stream, pail, pad, grill
         if (t > 1.18) {
           // A koi leaves the shoal for it and is drawn with the other fish from here on.
           const { kind, length } = koi; let { body } = koi; if (!body) { body = stream.add(kind, length, koi.seed); body.position.copy(swim.p); turnedTo(body.quaternion, swim.heading, swim.pitch, swim.roll); koi.farewell(0, true); }
-          r.koi = null; pail.put(body); shoals?.kept(kind, length, S.x, S.z); sound('splash', .45 + .4 * body.scale); sound('plop', .7); buzz(25); a.copy(pail.root.position); r.tackle.splash(a.x, a.y + PAIL.water, a.z, Math.round(9 + 14 * body.scale), .42, .16); say(pail.full ? 'The tub is full. Time to light the fire!' : `${VARIETIES[kind]}, ${length} cm, into the tub.`); pad.note(inTub());
+          r.koi = null; pail.put(body); shoals?.kept(kind, length, S.x, S.z); sound('splash', .45 + .4 * body.scale); sound('plop', .7); buzz(25); a.copy(pail.root.position); r.tackle.splash(a.x, a.y + PAIL.water, a.z, Math.round(9 + 14 * body.scale), .42, .16); say(pail.full ? 'The tub is full. Grill a few by the fire, or trade them in the village.' : `${VARIETIES[kind]}, ${length} cm, into the tub.`); pad.note(inTub());
         }
       } else { openWant[0].set(px * .82 - .20, py + PAIL.rim + .16, pz * .8); openWant[1].set(px * .82 + .16, py + PAIL.rim + .18, pz * .8); }
       if (t > 1.65) { enter('free'); t = 1.2; }
