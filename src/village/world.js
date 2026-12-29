@@ -12,6 +12,7 @@ import { grumble } from './barter.js';
 import { HOMES, PEOPLE, isChild } from './people.js';
 import { places } from './spots.js';
 import { newTemple, tickTemple, alms } from './puja.js';
+import { newLeft, sortOut } from './wardrobe.js';
 import { timetable, tollAt } from './hourbell.js';
 import { hearBell } from './bellcall.js';
 import { newDiyas, tickDiyas } from './bellkeepers.js';
@@ -28,7 +29,7 @@ export function createWorld(seed = 20250404, saved = null) {
   const chance = roll({ seed }), t = places(), homes = HOMES.map((h, n) => ({ ...h, n, members: PEOPLE.filter(p => p.home === h.id).map(p => p.id) }));
   const w = {
     dice: chance, hold: null, homes, homeOf: p => homes.find(h => h.id === p.home), t: 6.1 * 60, lead: 0, era: 2025, climate: newClimate(), land: newLand(), wild: newWild(), herd: newHerd(), works: newWorks(), market: newMarket(homes),
-    build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, chat: newChat(), talks: [], laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, cups: 0, mandir: newTemple(), diyas: newDiyas(), fair: {}, worry: {}, guest: { bag: {}, met: {} }, fire: null, fires: 0, festival: null, history: [], present: {}, bell: { ...timetable(), toll: null },
+    build: Object.fromEntries(Object.keys(sites).map((id, i) => [id, .78 + ((i * 37) % 20) / 100])), bonds: {}, chat: newChat(), talks: [], laundry: {}, meals: 0, toolkit: .8, mended: 0, treated: 0, swept: .5, news: [], carers: {}, lessons: -99, cups: 0, mandir: newTemple(), left: newLeft(), diyas: newDiyas(), fair: {}, worry: {}, guest: { bag: {}, met: {} }, fire: null, fires: 0, festival: null, history: [], present: {}, bell: { ...timetable(), toll: null },
     bus: { at: 'home', s: 0, trip: -1, riders: [], cargo: {} }, people: PEOPLE.map((p, n) => { const home = homes.find(h => h.id === p.home), g = t[home.place].gate; return { ...p, n, x: g.x, z: g.z, turn: 0, at: home.place, spot: 0, path: [], plan: null, pose: 'stand', needs: newNeeds(chance), health: clamp(.92 - Math.max(0, p.age - 60) * .006 + chance.bell() * .04), sick: 0, mood: .68, diet: .7, carry: null, talk: null, hidden: true, inside: true, moving: false, doing: false, walked: 0, pause: chance.next() * 14, learned: 0, log: [] }; }),
   };
   w.market.stock.woodyard = { wood: 260 }; w.market.stock.mandir = { goods: .9, flower: .2 }; for (const h of homes) w.market.stock[h.id].wood = 24;
@@ -41,6 +42,7 @@ function takeUp(w, saved) {
   upgrade(saved.market); for (const k of KEPT) if (k in saved) { if (w[k] && saved[k] && typeof w[k] === 'object') settle(w[k], saved[k]); else w[k] = saved[k]; } w.dice.state.seed = saved.seed;
   for (const p of w.people) { const s = saved.people.find(s => s.id === p.id); if (s) Object.assign(p, s, { plan: null, path: [], toAt: null, doing: false }); }
   const { at, riders = [], left } = w.bus; for (const p of w.people) if (left?.includes(p.id) || (at !== 'home' && riders.includes(p.id))) Object.assign(p, { away: true, hidden: true });
+  sortOut(w);
 }
 /** Make `into` say what `from` says without replacing it, so that whoever holds a cow or a field goes on holding the right one. */
 function settle(into, from) {
@@ -54,7 +56,7 @@ function become(w, saved, born) {
 }
 /** A village saved before something was built gets it the next time it is opened. */
 const plain = v => v && typeof v === 'object' && !Array.isArray(v), grown = (fresh, old) => { if (plain(fresh) && plain(old)) for (const k in fresh) old[k] = k in old ? grown(fresh[k], old[k]) : fresh[k]; return old; };
-function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, aloft, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks }) => ({ id, x, z, aloft, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks })) }; }
+function save(w) { return { v: SAVE, seed: w.dice.state.seed, ...Object.fromEntries(KEPT.map(k => [k, w[k]])), people: w.people.map(({ id, x, z, aloft, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks, shoes, robe }) => ({ id, x, z, aloft, turn, at, spot, needs, health, sick, mood, diet, carry, walked, learned, log, inside, hidden, knows, heed, mind, thanks, shoes, robe })) }; }
 
 function festivalOf(w) {
   const kind = CUSTOMS[w.now.yearDay]; return { hanami: { name: 'under the blossom with everyone', kind: 'picnic', from: 15.5, to: 20.5, pull: 5.6 }, bon: { name: 'dancing for Obon', kind: 'dance', from: 18.4, to: 21.4, pull: 7.4 }, harvest: { name: 'at the harvest festival', kind: 'dance', from: 15.5, to: 20.4, pull: 6.6 }, newyear: { name: 'the first visit of the year', kind: 'pray', from: 7.4, to: 12, pull: 6.2 }, tihar: { name: 'lighting lamps for Tihar', kind: 'tihar', from: 17.2, to: 21.2, pull: 6 }, shivaratri: { name: 'keeping the night of Shiva', kind: 'shiva', from: 17.4, to: 22.6, pull: 7 } }[kind] ?? null;

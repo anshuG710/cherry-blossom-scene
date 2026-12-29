@@ -260,4 +260,4 @@ export const LOADS = {
   umbrella(P, a) { const s = noise(a.t * .8, a.luck) * .02; shaft(P, -.17, 1.13 + s, .22, .06 + s, 1, -.10, .05, null); P[HAND[0] + 6] = .55; a.use('umbrella', { scale: a.kid ? .82 : 1 }); },
   lantern(P, a) { hand(P, 0, -.23, 1.02 + sin(a.phase * 4 * PI) * .008, .30, { bend: .1, twist: .4, flex: 0, out: .5, curl: .85, thumb: .7 }); a.hold(0, 'lantern', { hang: 0 }); },
 };
-export { beat, luck, noise, hand as put, haft, shaft, base, squat, lap, take };
+export { beat, luck, noise, hand as put, haft, shaft, base, squat, stoopDown, lap, take };

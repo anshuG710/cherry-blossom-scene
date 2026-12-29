@@ -9,8 +9,8 @@ import { clamp, smooth } from './random.js';
 
 /** Village minutes until somebody who has bathed is dry again. */
 export const DRIES = 55;
-/** How wet somebody is, 0 to 1. The sun and the wind see to it. */
-export const soaked = (p, t) => p.dipped === undefined || t < p.dipped ? 0 : 1 - smooth(DRIES * .35, DRIES, t - p.dipped);
+/** How wet somebody is, 0 to 1. The sun and the wind see to it, or a towel (`p.dried`) does. */
+export const soaked = (p, t) => p.dipped === undefined || t < p.dipped ? 0 : (1 - smooth(DRIES * .35, DRIES, t - p.dipped)) * (p.dried > p.dipped ? 1 - smooth(0, 2, t - p.dried) : 1);
 
 /** `on.ring` and `on.heard` are the anglers' own: the river has one surface for everybody. */
 export function makeBathers(parent, on) {

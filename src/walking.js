@@ -19,14 +19,14 @@ export function stepAround(from, move, free, side = 0) {
 
 /** `bump(from, to)`: is something or somebody standing there. `onStart()` gets a seated visitor up. */
 export function makeWalking({ scene, camera, controls, input, avatar, onStart, onMove, bump = () => false }) {
-  let enabled = false, available = false, held = 0, asked = 0, side = 0, path = [], arrive = null, phase = 0, gait = 0, haste = 0, air = 0, rise = 0, wish = 0, moving = false;
+  let enabled = false, available = false, held = 0, asked = 0, side = 0, path = [], arrive = null, phase = 0, gait = 0, haste = 0, air = 0, rise = 0, wish = 0, moving = false, later = null;
   const status = document.getElementById('walk-status'), forward = new THREE.Vector3(), right = new THREE.Vector3(), move = new THREE.Vector3(), delta = new THREE.Vector3(), ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
   const marker = new THREE.Mesh(new THREE.RingGeometry(.25, .36, 24), new THREE.MeshBasicMaterial({ color: '#ffe5a6', side: THREE.DoubleSide, depthWrite: false })); marker.rotation.x = -Math.PI / 2; marker.visible = false; scene.add(marker);
   const surfaces = []; scene.traverse(o => { if (o.userData.walkSurface) surfaces.push(o); });
   /** No longer on the way to anywhere. */
-  function forget() { path = []; arrive = null; held = asked = side = 0; marker.visible = false; }
+  function forget() { path = []; arrive = later = null; held = asked = side = 0; marker.visible = false; }
   /** The next corner of the path. True once there is none left; whoever waited for that has then been told. */
-  function onward() { path.shift(); if (path.length) return false; const callback = arrive; forget(); callback?.(); return true; }
+  function onward() { path.shift(); if (path.length) return false; const callback = arrive, then = later; forget(); later = then; callback?.(); return true; }
 
   function words() {
     const { settings, device } = input, key = action => keyName(settings.keys(action)[0]);
@@ -80,7 +80,10 @@ export function makeWalking({ scene, camera, controls, input, avatar, onStart, o
   return {
     /** Walk there by oneself, and call `onArrival` once there. Anybody who touches the walking keys on the way changes their mind. */
     goTo(destination, onArrival) { forget(); if (!destination) return false; input.hush(); path = walkingPath(avatar.root.position, destination); arrive = path.length ? onArrival : null; return path.length > 0; },
-    get enabled() { return enabled; }, get pending() { return !!arrive; }, get moving() { return moving; },
+    /** Something has to be done first, over there: go and begin with it. Where they were going is not forgotten, and whoever waits for them there still does; `resume()` goes on, `drop()` does not. */
+    detour(place, onArrival) { const p = avatar.root.position, was = later ?? (path.length ? { to: path.at(-1), arrive } : null); forget(); input.hush(); if (Math.hypot(place.x - p.x, place.z - p.z) < .2) { later = was; onArrival(); return true; } path = walkingPath(p, place); if (!path.length) return false; arrive = onArrival; later = was; return true; },
+    resume() { const was = later; later = null; return !!was && this.goTo(was.to, was.arrive); }, drop() { later = null; },
+    get enabled() { return enabled; }, get pending() { return !!arrive || !!later; }, get moving() { return moving; },
     /** Metres above the ground, in the middle of a jump. */
     get air() { return air; },
     setAvailable(on) { available = input.available = on; document.getElementById('walk-pad').hidden = !on; if (!on) forget(); },

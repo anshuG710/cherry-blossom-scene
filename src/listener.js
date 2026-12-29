@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { creature, personMaterial } from './creatures.js';
+import { creature, personMaterial, bathWrap } from './creatures.js';
 import { build } from './performance.js';
 import { fuse, footShadow } from './lite.js';
 import { tube, hand } from './tackle.js';
@@ -13,7 +13,7 @@ const PELVIS = 0, CHEST = 1, NECK = 2, HEAD = 3, side = s => s < 0 ? 0 : 1;
 /** The visitor: sits, puts headphones on, listens, stands up and walks. Limbs are solved so that lengths never stretch. */
 export function makeListener(bench, look = {}) {
   const root = new THREE.Group(); root.visible = false; bench.add(root);
-  const { root: figure, mesh: body, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure);
+  const { root: figure, mesh: body, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure); const cloth = bathWrap(body);
   const black = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: .38, metalness: .35 }), pad = new THREE.MeshStandardMaterial({ color: '#3a332e', roughness: .85 }), trim = new THREE.MeshStandardMaterial({ color: '#4d4a46', roughness: .42, metalness: .35 });
   const headphones = new THREE.Group(); root.add(headphones);
   const add = (geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; headphones.add(m); return m; };
@@ -56,12 +56,24 @@ export function makeListener(bench, look = {}) {
     const end = reach(from, wrist, upper, fore, pole.set(s * out, -.35, -1), 10 + i, 12 + i, armDirs[i]); bones[14 + i].position.copy(end); bones[14 + i].quaternion.copy(hand); return end;
   }
 
+  // ── Shoes and the bathing cloth ──
+  // Whoever changes (village/attire.js) only says what is to be worn. As with everybody here the cloth is wound round over the clothes first,
+  // then the clothes come off under it, and afterwards the other way round: there is no moment with neither on.
+  const wearing = { cloth: false, barefoot: false }, bath = body.material.userData.dress.uBath.value; let settled = true;
+  function wear({ cloth = wearing.cloth, barefoot = wearing.barefoot }, atOnce = false) { if (cloth === wearing.cloth && barefoot === wearing.barefoot && !atOnce) return; wearing.cloth = cloth; wearing.barefoot = barefoot; settled = false; if (atOnce) bath.x = bath.y = cloth ? 1 : 0; }
+  function dressing(dt) {
+    if (settled) return; const { cloth: on, barefoot } = wearing; if (on) { bath.x = Math.min(1, bath.x + dt / .9); if (bath.x >= 1) bath.y = Math.min(1, bath.y + dt / .65); } else { bath.y = Math.max(0, bath.y - dt / .65); if (!bath.y) bath.x = Math.max(0, bath.x - dt / .9); }
+    bath.z = barefoot || bath.y > .5 ? 1 : 0; cloth.visible = bath.x > 0; settled = on ? bath.y >= 1 : !bath.x;
+  }
+  /** Fresh out of the water, from 0 to 1: skin, cloth and closed hands alike. */
+  const soak = k => { skin.userData.soak.value = body.material.userData.soak.value = k; };
+
   // ── In company ──
   // Whoever speaks is looked at, and what somebody writes is acted out; company/wire.js finds the gesture in the words.
   const heed = { on: false, at: V(0, 0, 0), w: 0, yaw: 0, pitch: 0, k: 0 }, acting = { kind: null, t: 0, long: 0, g: 0 }, raised = { wrist: V(0, 0, 0), hand: new THREE.Quaternion(), out: 1 }, qB = new THREE.Quaternion(), eYaw = new THREE.Euler(0, 0, 0, 'YXZ'); let busy = false;
   /** Time goes on for glance and gesture, whichever pose they are laid over. */
   function live(dt) {
-    heed.w += ((heed.on ? 1 : 0) - heed.w) * (1 - Math.exp(-dt * 3.2)); heed.k = 1 - Math.exp(-dt * 5); if (!acting.kind) return;
+    dressing(dt); heed.w += ((heed.on ? 1 : 0) - heed.w) * (1 - Math.exp(-dt * 3.2)); heed.k = 1 - Math.exp(-dt * 5); if (!acting.kind) return;
     acting.t += dt; acting.g = smooth(acting.t / .38) * smooth((acting.long - acting.t) / .5); if (acting.t >= acting.long) { acting.kind = null; acting.g = 0; }
   }
   /** A point in the valley to look at, or null; eyes stay on it as long as it does not lie behind. */
@@ -175,7 +187,7 @@ export function makeListener(bench, look = {}) {
   }
   /** Something small worn on the forehead. */
   const brow = mesh => { bones[HEAD].add(mesh); mesh.position.set(0, .062, .112).add(worn); mesh.rotation.x = -.16; };
-  Object.assign(api, { angle, grip, skin, mouth, brow });
+  Object.assign(api, { angle, grip, skin, mouth, brow, wear, wearing, soak });
   update(0);
   return api;
 }

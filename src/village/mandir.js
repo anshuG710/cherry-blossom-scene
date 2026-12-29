@@ -10,6 +10,7 @@ import { ground, riverX, riverWidth } from '../landscape.js';
 import { walkHeight } from '../navigation.js';
 import { waterBy } from '../waters.js';
 import { swirlMap } from '../flames.js';
+import { makeDhara } from './dhara.js';
 import { shared, extend, hazeFor, hazeGLSL, windGLSL } from '../shared.js';
 import { build } from '../performance.js';
 import { clamp, smooth } from './random.js';
@@ -137,12 +138,12 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
   /** Where lamp `b` is `s` seconds after it was set down: it turns by the steps for a moment, then the current has it. */
   const sail = (b, s) => { const j = part(b.n), z = ghat.z - .9 + 2 * part(b.n, .381) + (.22 + .07 * j) * max(0, s - 5 * (1 - Math.exp(-s / 5))), mid = riverX(z) + riverWidth(z) * (-.35 + .8 * part(b.n, .737)) * .9, near = 1 - Math.exp(-s / 26); return [5.1 - .3 * j + (mid - 5.1) * near + .10 * sin(s * .31 + j * 9), z + .06 * sin(s * .43 + j * 5)]; };
 
-  // Water that falls on the stone, a drop at a time.
-  const drop = new THREE.Mesh(round([[0, -.008], [.0055, -.003], [.004, .004], [0, .012]], '#dfeaee', 6), new THREE.MeshStandardMaterial({ color: '#cfe0e6', roughness: .05, metalness: .3 })); drop.name = 'drop'; root.add(drop);
+  // Water from the copper pot over the stone. It never stops (dhara.js).
+  const dhara = makeDhara(root, light), lip = V();
 
-  let rung = world.mandir.rung, clock = 0, drip = 0, mirrored = false; const asked = new Set(), eye = V();
+  let rung = world.mandir.rung, clock = 0, mirrored = false; const asked = new Set(), eye = V();
   return {
-    root, events, flames, held, big, pair, eaves, smoke, garland, boats, sail,
+    root, events, flames, held, big, pair, eaves, smoke, dhara, /** `{ lip, pours }` while the visitor or a friend empties a vessel into the pot. */ poured: null, garland, boats, sail,
     /** Hide what a reflection does not need. */ mirror(on) { mirrored = on; eaves.visible = garland.visible = !on; if (!on && garland.count === 0) garland.visible = false; },
     /** Somebody pulls a bell: the visitor, or a person the simulation put there. */ ring(which = 'big', strength = 1) { (which === 'big' ? big : pair[which === 'left' ? 0 : 1]).move.pull(strength); },
     get swinging() { return !big.move.still; },
@@ -155,7 +156,7 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
       if (root.visible) { const sway = wind * .5 * sin(clock * 1.7) * sin(clock * .43); big.step(dt, sway * .15); for (const b of pair) b.step(dt, sway * .9); hang(k.flowers); }
       // Smoke leans with the wind; the lamps light it from below after dark.
       smoke.lean.set(cos(clock * .23 + sin(clock * .17) * .65), sin(clock * .23 + sin(clock * .17) * .65)).multiplyScalar(min(.55, .06 + wind * .42)); smoke.lamp.value = dark * (.25 + k.rack / 30 * .75); const wet = 1 - clamp(world.climate.rain * 1.4); smoke.set(0, far < 45 ? clamp(.10 + k.incense) * (k.woken === world.now.day || k.incense > 0 ? 1 : .2) * wet : 0); smoke.set(1, far < 26 ? k.incense * .6 : 0);
-      drip += dt; const due = 1.1; if (drip > due) drip -= due; const fall = .5 * 9.81 * drip * drip, from = PLACES.pot[1] - .005; drop.visible = root.visible && k.water > .06 && far < 14 && from - fall > F + .785; drop.position.set(0, from - fall, 0);
+      const pours = this.poured ?? crowd.actors.find(a => a.pours > 0 && a.lip && a.base === 'jal'); dhara.mesh.visible = root.visible && !mirrored && far < (lite ? 18 : 26); dhara.update(dt, { water: k.water, lamp: k.lamp * (.35 + .65 * dark), from: pours ? root.worldToLocal(lip.copy(pours.lip)) : null, pour: pours?.pours ?? 0 });
 
       // Flames, wherever they are now.
       flames.begin(); flames.night.value = .22 + .78 * dark; if (far < 260) {

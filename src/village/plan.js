@@ -187,6 +187,12 @@ export const trident = inFront(-1.75, 5.85, .6, .6), censer = inFront(1.75, 5.85
 export const called = id => /^(Shiva|Yorozuya)/.test(sites[id].name) ? sites[id].name : sites[id].name.toLowerCase();
 /** A carved stone spout for washing hands and feet, fed by the spring. */
 export const spout = inFront(-5.75, 3.4, 1.3, 1.9);
+/** The rack where shoes wait while their people are in the temple: open boards beside the front corner, `across` pairs on each of its shelves. */
+export const shoeStand = { ...inFront(5.65, 4.95, 2.0, .38), across: 7, shelves: 3, first: .13, rise: .30 };
+/** Where pair number `i` stands, in the temple's own axes: over its court, toes to whoever comes for it. */
+export const shoePlace = i => ({ x: shoeStand.lx + ((i % shoeStand.across + .5) / shoeStand.across - .5) * (shoeStand.w - .12), y: shoeStand.first + (shoeStand.shelves - 1 - Math.floor(i / shoeStand.across)) * shoeStand.rise, z: shoeStand.lz + .02 });
+/** On the gallery or in the room of the god, where nobody wears shoes. The steps up to it are still outside. */
+export const inTemple = (x, z) => { const p = toLocal(sites.mandir, x, z); return Math.max(Math.abs(p.x), Math.abs(p.z)) < shrine.tiers[2][0]; };
 /** The rest shelter: a platform under a roof where people sit out the rain, and sing in the evening. */
 export const pati = { x: 19.4, z: -30.7, angle: N, w: 4.8, d: 2.2, floor: .42 };
 /** Stone steps down into the river. They fall .6 for every metre from `x` towards the water. */
@@ -205,7 +211,7 @@ export function shrineOpen(x, z) {
   for (const [a, b] of [[posts, posts], [posts, middle], [middle, posts]]) if (Math.abs(ax - a) < .3 && Math.abs(Math.abs(z) - b) < .3) return false; return true;
 }
 /** Solid things in the court. */
-export const courtBoxes = [nandi, bigBell, lampRack, trident, censer, spout, { ...pati }];
+export const courtBoxes = [nandi, bigBell, lampRack, trident, censer, spout, shoeStand, { ...pati }];
 
 // ── Ways ─────────────────────────────────────────────────────────────────────
 // Feet choose the ways here, not a ruler: each is a loose line that joins doors, water, work and company.
