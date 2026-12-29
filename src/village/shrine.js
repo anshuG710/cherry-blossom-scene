@@ -3,6 +3,7 @@
 // lie the court, the bull who waits outside, the bell, the lamp stand, a stone spout, a rest shelter and steps to the river.
 import { box, pipe, round, strand, paint, sign, timber, slab, turned, sweep, between, THREE, build, pot } from './build.js';
 import { tiledSlope, soffit, ridge } from '../joinery.js';
+import { nandiShape, SLAB } from './nandi.js';
 import { shrine, court, nandi, bigBell, lampRack, trident, censer, spout, pati, ghat } from './plan.js';
 
 const PI = Math.PI, H2 = PI / 2, G = court.rise, TOP = G + shrine.tiers[2][1], GOLD = '#d8a441', BRASS = '#b98a3c', IRON = '#34332f', STONE = '#d2ccbe';
@@ -57,11 +58,10 @@ function lion(c, x, y, z, side) {
   g('carved', ball(.15, .16, .15, S), 0, .74, .05); g('carved', ball(.09, .07, .09, S, 10), 0, .70, .17); g('paint', ball(.055, .025, .05, '#7d2a22', 8), 0, .665, .205); for (const q of [-1, 1]) { g('paint', ball(.022, .022, .014, '#e9e2cc', 7), q * .055, .78, .182); g('paint', ball(.010, .012, .008, '#1b1512', 6), q * .055, .78, .194); g('carved', ball(.035, .055, .02, S, 7), q * .12, .87, .06); }
   for (let i = 0; i < 16; i++) { const a = i / 16 * PI * 2; g('carved', ball(.046, .046, .06, S, 6), Math.cos(a) * .155, .73 + Math.sin(a) * .16, -.01); } g('carved', strand([[0, .2, -.32], [.03, .4, -.36], [0, .58, -.30], [.02, .66, -.24]], .03, S, 6));
 }
-/** The bull, lying where he can see his master. */
+/** The bull, lying where he can see his master, on a plinth of brick. */
+export const BULL = { y: .365 + SLAB * .94, scale: .94 };
 function bull(c, x, y, z) {
-  const g = group(c, x, y, z, PI), B = '#4a4742'; g('brick', slab(.92, .3, 1.7), 0, .15, 0); g('carved', slab(1.0, .07, 1.78, .95), 0, .33, 0);
-  g('carved', ball(.27, .23, .56, B, 14), 0, .58, -.12); g('carved', ball(.12, .13, .17, B, 10), 0, .80, .16); g('carved', ball(.17, .23, .22, B, 12), 0, .72, .38, 0, .5); g('carved', ball(.115, .12, .2, B, 12), 0, .94, .56, 0, .35); g('carved', ball(.075, .07, .06, B, 10), 0, .875, .71); g('gilt', strand([[-.11, 1.02, .5], [-.17, 1.12, .52], [-.13, 1.24, .55]], .022, GOLD, 6)); g('gilt', strand([[.11, 1.02, .5], [.17, 1.12, .52], [.13, 1.24, .55]], .022, GOLD, 6));
-  for (const q of [-1, 1]) { g('carved', ball(.07, .035, .035, B, 7), q * .16, .97, .5, 0, 0, q * .4); g('carved', ball(.07, .07, .24, B, 8), q * .2, .42, .33); g('carved', ball(.10, .13, .24, B, 8), q * .24, .47, -.36); g('paint', ball(.016, .02, .01, '#efe8d2', 6), q * .075, .965, .7); } g('carved', strand([[0, .62, -.66], [.12, .5, -.72], [.2, .4, -.55]], .02, B, 5)); g('gilt', paint(new THREE.TorusGeometry(.19, .014, 6, 22).rotateX(1.05), GOLD), 0, .72, .47); g('gilt', round([[.03, 0], [.045, .01], [.025, .06], [0, .07]], GOLD, 8), 0, .50, .60); g('paint', ball(.03, .05, .012, '#b03022', 8), 0, 1.0, .715, 0, -.5);
+  const g = group(c, x, y, z, PI); g('brick', slab(.92, .3, 1.7), 0, .15, 0); g('carved', slab(1.0, .07, 1.78, .95), 0, .33, 0); g('nandi', nandiShape().scale(BULL.scale, BULL.scale, BULL.scale), 0, BULL.y, 0);
 }
 /** What the god is worshipped as: the smooth dark stone on its base, the snake behind it, the pot that never quite empties. */
 function linga(c) {
@@ -87,7 +87,7 @@ export const HOOKS = { big: [bigBell.lx, G + 2.16, bigBell.lz], left: [-.62, TOP
 export const EAVES = [[4.22, G + 3.2, 17], [2.82, G + 6.13, 12], [1.7, G + 7.84, 7]];
 /** Oil lamps on chains under the gallery beam. */
 export const HANGING = [-1.36, 1.36].map(x => [x, TOP + 1.93, 2.3]);
-export const PLACES = { linga: [0, TOP, 0], lamp: [.82, TOP + .63, -.75], lamp2: [-.82, TOP + .63, -.75], pot: [0, TOP + 1.18, 0], censer: [censer.lx, G + 1.02, censer.lz], sill: [0, TOP, 1.5], nandi: [nandi.lx, G + .34, nandi.lz], spout: [spout.lx, G + .86, spout.lz - .28] };
+export const PLACES = { linga: [0, TOP, 0], lamp: [.82, TOP + .63, -.75], lamp2: [-.82, TOP + .63, -.75], pot: [0, TOP + 1.18, 0], censer: [censer.lx, G + 1.02, censer.lz], sill: [0, TOP, 1.5], nandi: [nandi.lx, G + BULL.y, nandi.lz], spout: [spout.lx, G + .86, spout.lz - .28] };
 
 export function mandir(c, f) {
   const [low, mid, high] = shrine.tiers, F = TOP, R = shrine.room, P = shrine.posts;

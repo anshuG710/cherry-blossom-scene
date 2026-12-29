@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { round, strand, paint, box } from './build.js';
-import { RACK_PLACES, HOOKS, EAVES, PLACES, HANGING } from './shrine.js';
+import { RACK_PLACES, HOOKS, EAVES, PLACES, HANGING, BULL } from './shrine.js';
+import { GARLAND } from './nandi.js';
 import { sites, spout, ghat, toWorld, doorOf } from './plan.js';
 import { hangBell } from './bells.js';
 import { ground, riverX, riverWidth } from '../landscape.js';
@@ -115,7 +116,7 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
 
   // Marigolds: what is hung up depends on how fresh the flowers are.
   const F = PLACES.linga[1], [nx, ny, nz] = PLACES.nandi, DOOR = F + 1.98, strings = [
-    Array.from({ length: 30 }, (_, i) => { const a = i / 30 * PI * 2; return [sin(a) * .185, F + .44 - .05 * cos(a), cos(a) * .185]; }), swag([-1.02, DOOR, 1.62], [0, DOOR + .02, 1.64], .2, 27), swag([0, DOOR + .02, 1.64], [1.02, DOOR, 1.62], .2, 27), Array.from({ length: 36 }, (_, i) => { const a = i / 36 * PI * 2; return [nx + sin(a) * .235, ny + .37 - cos(a) * .19, nz - .42 - cos(a) * .16]; }),
+    Array.from({ length: 30 }, (_, i) => { const a = i / 30 * PI * 2; return [sin(a) * .185, F + .44 - .05 * cos(a), cos(a) * .185]; }), swag([-1.02, DOOR, 1.62], [0, DOOR + .02, 1.64], .2, 27), swag([0, DOOR + .02, 1.64], [1.02, DOOR, 1.62], .2, 27), GARLAND.map(([x, y, z]) => [nx - x * BULL.scale, ny + y * BULL.scale, nz - z * BULL.scale]),
     swag([-1.0, DOOR, 1.62], [-1.04, DOOR - .75, 1.62], 0, 19), swag([1.0, DOOR, 1.62], [1.04, DOOR - .75, 1.62], 0, 19), swag([-2.86, F + 1.9, 3.12], [-1.12, F + 1.9, 3.12], .24, 44), swag([1.12, F + 1.9, 3.12], [2.86, F + 1.9, 3.12], .24, 44), Array.from({ length: 16 }, (_, i) => [sin(i * 2.4) * (.10 + .02 * i), F + .345, cos(i * 2.4) * (.10 + .02 * i)]), Array.from({ length: 14 }, (_, i) => [sin(i * 2.4) * (.04 + .035 * i), F + .085, 1.62 + cos(i * 2.4) * (.02 + .01 * i)]),
   ], heads = strings.flatMap((s, k) => s.map((p, i) => ({ p, k, tone: (i + k) % 9 === 0 ? '#a02a1e' : (Math.floor(i / 3) + k) % 2 ? '#e67d10' : '#f0a81c' }))), flower = bloom(), petal = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .85, emissive: '#2a1000', emissiveIntensity: .35 });
   const garland = new THREE.InstancedMesh(flower, petal, heads.length); garland.name = 'garlands'; const tone = new THREE.Color(); garland.frustumCulled = false; root.add(garland); let hung = -1;
