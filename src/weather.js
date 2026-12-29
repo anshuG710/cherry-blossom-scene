@@ -20,7 +20,7 @@ export function advancePetal(p, dt, time, strength, riverSpeed, surface, wind, f
     p.rest += dt;
     p.x += (surface.slope * riverSpeed * .9 + wind.x * .08) * dt;
     p.z += riverSpeed * .9 * dt;
-    p.y = .245;
+    p.y = (surface.level ?? .19) + .055;
     if (!surface.water) { p.state = 'ground'; p.y = surface.height; p.rest = 0; }
     return p.rest > 32;
   }

@@ -141,7 +141,8 @@ export function shelter(c, f) {
 }
 /** Steps into the water, for filling a pot, washing, and setting a lamp afloat. */
 export function steps(c) {
-  const n = Math.round((ghat.x - ghat.to) / .3), Z = ghat.half; for (let i = 0; i < n; i++) c.add('carved', slab(.32, .7, Z * 2, .86 + ((i * 7) % 5) * .05), -(i + .5) * .3, ghat.top - ghat.rise * (i + .5) - .35, 0); c.add('paving', slab(ghat.landing - ghat.x, .5, Z * 2 - .1), (ghat.landing - ghat.x) / 2, ghat.top - .25, 0);
+  const n = Math.round((ghat.x - ghat.foot) / .3), Z = ghat.half;                // the last few lie under water, for those who come to bathe
+  for (let i = 0; i < n; i++) c.add('carved', slab(.32, .7, Z * 2, .86 + ((i * 7) % 5) * .05), -(i + .5) * .3, ghat.top - ghat.rise * (i + .5) - .35, 0); c.add('paving', slab(ghat.landing - ghat.x, .5, Z * 2 - .1), (ghat.landing - ghat.x) / 2, ghat.top - .25, 0);
   for (const s of [-1, 1]) { const x1 = ghat.to - ghat.x, drop = x1 * ghat.fall; c.add('carved', paint(cut([[x1, drop - .7], [ghat.landing - ghat.x, -.7], [ghat.landing - ghat.x, .1], [.1, .1], [x1, drop + .22]], .24, '#ffffff').translate(0, 0, -.12), '#d8d3c8'), 0, ghat.top, s * (Z + .1)); c.add('carved', round([[.17, 0], [.15, .5], [.19, .54], [.12, .66], [.05, .76], [0, .78]], '#cfc9bc', 10), .35, ghat.top - .1, s * (Z + .1)); }
 }
 /** The spout: water from the spring through the mouth of a creature, into a basin that never runs over. */

@@ -1,16 +1,18 @@
 // What hands do at the temple and in the rest shelter: ringing, washing, offering, the circling lamps of the evening, clapping and
 // the songs. The same tools as every other pose (poses.js); the beat comes from bells.js, so hands, drum and cymbals agree.
-import { HIP, HEAD, HAND, TOOL, FOOT, ANKLE, lerp, sm, clamp } from './skeleton.js';
+import { SIZE, HIP, HEAD, HAND, TOOL, FOOT, ANKLE, lerp, sm, clamp } from './skeleton.js';
 import { POSES, LOADS, PALMS, put as hand, lean, look, span, beat, shaft, base, squat, kneel, balance } from './poses.js';
 import { BEAT, BAR, DRUM, CYMBAL } from './bells.js';
 import { BEAM, beamAt } from './hourbell.js';
 import { ropeGrip, loft, lampStops, diyas } from '../bellhill.js';
 
-const { sin, cos, abs, max, min, PI } = Math, UP = { twist: -1.2, flex: .1, out: .5, curl: .3, thumb: .2 }, tempo = (a, s) => beat(a.t + a.luck * s * 3, s), late = (a, step) => ((a.clock + .02) % step) / step;
+const { sin, cos, abs, max, min, floor, PI } = Math, UP = { twist: -1.2, flex: .1, out: .5, curl: .3, thumb: .2 }, tempo = (a, s) => beat(a.t + a.luck * s * 3, s), late = (a, step) => ((a.clock + .02) % step) / step;
 /** Palms together before the breast. */
 const palms = (P, y, z, gap = 0, k = 1) => { for (const i of [0, 1]) hand(P, i, (i ? 1 : -1) * (PALMS.x + gap), y, z, PALMS, k); };
 
-const shrine = POSES.pray, GRIPS = {};
+const shrine = POSES.pray, GRIPS = {}, WAS = new Float32Array(SIZE);
+/** Seconds: how long a bath goes round, when each of the three dips begins, and when the hands are filled. */
+export const DIP = { long: 22, at: [3.4, 6.8, 10.2], pours: 14 };
 Object.assign(POSES, {
   /** Before Shiva nobody claps: palms together, eyes shut, the forehead goes down to the thumbs. */
   pray(P, a) { if (a.p.at !== 'mandir') return shrine(P, a); base(P, a); const c = tempo(a, 11) * 11, bow = span(c, 6.2, 7.4, 9, 10.4); lean(P, .05 + bow * .34, .04 + bow * .12, 0, 0, 0, .3); P[HIP + 2] -= bow * .05; look(P, .20 + bow * .22, 0); const h = P[HIP + 1] - 1.03; palms(P, 1.36 + h - bow * .06, .25 + bow * .11); a.closed = max(a.closed, .85); balance(P, .8); },
@@ -24,6 +26,21 @@ Object.assign(POSES, {
   scoop(P, a) { squat(P, a); const c = tempo(a, 4.6), g = sm(c * 3.4) * sm((.86 - c) * 5); lean(P, .16 + .26 * g, .08 + .14 * g, 0, 0, 0, .1); look(P, .18 - .1 * g, 0); const y = lerp(.52, .20, g), z = lerp(.40, .58, g); for (const i of [0, 1]) hand(P, i, (i ? 1 : -1) * .085, y, z, { ...UP, out: .6 }); if (a.p.plan?.label === 'waking the temple') a.lay('gagri', 0, y + .12, z + .10, 0); else a.lay('leaflamp', 0, y + .035, z + .05, 0); },
   /** At the spout: hands into the water, then to the face. */
   wash(P, a) { base(P, a); const c = tempo(a, 3.6), g = sm((c - .52) * 8) * sm((.94 - c) * 9), rub = sin(a.t * 9) * .02 * (1 - g); lean(P, lerp(.44, .16, g), lerp(.22, .12, g), 0, 0, 0, .1); P[HIP + 1] -= .04; look(P, lerp(.14, .26, g), 0); for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * .045 + rub, lerp(.86, 1.50, g), lerp(.56, .30, g), { bend: lerp(0, -.3, g), twist: lerp(-1.0, -.4, g), flex: .2, out: .7, curl: .35, thumb: .2 }); } a.closed = max(a.closed, g); balance(P, 1); },
+  /** Dubki. Palms joined, a breath, and right under, three times over; the water wiped from the eyes; then both hands lift the river up to the light and let it run back. */
+  dubki(P, a) {
+    base(P, a); const c = a.since % DIP.long, wl = a.wl ?? 1.1, u = DIP.at.reduce((k, s) => max(k, span(c, s, s + .62, s + 1.35, s + 2.0)), 0), wipe = DIP.at.reduce((k, s) => max(k, span(c, s + 1.75, s + 2.05, s + 2.45, s + 2.85)), 0), t = c - DIP.pours, take = span(t, 0, .9, 1.3, 2.2), up = span(t, 1.3, 2.7, 5.2, 6.2), join = 1 - max(sm((t + .5) / .5) * (1 - sm((t - 6.0) / .8)), wipe);
+    lean(P, .05 + .04 * join - .10 * up + .20 * take, .04 + .10 * take - .05 * up, 0, 0, 0, .2); look(P, .16 * join - .30 * up + .22 * take + .10 * wipe, 0); const h = P[HIP + 1] - 1.03;
+    palms(P, 1.36 + h, .25, 0, join); for (const i of [0, 1]) { const q = i ? 1 : -1, rub = sin(a.t * 10) * .012; hand(P, i, q * .040 + rub, 1.735 + h, .16, { bend: -.3, twist: -.4, flex: .2, out: .7, curl: .30, thumb: .2 }, wipe); hand(P, i, q * .062, lerp(max(.80, wl - .06), 1.80, up) + h, lerp(.42, .36, up), { ...UP, out: .6 }, max(take, up)); }
+    // Under: the knees give, the back rounds, the forehead goes down to the joined hands.
+    if (u > .001) { WAS.set(P); squat(P, a); P[HIP + 1] -= .03; lean(P, .34, .20, 0, 0, 0, .2); look(P, .42, 0); palms(P, .74, .34); for (let i = 0; i < WAS.length; i++) P[i] = lerp(WAS[i], P[i], u); }
+    a.closed = max(a.closed, clamp(u * 2), wipe, join * sm(c / .8) * .85); a.lets = up * sm((t - 2.3) / .5); a.letsAt = lerp(wl, 1.72, up); a.puffed = u; balance(P, .8 * (1 - u));
+  },
+  /** Children: both arms through the water, and as much of it as possible at whoever stands there. */
+  splash(P, a) {
+    base(P, a); const n = floor(a.t / 2.3 + a.luck * 5), c = (a.t / 2.3 + a.luck * 5) % 1, wl = a.wl ?? 1.0, g = span(c, .04, .30, .34, .46), f = span(c, .36, .52, .60, .86), side = n % 2 ? 1 : -1, hop = span(c, .36, .48, .50, .66) * (n % 3 === 0 ? 1 : .3); lean(P, .12 + .30 * g - .08 * f, .06 + .10 * g, 0, side * (.38 * g - .30 * f), 0, .3); P[HIP + 1] -= .13 * g - .035 * hop; look(P, .10 * g - .10 * f, side * .1);
+    for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * .24 + side * .16 * (g - f), lerp(wl + .16, lerp(wl - .10, wl + .52, f), max(g, f)), lerp(.30, lerp(.16, .56, f), max(g, f)), { twist: lerp(.3, -.9, f), flex: .25, out: .8, curl: .22, thumb: .15 }); }
+    if (c > .40 && a.flung !== n && c < .6) { a.flung = n; a.fling = true; } a.smile = max(a.smile, .75); a.jaw = max(a.jaw ?? 0, f * .5); a.closed = max(a.closed, f * .5); balance(P, .8);
+  },
   clapping(P, a) { base(P, a); const b = late(a, BEAT * 2), k = 1 - max(0, 1 - min(b, 1 - b) * 4.2) ** 1.4, w = a.clock / BAR * PI * 2; P[HIP] += sin(w) * .02; lean(P, .02, .02, 0, sin(w) * .06, sin(w) * .03, .2); P[HEAD] += .03 + .05 * (1 - k); P[HEAD + 1] += sin(w * .5 + a.luck * 6) * .10; palms(P, 1.30, .29 - .03 * k, .11 * k); a.smile = max(a.smile, .3); },
   singing(P, a) { kneel(P, a); const b = late(a, BEAT * 4), k = 1 - max(0, 1 - min(b, 1 - b) * 5) ** 1.4, w = a.clock / BAR * PI * 2; lean(P, .02, .02, 0, sin(w * .5 + a.luck * 6) * .10, sin(w) * .05, .2); look(P, -.06 + .05 * (1 - k), sin(w * .25 + a.luck * 5) * .22, sin(w) * .04); palms(P, .74, .02 + .02 * (1 - k), .10 * k); },
   /** The drum lies across the lap: the left hand on the deep skin, the right on the bright one. */

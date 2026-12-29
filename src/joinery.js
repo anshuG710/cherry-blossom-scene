@@ -262,6 +262,10 @@ export function buildingMaterials() {
     stone: aged(scan('masonry', { color: tinted(1.25, 1.5, 1.7), size: 2.2, normal: 1.2, vertexColors: true }), 'stone', { dirt: .4, streak: .2, foot: .5, tint: '#41492c' }),
     lacquer: aged(painted('#94291a', { roughness: .72 }), 'lacquer', { dirt: .25, streak: .3, foot: .45, tint: '#4b2a22' }),
     black: aged(painted('#1d1a19', { roughness: .55 }), 'black', { dirt: .3, streak: .3, foot: .3, tint: '#6b6558' }),
+    // Fresh paint for what is painted anew every spring: the bridge. Vermilion, whatever colour a piece brings itself, and leaf gold.
+    vermilion: aged(painted('#c4391c', { roughness: .46 }), 'vermilion', { dirt: .16, streak: .2, foot: .22, tint: '#5e2a1c' }),
+    painted: aged(painted('#ffffff', { roughness: .52 }), 'painted', { dirt: .18, streak: .22, foot: .15, tint: '#5a4a36' }),
+    gold: new THREE.MeshStandardMaterial({ color: '#d9a437', metalness: .82, roughness: .30, vertexColors: true }),
     bronze: new THREE.MeshStandardMaterial({ color: '#5d6a52', metalness: .75, roughness: .48, vertexColors: true }),
     bamboo: aged(new THREE.MeshStandardMaterial({ color: '#8f8a52', roughness: .5, vertexColors: true }), 'bamboo', { dirt: .5, streak: .3, foot: .4, tint: '#5a5233' }),
     paper: new THREE.MeshStandardMaterial({ color: '#e9dfca', roughness: .9, emissive: '#ffb25c', emissiveIntensity: 0, vertexColors: true }),

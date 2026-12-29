@@ -21,6 +21,12 @@ export const faith = p => p.home === 'adhikari' ? 1 : p.home === 'okafor' || p.i
 /** Who serves today: the priest, or somebody of the family when he is ill or away. */
 export function keeper(w) { const able = q => q && !q.away && q.sick < .5; const own = w.people.find(q => q.job === 'priest'); return able(own) ? own : w.people.find(q => q.home === 'adhikari' && q !== own && q.age > 20 && able(q)) ?? null; }
 const serving = w => { const q = keeper(w); return q?.doing && q.at === 'mandir' ? q : null; };
+/** Is the river fit to stand in? Not when rain has brought it up, and not under lightning. */
+export const calmWater = w => w.climate.rain < .5 && w.climate.storm < .4 && w.climate.snowfall < .1 && (w.climate.high ?? 0) < .30;
+/** Who goes in: the devout from the first mild mornings to the first frost, everybody else once it is warm. Steps under water are nothing for a stick or wheels. */
+export const bathes = (w, p, much = 0) => !p.wheels && !p.cane && p.age > 6 && p.age < 82 && p.sick < .2 && p.health > .5 && p.bathed !== w.now.day && calmWater(w) && w.climate.temperature > (faith(p) > .6 ? 5 : 11) - much;
+/** The river at the temple steps: under three times, or splashing about where it is shallow. */
+export const dip = (p, min = 15) => p.age < 13 ? step('ghat', 'splash', min + 6, { act: 'splash', pose: 'splash' }) : step('ghat', 'bathe', min, { act: 'dubki', pose: 'dubki' });
 /** What someone asks for, or gives thanks for. Conversations pick this up later. */
 export function prayer(w, p) {
   const ill = w.people.find(q => q !== p && q.sick > .35 && (q.home === p.home || (w.bonds[[p.id, q.id].sort().join('+')] ?? 0) > .6)), f = Object.values(w.land.fields);
@@ -42,6 +48,12 @@ export const PUJA = {
   /** A plate to take along: marigolds if the house has any, a handful of rice or fruit, a wick. */
   thali: { done(w, p) { const m = w.market, f = take(m, p.home, 'flower', .1), food = has(m, p.home, 'fruit') > DIET.fruit * 6 ? 'fruit' : 'rice', plenty = has(m, p.home, food) > DIET[food] * 4, kg = plenty ? take(m, p.home, food, .14) : 0; p.carry = { good: f > .02 ? 'flower' : food, kg: f > .02 ? f : kg, kind: 'thali', own: true, also: f > .02 && kg ? { good: food, kg } : null }; } },
   purify: { done(w, p) { p.needs.clean = clamp(p.needs.clean + .06); p.needs.water = clamp(p.needs.water + .12); } },
+  // Dubki: wading in at the steps, three times right under, and then both hands full of water held up to the light and let go.
+  dubki: {
+    each(w, p) { p.needs.clean = clamp(p.needs.clean + .07); p.needs.fun = clamp(p.needs.fun + .012); p.dipped = w.t; return !calmWater(w); },
+    done(w, p) { const k = w.mandir; p.bathed = w.now.day; p.dipped = w.t; p.needs.clean = 1; p.needs.rest = clamp(p.needs.rest + .02); p.mood = clamp(p.mood + .012); k.bathed = (k.bathed ?? 0) + 1; if (w.climate.temperature < 9) w.note(p, 'The river was so cold this morning that I came up praying aloud.'); },
+  },
+  splash: { each(w, p) { p.needs.fun = clamp(p.needs.fun + .014); p.needs.clean = clamp(p.needs.clean + .04); p.dipped = w.t; return !calmWater(w); }, done(w, p) { p.bathed = w.now.day; } },
   ring: { done(w, p) { ring(w, p.id); p.needs.fun = clamp(p.needs.fun + .02); } },
   worship: { done(w, p) {
     const k = w.mandir, c = p.carry, q = serving(w); if (c?.kind === 'thali') { offer(w, c.good, c.kg); if (c.also) offer(w, c.also.good, c.also.kg); p.carry = null; } p.prayed = w.now.day; p.prayer = { ...prayer(w, p), t: w.t }; k.came++; k.today++;
@@ -98,16 +110,18 @@ export function service(w, p) {
 }
 
 // ── Everybody else ───────────────────────────────────────────────────────────
-const MORNING = 'morning prayers at the temple', EVENING = 'evening aarti at the temple', SINGING = 'singing in the rest shelter', STEPS = 'sitting on the temple steps';
+const MORNING = 'morning prayers at the temple', EVENING = 'evening aarti at the temple', SINGING = 'singing in the rest shelter', RIVER = 'bathing in the river', STEPS = 'sitting on the temple steps';
 /** What draws people here now. `now` holds what the caller has already worked out: h, bad, shift, off, child, H, front, alone. */
 export function worship(w, p, { h, bad, shift, off, child, H, front, alone, sells, wish }) {
   const k = w.mandir, day = w.now.day, f = faith(p), out = [], busy = shift && !off, wet = w.climate.rain > .3 || w.climate.storm > .4, near = p.wheels || p.cane, like = p.likes.includes('talk') ? 1.3 : .9, serves = keeper(w) === p;
   if (serves) return out; const plate = step(H, front, 2, { act: 'thali' }), bell = step('ghanta', 'bell', 1, { act: 'ring', pose: 'ring' }), sits = step('pethi', 'sit', 14, { need: { company: .006, fun: .003, rest: .0012 } });
   // Before the day's work. The devout every morning, others now and then, or when there is something to ask for.
   if (h > (child ? 6.8 : 5.2) && h < 9.6 && p.prayed !== day && f > .1 && !(child && !p.likes.includes('pray') && p.home !== 'adhikari')) {
-    const turn = (day + p.n) % (f > .6 ? 1 : f > .35 ? 2 : 6) === 0, asks = prayer(w, p), need = ['health', 'rain', 'debt', 'safety'].includes(asks.for) ? 1.1 : 0; if ((turn || need) && !sells) out.push(wish(2.5 + f * 4 + need + (w.now.rest ? .6 : 0) - (busy ? 1.6 : 0), MORNING, 'worship', plate, wet || near ? [] : step('hiti', 'drink', 1, { act: 'purify', pose: 'wash' }), bell,
+    const turn = (day + p.n) % (f > .6 ? 1 : f > .35 ? 2 : 6) === 0, asks = prayer(w, p), need = ['health', 'rain', 'debt', 'safety'].includes(asks.for) ? 1.1 : 0; if ((turn || need) && !sells) out.push(wish(2.5 + f * 4 + need + (w.now.rest ? .6 : 0) - (busy ? 1.6 : 0), MORNING, 'worship', plate, wet || near ? [] : bathes(w, p) && (f > .6 || (day + p.n) % 2) ? dip(p) : step('hiti', 'drink', 1, { act: 'purify', pose: 'wash' }), bell,
       near ? step('mandir', 'aarti', 4, { act: 'worship', pose: 'pray' }) : [step('mandir', 'pray', 4, { act: 'worship', pose: 'pray' }), step('mandir', 'round', 1, { loop: f > .7 ? 3 : 1, pose: 'pray' })], step('diyo', 'lamp', 2, { act: 'light', pose: 'offer' }), wet || near || busy ? [] : sits));
   }
+  // On a hot afternoon the same steps are simply the coolest place in the valley.
+  if (h > 11.5 && h < 17.4 && w.climate.temperature > 23.5 && bathes(w, p)) out.push(wish(1.5 + (w.climate.temperature - 23) * .22 + (1 - p.needs.fun) * 2.4 + (child ? .9 : 0) + (w.now.rest ? .6 : 0) - (busy ? 1.6 : 0) + (p.n % 5) * .12, RIVER, 'play', dip(p, 18), sits));
   if (k.held !== day && h > 17.25 && h < 18.35 && (f > 0 || (day + p.n) % 3 === 0)) out.push(wish(2.7 + f * 4.4 + alone * 1.6 + (w.now.rest ? .7 : 0) - (busy ? .6 : 0) - (child ? .8 : 0), EVENING, 'worship', h < 18 ? bell : [], step('mandir', 'aarti', 80, { act: 'attend', pose: 'stand' }),
     f > .3 && !near ? step('diyo', 'lamp', 2, { act: 'light', pose: 'offer' }) : [], w.dice.chance(.6) && !near ? step('pati', 'sing', 45, { act: 'sing', pose: p.id === 'bishaladhikari' ? 'madal' : 'singing' }) : wet ? [] : { ...sits, min: 34 }));
   if (k.held === day && h > 18.6 && h < SONGS - .2 && w.t - k.singing < 12) out.push(wish(2.1 + alone * 3.4 * like + (f > 0 ? .4 : .2), SINGING, 'social', dicey(w, p) ? step('pati', 'sing', 40, { act: 'sing', pose: p.id === 'bishaladhikari' ? 'madal' : 'singing' }) : step('pati', 'listen', 34, { need: { company: .007, fun: .006 } })));
@@ -120,7 +134,7 @@ const dicey = (w, p) => (p.n + w.now.day) % 3 > 0;
 /** Two feasts of the keepers' own, that the whole valley has come to share. */
 export function feast(w, p, f, { bad, child, H, front, wish }) {
   const k = w.mandir, near = p.wheels || p.cane, foul = bad > .6; if (foul && f.kind !== 'tihar') return null;
-  if (f.kind === 'shiva') return keeper(w) === p ? wish(9, f.name, 'worship', step('mandir', 'altar', 12, { act: 'bathe', pose: 'pour' }), step('pati', 'sing', 60, { act: 'sing', pose: 'jhyali' })) : wish(f.pull + faith(p) * 1.6 - (child ? 1 : 0), f.name, 'worship', step('ghanta', 'bell', 1, { act: 'ring', pose: 'ring' }), step('mandir', near ? 'aarti' : 'pray', 4, { act: 'worship', pose: 'pray' }), step('diyo', 'lamp', 2, { act: 'light', pose: 'offer' }), dicey(w, p) && !near ? step('pati', 'sing', 60, { act: 'sing', pose: p.id === 'bishaladhikari' ? 'madal' : 'singing' }) : step('pethi', 'sit', 50, { need: { company: .006, fun: .006 } }));
+  if (f.kind === 'shiva') return keeper(w) === p ? wish(9, f.name, 'worship', step('mandir', 'altar', 12, { act: 'bathe', pose: 'pour' }), step('pati', 'sing', 60, { act: 'sing', pose: 'jhyali' })) : wish(f.pull + faith(p) * 1.6 - (child ? 1 : 0), f.name, 'worship', bathes(w, p, 4) ? dip(p, 12) : [], step('ghanta', 'bell', 1, { act: 'ring', pose: 'ring' }), step('mandir', near ? 'aarti' : 'pray', 4, { act: 'worship', pose: 'pray' }), step('diyo', 'lamp', 2, { act: 'light', pose: 'offer' }), dicey(w, p) && !near ? step('pati', 'sing', 60, { act: 'sing', pose: p.id === 'bishaladhikari' ? 'madal' : 'singing' }) : step('pethi', 'sit', 50, { need: { company: .006, fun: .006 } }));
   if (child && p.age > 5) { if (foul) return null; const doors = w.homes.filter(o => o.id !== p.home && !o.far && k.sung?.[o.id] !== w.now.day && o.place !== 'store' && w.people.some(q => q.home === o.id && q.inside && q.at === o.place)).map(o => ({ o, d: Math.hypot(places()[o.place].gate.x - p.x, places()[o.place].gate.z - p.z) })).sort((a, b) => a.d - b.d).slice(0, 3); return doors.length ? wish(f.pull + 1.4, 'singing deusi from door to door', 'play', ...doors.map(({ o }) => step(o.place, 'door', 4, { act: 'deusi', arg: o.id, pose: 'clapping' }))) : null; }
   if (w.t - (k.doors[p.home] ?? -9999) > 600 && !w.people.some(q => q !== p && q.home === p.home && q.plan?.label === 'setting lamps by the door')) return wish(f.pull + 1.2, 'setting lamps by the door', 'errand', step(H, bad > .4 ? 'door' : front, 6, { act: 'doorLamps', pose: 'offer' }));          // under the eaves, if it snows
   if (foul) return null;
@@ -138,4 +152,4 @@ export function alms(w) {
   const m = w.market, s = m.stock.mandir ??= {}, days = h => Math.min(...['rice', 'veg'].map(g => has(m, h.id, g) / (DIET[g] * h.members.length))), poor = [...w.homes].sort((a, b) => days(a) - days(b))[0], gave = {}; for (const g of ['rice', 'fruit', 'milk']) if (s[g] > (g === 'rice' ? .25 : .1)) { gave[g] = take(m, 'mandir', g, 1e9); put(m, poor.id, g, gave[g]); }
   if (Object.keys(gave).length) { const q = w.people.find(p => p.home === poor.id && p.age > 16); w.mandir.alms = { to: poor.id, gave, day: w.now.day }; if (q) w.note(q, `Found ${listed(gave)} on the doorstep this morning. Nobody will say who left it.`); }
 }
-export { MORNING, EVENING, SINGING, STEPS };
+export { MORNING, EVENING, SINGING, STEPS, RIVER };

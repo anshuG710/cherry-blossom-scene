@@ -21,7 +21,7 @@ const ODDS = [
   { clear: 5, breezy: 2.2, cloudy: 2, mist: 1.8, shower: 1.4, rain: 1.2, storm: .8 },
   { clear: 4.4, breezy: 2, cloudy: 2.4, mist: .8, shower: .5, rain: .3, snow: 3, storm: 0 },
 ];
-export const newClimate = () => ({ front: 'clear', until: 1440 * 1.35, pinned: null, rain: 0, snowfall: 0, cloud: .15, mist: 0, wind: .35, storm: 0, temperature: 13, humidity: .6, wet: 0, snow: 0, dry: 0, warmth: 0, flash: 0, rained: 0 });
+export const newClimate = () => ({ front: 'clear', until: 1440 * 1.35, pinned: null, rain: 0, snowfall: 0, cloud: .15, mist: 0, wind: .35, storm: 0, temperature: 13, humidity: .6, wet: 0, snow: 0, dry: 0, warmth: 0, flash: 0, rained: 0, high: 0 });
 
 function nextFront(w, now, dice) {
   const odds = { ...ODDS[now.season] }; if (now.season === 1 && now.seasonDay < 2) { odds.rain *= 3; odds.shower *= 2; }
@@ -44,12 +44,16 @@ export function tickClimate(w, now, minutes, dice) {
   w.wet = clamp(w.wet + w.rain * .32 * hours + (w.snow > .05 && w.temperature > 1 ? .2 * hours : 0) - drying);
   w.snow = clamp(w.snow + w.snowfall * .13 * hours - Math.max(0, w.temperature - .5) * .012 * hours - w.rain * .03 * hours);
   w.dry = w.rain + w.snowfall > .3 ? towards(w.dry, 0, hours * .5) : w.dry + hours / 24; w.rained += (w.rain + w.snowfall) * hours;
+  // The river: every slope sheds its rain into it within the half hour, melting snow helps, and it takes the rest of the day to run off.
+  { const fed = clamp(1 - Math.exp(-w.rain / 3.2) + (w.snow > .1 && w.temperature > 2 ? .25 : 0)), now = w.high ?? 0; w.high = now + (fed - now) * (1 - Math.exp(-minutes / (fed > now ? 20 : 150))); if (w.high < .002) w.high = 0; }
   // Lightning: in a full storm about one flash every village quarter of an hour.
   w.flash = w.storm > .5 && dice.chance(1 - Math.exp(-minutes * .11 * w.storm)) ? dice.range(.4, 1) : 0;
   return w;
 }
 /** One word a neighbour would use. */
 export const sky = w => w.storm > .5 ? 'thunderstorm' : w.snowfall > .3 ? 'snow' : w.rain > 3 ? 'rain' : w.rain > .3 ? 'showers' : w.mist > .55 ? 'mist' : w.cloud > .65 ? 'overcast' : w.wind > .65 ? 'fresh wind' : w.cloud > .3 ? 'some cloud' : 'clear';
+/** What the river does, in a neighbour's words. */
+export const river = w => w.high > .8 ? 'in flood' : w.high > .45 ? 'high and brown' : w.high > .15 ? 'up a little' : 'low and clear';
 /** How unpleasant it is to be outdoors, 0–1. */
 export const harsh = w => clamp(w.rain / 7 + w.snowfall / 6 + w.storm * .6 + Math.max(0, 3 - w.temperature) * .03 + Math.max(0, w.temperature - 31) * .06);
 

@@ -5,13 +5,14 @@ import { clamp, smooth } from './random.js';
 import { places } from './spots.js';
 import { findPath } from './paths.js';
 import { across } from './rooms.js';
-import { hallOf, sites, taps, parkBenches } from './plan.js';
+import { hallOf, sites, taps, parkBenches, bath, onBath } from './plan.js';
 import { walkTogether, setLeg } from './steer.js';
 import { canWalk, clearWalk } from '../navigation.js';
 import { ACTS, WORK, whereToFish } from './jobs.js';
 import { DIET, DRY, GOODS, has, take, put, notch } from './market.js';
 import { spare, wants, pack, unpackTo, swap, haggle, warm, debtOf, repay, handful, listed, bondBetween } from './barter.js';
-import { stalls } from './plan.js';
+import { stalls, paddies } from './plan.js';
+import { placeNow } from './harvest.js';
 import { harsh } from './climate.js';
 import { HOURS, isChild, VOLUNTEERS } from './people.js';
 import { worship, feast, service, keeper, rounds } from './puja.js';
@@ -41,6 +42,8 @@ function straighten(p, out, gate) {
 /** All the points from where someone is to a spot: out through the door, along the ways, in through the next door. `exit` counts those up to the street. */
 export function route(p, at, spot) {
   if (spot.aloft != null) return { path: [{ x: spot.x, z: spot.z }], exit: 0 }; if (p.aloft == null && inTower(p.x, p.z)) { const [step, sill] = places().belltower.spots[0].through; return { path: [sill, step, ...route({ ...p, ...step, at: 'belltower', spot: -2, path: [] }, at, spot).path], exit: 0 }; }
+  // Out of the river one comes up the steps, wherever one is going then.
+  if (onBath(p.x, p.z)) { if (spot.bath) return { path: [{ x: spot.x, z: spot.z }], exit: 0 }; const dry = { x: bath.dry, z: p.z }; return { path: [dry, ...route({ ...p, ...dry, at: 'ghat', spot: -2, path: [] }, at, spot).path], exit: 0 }; }
   const t = places(), from = p.at && t[p.at], to = t[at], out = [], free = !from || !!p.path?.length, indoors = !free && from.indoor && !(p.spot >= 0 && from.spots[p.spot]?.out) && !(p.spot === -1 && !p.inside), hall = s => !s.front || s.open; let exit = 0;
   if (p.at === at && !free) { if (indoors && !spot.out) return { path: across(at, p, spot), exit }; if (!to.indoor) return { path: to.field ? [{ x: spot.x, z: spot.z }] : spot.through ? [...around(p, spot.through[0]), ...spot.through.slice(1), { x: spot.x, z: spot.z }] : around(p, spot, p.wheels), exit }; }
   if (indoors) { if (hall(from.site)) out.push(...across(p.at, p, hallOf(p.at))); out.push(from.gate); exit = out.length; }
@@ -54,7 +57,7 @@ export function route(p, at, spot) {
 }
 export function pace(w, p) {
   const urge = p.plan?.kind === 'alarm' ? 2.1 : p.plan?.kind === 'play' || (isChild(p) && p.age < 12 && p.needs.fun > .6 && !p.carry) ? 1.35 : 1, age = p.wheels ? .85 : p.age > 72 ? .62 : p.age > 60 ? .85 : p.age < 9 ? .85 : 1;
-  return 2.7 * age * urge * uphill(p) * (p.carry && p.carry.kg > 12 ? .82 : 1) * (1 - w.climate.snow * .3) * (w.climate.rain > .5 && !p.wheels ? 1.12 : 1) * (.8 + .2 * p.health);
+  return 2.7 * age * urge * uphill(p) * (p.carry && p.carry.kg > 12 ? .82 : 1) * (1 - w.climate.snow * .3) * (w.climate.rain > .5 && !p.wheels ? 1.12 : 1) * (.8 + .2 * p.health) * (onBath(p.x, p.z) ? .42 : 1);
 }
 
 // ── Finding a free spot ──────────────────────────────────────────────────────
@@ -104,7 +107,7 @@ function begin(w, p) {
 }
 function goTo(w, p, s, found) {
   mount(p, s, found.spot); const r = route(p, s.at, found.spot); p.exit = p.inside && p.at ? r.exit : 0; if (!p.exit && p.at !== s.at) { p.at = null; p.inside = false; } p.path = s.loop ? [...rounds(s.loop), ...r.path] : r.path; p.leg = null; p.stuck = 0; p.squeeze = 0; p.aside = null; p.toAt = s.at; p.toSpot = found.i; p.toX = found.spot.x; p.toZ = found.spot.z; p.toTurn = found.spot.turn; p.left = s.min; p.doing = false; p.talk = null;
-  p.toPose = s.pose ?? found.spot.pose; p.toHidden = !!found.spot.hidden || (s.hide ?? false); p.row = found.spot.row ? { ...found.spot.row, x: found.spot.x, z: found.spot.z, s: p.row?.at === s.at ? p.row.s : (p.n * .37) % 1, dir: 1, at: s.at } : null;
+  p.toPose = s.pose ?? found.spot.pose; p.toHidden = !!found.spot.hidden || (s.hide ?? false); p.row = found.spot.row ? { ...found.spot.row, x: found.spot.x, z: found.spot.z, s: p.row?.at === s.at ? p.row.s : (p.n * .37) % 1, dir: 1, at: s.at, lane: Math.max(0, found.i) } : null;
 }
 function finish(p) { leaveLine(p); p.deal = null; p.plan = null; p.path = []; p.leg = null; p.doing = false; p.row = null; }
 export function give(p, plan) { leaveLine(p); p.deal = null; p.plan = { ...plan, steps: plan.steps.map(s => ({ ...s })), i: 0 }; p.path = []; p.leg = null; p.doing = false; p.toAt = null; p.toSpot = null; }
@@ -117,7 +120,7 @@ function under(w, p, minutes) {
   if (p.hark && harking(w, p)) return false;                            // or for the bell of the hours
   if (p.pause > 0) { p.pause -= minutes; return false; } if (!p.plan) return false; if (!p.toAt && !p.doing) { if (!p.queue) begin(w, p); if (p.queue) { p.hidden = false; return wait(w, p); } if (!p.toAt) return false; }
   if (!p.doing) { p.hidden = false; return true; }
-  if (p.row) { const r = p.row; r.s += r.dir * minutes * .16 / r.length; if (r.s > 1) { r.s = 1; r.dir = -1; } if (r.s < 0) { r.s = 0; r.dir = 1; } p.x = r.x + r.dx * r.s * r.length; p.z = r.z + r.dz * r.s * r.length; p.turn = Math.atan2(r.dx * r.dir, r.dz * r.dir); }
+  if (p.row) { const to = placeNow(w, p); if (to) { const dx = to.x - p.x, dz = to.z - p.z, d = Math.hypot(dx, dz), go = d > 1e-4 ? Math.min(1, minutes * 2.2 / d) : 1; p.x += dx * go; p.z += dz * go; p.turn = to.turn; p.pose = to.pose; return false; } const r = p.row; r.s += r.dir * minutes * .16 / r.length; if (r.s > 1) { r.s = 1; r.dir = -1; } if (r.s < 0) { r.s = 0; r.dir = 1; } p.x = r.x + r.dx * r.s * r.length; p.z = r.z + r.dz * r.s * r.length; p.turn = Math.atan2(r.dx * r.dir, r.dz * r.dir); }
   return false;
 }
 function passed(p) { if (p.exit > 0 && !--p.exit) { p.at = null; p.inside = false; } }
@@ -203,7 +206,7 @@ export function decide(w, p) {
   const duty = bellDuty(w, p); if (duty) return duty;
   // Sleep: long at night, or a nap when worn out.
   // Nobody lies down hungry or thirsty: a night takes about a fifth of a meal and a third of a drink.
-  if (night && n.rest > .06) { if (n.food < .3) out.push(wish(13, 'a late bite before bed', 'eat', step(H, 'hearth', 18, { act: 'eat' }))); if (n.water < .4) out.push(wish(13.5, 'having a drink at home', 'drink', step(H, 'hearth', 5, { act: 'sip' }))); }
+  if (night) { if (n.food < (n.rest > .06 ? .3 : .15)) out.push(wish(13, 'a late bite before bed', 'eat', step(H, 'hearth', 18, { act: 'eat' }))); if (n.water < (n.rest > .06 ? .4 : .15)) out.push(wish(13.5, 'having a drink at home', 'drink', step(H, 'hearth', 5, { act: 'sip' }))); }
   if (night) out.push(wish(6 + (1 - n.rest) * 6, 'asleep', 'sleep', step(H, 'hearth', Math.max(20, Math.min(600, ((up - h + 24) % 24) * 60 + (p.n % 7) * 4)), { hide: true, need: { rest: 1 / 430 } }))); else if (n.rest < .2 || (p.age > 70 && h > 13 && h < 14.5 && n.rest < .75) || (h > 13 && h < 16 && siesta(p))) out.push(wish(4.8 + (1 - n.rest) * 3, 'having a nap', 'sleep', step(H, 'hearth', 50, { hide: true, need: { rest: 1 / 260 } })));
   // The noon bell brings everybody to the table, and the evening bell the children home.
   const noon = sinceBell(w, 'noon', h), dusk = sinceBell(w, 'evening', h), table = (noon !== null && noon < 1.4 && !(p.job === 'cook') || dusk !== null && dusk < 1.4) && n.food < .86 ? 2.2 : 0;
@@ -221,6 +224,8 @@ export function decide(w, p) {
   if (shift && !off && p.sick < .55) for (const t of WORK[p.job](w, p, crowd)) out.push({ ...t, score: t.score - faint + (p.job === 'pupil' ? 0 : 1.4) + (p.job === 'elder' ? -1 : 0), kind: 'work' });
   if (p.home === 'adhikari' && p.job !== 'priest' && p.age > 20 && keeper(w) === p) for (const t of service(w, p)) out.push({ ...t, kind: 'work' });          // the god does not wait for the priest to get well
   if (now.yearDay >= 5 && now.yearDay <= 7 && !child && p.age < 70 && !p.wheels && h > 7.5 && h < 16.5 && !['doctor', 'nurse', 'driver', 'rice', 'cook', 'shop'].includes(p.job) && !(p.job === 'teacher' && !now.rest)) for (const id in w.land.fields) if (w.land.fields[id].stage === 'flooded' && crowd(id) < 5) { out.push(wish(6.9 - crowd(id) * .1, 'planting rice with everyone (yui)', 'work', step(id, 'row', 80, { act: 'plant', pose: 'plant', need: { company: .002, fun: .0008 } }))); break; }
+  // And everyone cuts it together: nobody's rice waits for the next rain.
+  if (now.yearDay >= 14 && now.yearDay <= 20 && !child && p.age < 70 && !p.wheels && h > 7.5 && h < 16.8 && bad < .35 && !['doctor', 'nurse', 'driver', 'rice', 'cook', 'shop'].includes(p.job) && !(p.job === 'teacher' && !now.rest)) { const ripe = paddies.map(q => q.id).filter(id => w.land.fields[id].stage === 'ripe' && crowd(id) < 5).sort((a, b) => w.land.fields[b].work - w.land.fields[a].work || crowd(b) - crowd(a)); if (ripe.length) out.push(wish(6.9 - crowd(ripe[0]) * .1, 'bringing in the rice with everyone (yui)', 'work', step(ripe[0], 'row', 80, { act: 'reap', pose: 'scythe', need: { company: .002, fun: .0008 } }))); }
   // Every eighth day each home sends somebody with a spade: the canal carries everyone's light, so everyone keeps it clear.
   if (now.yearDay % 8 === 2 && w.works.plant.silt > .12 && !child && p.age < 70 && !p.wheels && h > 7.4 && h < 11.4 && w.climate.storm < .4 && !['doctor', 'nurse', 'driver', 'cook', 'shop', 'teacher'].includes(p.job)) { const there = crowd('intake:silt'), along = crowd('forebay:silt'), owed = w.works.plant.dues[p.home] ?? 0, one = w.people.some(q => q !== p && q.home === p.home && q.plan?.label === CANAL); if (there + along < 5) out.push(wish(6.3 + Math.min(1, owed * .4) - (one ? 1.2 : 0), CANAL, 'work', step(there < 3 ? 'intake' : 'forebay', 'silt', 75, { act: 'desilt', pose: 'fork', need: { company: .002, fun: .0006 } }))); }
   // Home.

@@ -18,6 +18,8 @@ export const shared = {
   uLampMap: { value: null }, uLamps: { value: 0 },             // every lantern in the valley, painted into one map
   uStir: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) }, uStirred: { value: 0 },   // rings on river and pond (river.js)
   uNoise: { value: null },                                      // light build: the value noise below, baked once
+  uFlood: { value: new THREE.Vector2() },                       // how far the river has risen, and how high its banks are still wet from it (metres)
+  uDeep: { value: new THREE.Vector4(.05, .16, .14, -1e4) }, uSilt: { value: new THREE.Vector4(.17, 1, 0, 0) },   // under water: its glow and where its surface is; what a metre of it takes away, and how strongly the sun comes through (under.js)
   uFire: { value: new THREE.Vector4() },                       // the open fire by the river: x y z and strength
   uRing: { value: new THREE.Vector4(0, 0, 0, .52) },           // the ring of stones around it: x, ground, z, radius
   uBodies: { value: Array.from({ length: 10 }, () => new THREE.Vector4()) },   // whoever stands in its light, as rounded rods: two ends each, the first with the radius
@@ -85,8 +87,17 @@ vec4 fogAt(vec3 look,float d){
  #endif
  return k<0.?mix(vec4(0.,0.,0.,1.),fogSlice(at,0.),clamp(d/(uFogReach.x*exp(1./uFogReach.z)),0.,1.)):mix(fogSlice(at,i),fogSlice(at,min(i+1.,last)),k-i);
 }
+// With the eye under water it is the water that lies between: it takes the light away within metres and glows itself, most from above and towards the sun.
+uniform vec4 uDeep,uSilt;
+bool isUnder(){return cameraPosition.y<uDeep.w;}
+vec4 waterHaze(vec3 look){
+ float d=length(look);vec3 dir=look/max(d,.001);float clear=exp(-d*uSilt.x),up=dir.y*.5+.5,low=max(0.,uDeep.w-cameraPosition.y-dir.y*min(d,3.)*.5);
+ vec3 bent=normalize(uSunDir+vec3(0.,1.1,0.));float sun=pow(clamp(dot(dir,bent)*.5+.5,0.,1.),9.)*uSilt.y;
+ return vec4(uDeep.rgb*(.34+.90*up*up+1.5*sun)*exp(-low*.32)*(1.-clear),clear);
+}
 /** What the air adds on the way to a point (rgb), and how much of the point still shows through (a). */
 vec4 hazeAt(vec3 look){
+ if(isUnder())return waterHaze(look);
  float d=length(look);vec3 dir=look/max(d,.001);
  float facing=pow(clamp(dot(dir,uSunDir)*.5+.5,0.,1.),7.),near=min(d,uFogReach.y)*uFogReach.w;
  vec3 air=mix(uHaze,uGlow,facing*uAir.w);float clear=exp(-pow(d*uAir.x,1.18)),rest=d-near;
@@ -232,7 +243,9 @@ void leafLight(vec3 p,vec3 n,vec3 through,vec3 open,float lit){
 `;
 export const leafUniforms = () => pick([...hazeUniforms, 'uYear', 'uSeason', 'uFlora', 'uLampMap', 'uLamps', 'uUplight', 'uFire', 'uRing', 'uBodies', 'uSun', 'uSky', 'uShade', 'uShadeAt', 'uTime', 'uWind', 'uWet', 'uNoise', 'uOpen']);
 export const leafEnd = '\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n';
-const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir', 'uFog', 'uFogGrid', 'uFogReach', 'uFogView', 'uGradeLow', 'uGradeHigh', 'uFrame'];
+/** The haze for a shader that may have named some of its uniforms already. */
+const hazeOnce = source => (source.includes('uniform vec3 uSunDir;') ? hazeGLSL.replace('uniform vec3 uSunDir;', '') : hazeGLSL).replace('uniform vec4 uDeep,uSilt;', source.includes('uniform vec4 uDeep;') ? 'uniform vec4 uSilt;' : 'uniform vec4 uDeep,uSilt;');
+const hazeUniforms = ['uHaze', 'uGlow', 'uAir', 'uSunDir', 'uFog', 'uFogGrid', 'uFogReach', 'uFogView', 'uGradeLow', 'uGradeHigh', 'uFrame', 'uDeep', 'uSilt'];
 const patched = new WeakSet();
 
 /** Add uniforms and source edits to a built-in material without losing earlier edits. */
@@ -274,10 +287,10 @@ export function addAtmosphere(root) {
       extend(material, 'haze', pick(hazeUniforms), shader => {
         // Air changes slowly across a wall or a meadow: phones work it out at the corners of each triangle.
         const corners = build.lite && lit && !material.userData.fineHaze && !shader.vertexShader.includes('hazeAt(');
-        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;' + (corners ? '\n#define CORNER_FOG\nvarying vec4 vAir;' + (shader.vertexShader.includes('uniform vec3 uSunDir;') ? hazeGLSL.replace('uniform vec3 uSunDir;', '') : hazeGLSL) : ''))
+        shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;' + (corners ? '\n#define CORNER_FOG\nvarying vec4 vAir;' + hazeOnce(shader.vertexShader) : ''))
           .replace('#include <fog_vertex>', 'vHaze=mvPosition.xyz;' + (corners ? 'vAir=hazeAt((vec4(vHaze,0.)*viewMatrix).xyz);' : ''));
         if (corners) shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vAir;');
-        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;' + (shader.fragmentShader.includes('uniform vec3 uSunDir;') ? hazeGLSL.replace('uniform vec3 uSunDir;', '') : hazeGLSL))
+        shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vHaze;' + hazeOnce(shader.fragmentShader))
           .replace('#include <tonemapping_fragment>', (corners ? 'gl_FragColor.rgb=gl_FragColor.rgb*vAir.a+vAir.rgb;' : 'gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,(vec4(vHaze,0.)*viewMatrix).xyz);') + '\n#include <tonemapping_fragment>')
           .replace('#include <fog_fragment>', '');
         if (build.lite && lit) lighten(shader);
@@ -306,7 +319,7 @@ export function translucent(material, amount, tint = '#ffffff') {
 
 // The valley floor of landscape.js in GLSL, so blades and pebbles can place themselves on the GPU. Every material that
 // uses it needs `terrain` among its uniforms: the terraces people cut into the slope.
-export const terrain = { uShaped: { get value() { return shapedMap ??= makeShapedMap(); } } };
+export const terrain = { uFlood: shared.uFlood, uShaped: { get value() { return shapedMap ??= makeShapedMap(); } } };
 let shapedMap = null;
 function makeShapedMap() {
   const half = new Uint16Array(shaped.length); for (let i = 0; i < half.length; i++) half[i] = THREE.DataUtils.toHalfFloat(shaped[i]);
@@ -323,7 +336,10 @@ float groundAt(vec2 p){vec2 q=(p-vec2(${SHAPED.x}.,${SHAPED.z}.))/${SHAPED.span}
  float bank=bankAt(p),rise=min(1.,max(0.,bank)*.35),wild=1.25+rolling(p)*.52+max(0.,-p.y-22.)*.033;
  if(p.y<${DAM[0].toFixed(2)}){float u=smoothstep(${(-DAM[0]).toFixed(2)},${(-DAM[1]).toFixed(2)},-p.y),a=wild-${HELD.toFixed(3)},b=.35-max(0.,bank-6.)*.17;float floorAt=.22+mix(rise*wild,${HELD.toFixed(3)}+rise*.5*(a+b+sqrt((a-b)*(a-b)+.08)),u);return p.y<${SHAPED.z}.?uplandAt(p,floorAt,bank):floorAt+made;}
  return .22+rise*wild+made;}
-float waterAt(float z){return z<${(weir.z + .2).toFixed(2)}?${weir.up.toFixed(3)}:${weir.down.toFixed(3)};}
+uniform vec2 uFlood;
+float lowWater(float z){return z<${(weir.z + .2).toFixed(2)}?${weir.up.toFixed(3)}:${weir.down.toFixed(3)};}
+float risen(float z,float by){return z<${(weir.z + .2).toFixed(2)}?by*.45:by;}
+float waterAt(float z){return lowWater(z)+risen(z,uFlood.x);}
 vec3 groundNormal(vec2 p){float h=groundAt(p);return normalize(vec3(h-groundAt(p+vec2(.3,0.)),.3,h-groundAt(p+vec2(0.,.3))));}
 `;
 // Painted ground plan (see land.js): r grass, g bare earth, b fallen petals. Covers x -64..64, z -76..52.

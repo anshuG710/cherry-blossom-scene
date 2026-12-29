@@ -35,8 +35,9 @@ export function openingOn(today, hour = null) {
   const goal = across(since + .02, 1, 0), golden = goldenHour(goal), at = hour === null ? .3 : (hour < golden ? hour + 24 : hour) / 24, day = clamp(Math.round(goal - at), 0, YEAR_DAYS - 1);
   const minutes = hour === null ? 0 : Math.round((((hour - goldenHour(day)) % 24 + 24) % 24) * 60); return { day, era, minutes, turn: goal / YEAR_DAYS, lead: goal - day - goldenHour(day) / 24 - minutes / DAY };
 }
-// The day on which each season looks most like itself: full blossom, high green rice, red maples, deep snow.
-const PEAK = { spring: [3, 10], summer: [6, 20], autumn: [10, 10], winter: [0, 20] };
+// The day on which each season looks most like itself: full blossom, high green rice, red maples, deep snow. Between summer and
+// autumn lie the two days on which everybody cuts the rice.
+const PEAK = { spring: [3, 10], summer: [6, 20], harvest: [8, 19], autumn: [10, 10], winter: [0, 20] };
 /** That day in the year that puts it nearest to `today`. */
 export function seasonDate(name, today) { const [month, date] = PEAK[name], y = today.getFullYear(); return [y - 1, y, y + 1].map(year => new Date(year, month, date)).sort((a, b) => Math.abs(a - today) - Math.abs(b - today))[0]; }
 /** Hours of sunrise and sunset at 36° north, so winter days are short and people go home earlier. */

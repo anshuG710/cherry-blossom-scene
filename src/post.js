@@ -84,7 +84,8 @@ export function makePost(renderer, scene, camera) {
   }
   const draw = (material, target) => { quad.material = material; renderer.setRenderTarget(target); renderer.render(stage, flat); };
   const sun = new THREE.Vector3(), ahead = new THREE.Vector3();
-  function render(time) {
+  /** `out` is where the finished picture goes; without it, on the screen. */
+  function render(time, out = null) {
     const shadows = renderer.shadowMap.autoUpdate;
     renderer.setRenderTarget(main); renderer.clear(); renderer.render(scene, camera);
     renderer.shadowMap.autoUpdate = false;
@@ -100,7 +101,7 @@ export function makePost(renderer, scene, camera) {
     if (visible * settings.rays > .001) { shaft.uniforms.sun.value.set(sun.x * .5 + .5, sun.y * .5 + .5, 1); draw(shaft, beams); comb.uniforms.map.value = beams.texture; draw(comb, rays); }
     const u = finish.uniforms; u.map.value = picture; u.bloom.value = settings.bloom; u.exposure.value = settings.exposure; u.saturation.value = settings.saturation; u.time.value = time; u.aoAmount.value = settings.ao; u.murk.value = settings.murk; u.grain.value = settings.grain;
     u.heat.value.w = 0; if (settings.heat?.strength > .02) { const { x, y, z, tall, strength } = settings.heat; ahead.set(x, y, z); const far = ahead.distanceTo(camera.position); ahead.project(camera); if (ahead.z < 1 && far < 30) { u.heat.value.set(ahead.x * .5 + .5, ahead.y * .5 + .5, tall / (2 * t * far), .035 * Math.min(1, strength)); u.heatFar.value = Math.max(.2, far - .45); } }
-    draw(finish, null); renderer.shadowMap.autoUpdate = shadows;
+    draw(finish, out); renderer.shadowMap.autoUpdate = shadows;
   }
   const spare = []; function scratch(i) { const m = mips[i]; spare[i] ||= half(); if (spare[i].width !== m.width || spare[i].height !== m.height) spare[i].setSize(m.width, m.height); return spare[i]; }
   return { render, setSize, settings, main, distanceAt };

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createWorld } from '../src/village/world.js';
 import { canWalk, onBridge, onPier } from '../src/navigation.js';
-import { siteAt, fieldAt, sites, toWorld } from '../src/village/plan.js';
+import { siteAt, fieldAt, onBath, sites, toWorld } from '../src/village/plan.js';
 import { across, openFloor } from '../src/village/rooms.js';
 import { walkTogether } from '../src/village/steer.js';
 import { fileAt, route } from '../src/village/minds.js';
@@ -31,9 +31,9 @@ const w = createWorld(7); w.climate.pinned = 'clear'; w.advance(1440 * 3 + 9.2 *
 let samples = 0, tight = 0, wet = 0, walls = 0, longest = 0, served = 0, stuck = 0, walkers = 0; const before = new Map();
 for (let i = 0; i < 4200; i++) {
   w.advance(.03); if (i % 8) continue; samples++; const seen = w.people.filter(p => !p.hidden && !p.away); for (const list of Object.values(w.lines ?? {})) { longest = Math.max(longest, list.length); assert(new Set(list).size === list.length); for (const id of list) assert(w.people.find(p => p.id === id).queue?.list === list, 'whoever is in line knows it'); }
-  for (const p of seen) { if (!onBridge(p.x, p.z) && !onPier(p.x, p.z) && Math.abs(p.x - riverX(p.z)) < riverWidth(p.z) - .05) wet++; if (p.go && !canWalk(p.x, p.z) && siteAt(p.x, p.z, -.3) && !openFloor(p.x, p.z) && !fieldAt(p.x, p.z, .3)) walls++; if (p.go) { walkers++; const q = before.get(p.id); if (q && q.go && Math.hypot(q.x - p.x, q.z - p.z) < .03) stuck++; } if (/^(stall|tea|store)/.test(p.toAt ?? '') && p.queue === null && p.doing) served++; before.set(p.id, { x: p.x, z: p.z, go: p.go }); }
+  for (const p of seen) { if (!onBridge(p.x, p.z) && !onPier(p.x, p.z) && !onBath(p.x, p.z) && Math.abs(p.x - riverX(p.z)) < riverWidth(p.z) - .05) wet++; if (p.go && !canWalk(p.x, p.z) && siteAt(p.x, p.z, -.3) && !openFloor(p.x, p.z) && !fieldAt(p.x, p.z, .3)) walls++; if (p.go) { walkers++; const q = before.get(p.id); if (q && q.go && Math.hypot(q.x - p.x, q.z - p.z) < .03) stuck++; } if (/^(stall|tea|store)/.test(p.toAt ?? '') && p.queue === null && p.doing) served++; before.set(p.id, { x: p.x, z: p.z, go: p.go }); }
   for (let a = 0; a < seen.length; a++) for (let b = a + 1; b < seen.length; b++) if (Math.hypot(seen[a].x - seen[b].x, seen[a].z - seen[b].z) < .36) tight++;
 }
-assert.equal(wet, 0, 'nobody steps into the river'); assert(tight <= samples * .02, `bodies overlap in ${tight} of ${samples} moments`); assert(walls < walkers * .02, `people keep out of the furniture (${walls} of ${walkers})`); assert(stuck < walkers * .06, `people get on with it (${stuck} of ${walkers} stood still on the way)`); assert(longest >= 2, 'there is a line at the market'); assert(served > 50, 'and it moves');
+assert.equal(wet, 0, 'nobody steps into the river but to bathe'); assert(tight <= samples * .02, `bodies overlap in ${tight} of ${samples} moments`); assert(walls < walkers * .02, `people keep out of the furniture (${walls} of ${walkers})`); assert(stuck < walkers * .06, `people get on with it (${stuck} of ${walkers} stood still on the way)`); assert(longest >= 2, 'there is a line at the market'); assert(served > 50, 'and it moves');
 assert(fileAt('tapE', 'drink').length > 3 && fileAt('store', 'buyer').length > 3, 'there is room to wait');
 console.log(`Village bodies: ${samples} moments of market morning, ${tight} overlaps, lines of up to ${longest}; walkers, visitor, doors and furniture verified.`);

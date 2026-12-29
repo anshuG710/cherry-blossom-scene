@@ -5,6 +5,7 @@
 import { canWalk, clearWalk, onBridge, onPier } from '../navigation.js';
 import { riverX, riverWidth } from '../landscape.js';
 import { findPath } from './paths.js';
+import { onBath } from './plan.js';
 import { openFloor } from './rooms.js';
 import { clamp } from './random.js';
 
@@ -48,7 +49,7 @@ function squeeze(from, n, max) {
 // ── Where feet may go ────────────────────────────────────────────────────────
 /** Open ground, a clear bit of floor indoors, or a hand's breadth either side of a leg that leads through a doorway or into a field. */
 function allowed(p, x, z) {
-  if (canWalk(x, z)) return true; if (Math.abs(x - riverX(z)) < riverWidth(z) + .1 && !onBridge(x, z) && !onPier(x, z)) return false; if (openFloor(x, z)) return true;
+  if (canWalk(x, z)) return true; if (Math.abs(x - riverX(z)) < riverWidth(z) + .1 && !onBridge(x, z) && !onPier(x, z) && !onBath(x, z)) return false; if (openFloor(x, z)) return true;
   const to = p.path[0], a = p.leg; if (!to || !a?.through) return false; const dx = to.x - a.x, dz = to.z - a.z, l = dx * dx + dz * dz || 1, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / l); return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) < .34;
 }
 /** Remember where a leg starts, and whether it leads where feet do not usually go. */

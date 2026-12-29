@@ -10,6 +10,7 @@ import { places } from './spots.js';
 import { sites, paddies, plots, called } from './plan.js';
 import { start } from './plant.js';
 import { PUJA, service } from './puja.js';
+import { workOn } from './harvest.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const task = (score, label, ...steps) => ({ score, label, steps: steps.flat() });
@@ -24,20 +25,20 @@ const tooled = w => .55 + .45 * clamp(w.toolkit);
 /** Clear whatever is in the water's way, then go to the panel. */
 const revive = w => [...(w.wild.debris > .4 ? [step('intake', 'rack', 40, { act: 'rack', pose: 'hoe' })] : []), ...(w.works.plant.fine > .3 ? [step('forebay', 'rack', 24, { act: 'leafrack', pose: 'hoe' })] : []), step('hydro', 'meter', 12, { act: 'restart', pose: 'reach' })];
 /** Person-hours needed for one field. */
-const HOURS = { plough: 2.6, plant: 4.2, weed: 1.5, reap: 4.4, sow: 1.2, pick: 1.8, dress: .5 };
+const HOURS = { plough: 2.6, plant: 4.2, weed: 1.5, reap: 7.5, sow: 1.2, pick: 1.8, dress: .5 };
 const labour = (w, s, p, dt, hours) => dt / 60 / hours * tooled(w) * (p.age > 64 || p.age < 16 ? .6 : 1) * (.6 + .4 * p.needs.rest);
 
 export const ACTS = {
   ...PUJA,
   // Fields
   plough: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'fallow' && f.stage !== 'stubble') return true; f.work += labour(w, s, p, dt, HOURS.plough); f.weeds = Math.max(.03, f.weeds - dt * .004); w.toolkit -= dt * .00006; if (f.work >= 1) { f.stage = f.kind === 'paddy' ? 'ploughed' : 'bed'; f.work = 0; f.om = clamp(f.om + .02); return true; } } },
-  plant: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'flooded') return true; f.work += labour(w, s, p, dt, HOURS.plant); if (f.work >= 1) { Object.assign(f, { stage: 'growing', crop: 'rice', grow: 0, health: 1, work: 0, pests: 0 }); return true; } } },
+  plant: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'flooded') return true; if (workOn(w, p, s, labour(w, s, p, dt, HOURS.plant))) { Object.assign(f, { stage: 'growing', crop: 'rice', grow: 0, health: 1, work: 0, pests: 0 }); return true; } } },
   sow: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'bed') return true; f.work += labour(w, s, p, dt, HOURS.sow); if (f.work >= 1) { const crop = nextCrop(s.at, w.now.yearDay, w.now.year); if (crop) Object.assign(f, { stage: 'growing', crop, grow: 0, health: 1, pests: 0 }); f.work = 0; return true; } } },
   weed: { each(w, p, s, dt) { const f = field(w, s); f.weeds = Math.max(.02, f.weeds - labour(w, s, p, dt, HOURS.weed) * .8); w.toolkit -= dt * .00003; return f.weeds <= .04; } },
   water: { each(w, p, s, dt) { const f = field(w, s), litres = Math.min(dt * 9, w.works.pond * 1000); w.works.pond -= litres / 1000; f.moist = clamp(f.moist + litres / f.area / 14); return f.moist > .85; } },
-  reap: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'ripe') return true; f.work += labour(w, s, p, dt, HOURS.reap); w.toolkit -= dt * .00005; if (f.work >= 1) { const kg = standing(f); f.stage = 'racked'; f.rack = kg; f.dry = 0; f.work = 0; w.herd.hay += kg * .8; w.land.compost.raw += kg * .25; w.market.made.paddy = (w.market.made.paddy ?? 0) + kg; return true; } } },
+  reap: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'ripe') return true; w.toolkit -= dt * .00005; if (workOn(w, p, s, labour(w, s, p, dt, HOURS.reap))) { const kg = standing(f); f.stage = 'racked'; f.rack = f.top = kg; f.dry = 0; f.work = 0; w.herd.hay += kg * .8; w.land.compost.raw += kg * .25; w.market.made.paddy = (w.market.made.paddy ?? 0) + kg; return true; } } },
   thresh: { done(w, p, s) { const f = field(w, s), kg = Math.min(f.rack, 34); f.rack -= kg; if (kg > .1) p.carry = { good: 'paddy', kg, kind: 'cart' }; if (f.rack < .5) Object.assign(f, { stage: 'stubble', crop: null, rack: 0, grow: 0 }); } },
-  pick: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'ripe') return true; f.work += labour(w, s, p, dt, HOURS.pick); }, done(w, p, s) { const f = field(w, s); if (f.stage !== 'ripe') return; const all = standing(f), kg = Math.min(26, all * Math.min(1, f.work), all - (f.taken ?? 0)); f.taken = (f.taken ?? 0) + kg; const good = f.crop === 'soy' ? 'soy' : 'veg'; if (kg > .1) p.carry = { good, kg, kind: 'crate' }; w.market.made[good] = (w.market.made[good] ?? 0) + kg; if (f.taken >= all * .96) { w.land.compost.raw += all * .3; Object.assign(f, { stage: 'fallow', crop: null, grow: 0, taken: 0, work: 0 }); } } },
+  pick: { each(w, p, s, dt) { const f = field(w, s); if (f.stage !== 'ripe') return true; return workOn(w, p, s, labour(w, s, p, dt, HOURS.pick)) && p.left < s.min - 6; }, done(w, p, s) { const f = field(w, s); if (f.stage !== 'ripe') return; const all = standing(f), kg = Math.min(26, all * Math.min(1, f.work), all - (f.taken ?? 0)); f.taken = (f.taken ?? 0) + kg; const good = f.crop === 'soy' ? 'soy' : 'veg'; if (kg > .1) p.carry = { good, kg, kind: 'crate' }; w.market.made[good] = (w.market.made[good] ?? 0) + kg; if (f.taken >= all * .96) { w.land.compost.raw += all * .3; Object.assign(f, { stage: 'fallow', crop: null, grow: 0, taken: 0, work: 0 }); } } },
   dress: { done(w, p, s) { const f = field(w, s), kg = p.carry?.kg ?? 0; p.carry = null; f.om = clamp(f.om + kg / f.area * .32); f.n = clamp(f.n + kg / f.area * .3); f.fed = w.now.day; } },
   fork: { done(w, p) { const kg = Math.min(70, w.land.compost.mature); w.land.compost.mature -= kg; p.carry = { good: 'compost', kg, kind: 'cart' }; } },
   turn: { each(w, p, s, dt) { w.land.compost.turned = clamp(w.land.compost.turned + dt * .012); return w.land.compost.turned > .97; } },
@@ -137,8 +138,8 @@ export const WORK = {
     const { land, now, herd, works, market: m } = w, y = now.yearDay, out = [];
     for (const { id } of paddies) {
       const f = land.fields[id], busy = crowd(id), keen = f.work > 0 ? .8 : 0, less = busy * .5 + (busy > 3 ? 9 : 0);
-      if (f.stage === 'racked' && f.dry >= 1) out.push(task(8 - less, 'threshing and carrying in the rice', step(id, 'row', 26, { act: 'thresh', pose: 'scythe' }), step('kura', 'load', 6, { act: 'deliver' })));
-      if (f.stage === 'ripe') out.push(task(7.4 + keen - less, 'cutting rice', step(id, 'row', 70, { act: 'reap', pose: 'scythe' })));
+      if (f.stage === 'racked' && f.dry >= 1) out.push(task(8 - less, 'threshing and carrying in the rice', step(id, 'row', 26, { act: 'thresh', pose: 'rack' }), step('kura', 'load', 6, { act: 'deliver' })));
+      if (f.stage === 'ripe') out.push(task(7.4 + keen - (busy > 4 ? 9 : busy * .1), 'cutting rice', step(id, 'row', 70, { act: 'reap', pose: 'scythe' })));
       if (f.stage === 'flooded' && y >= 4) out.push(task(7 + keen - less * .4, 'planting out rice', step(id, 'row', 70, { act: 'plant', pose: 'plant' })));
       if ((f.stage === 'fallow' || f.stage === 'stubble') && y < 9 && y >= 1) { if (f.om < .7 && f.fed < now.day - 12 && land.compost.mature > 60) out.push(task(6.6 - less, 'spreading compost', step('compost', 'work', 8, { act: 'fork', pose: 'fork' }), step(id, 'row', 14, { act: 'dress', pose: 'sow' }))); out.push(task(6 + keen - less, 'turning the paddy', step(id, 'row', 70, { act: 'plough', pose: 'hoe' }))); }
       if (f.stage === 'growing' && f.weeds > .3 && f.grow < .8) out.push(task(4 + f.weeds * 2.4 - less, 'weeding between the rows', step(id, 'row', 50, { act: 'weed', pose: 'plant' })));

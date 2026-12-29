@@ -32,8 +32,8 @@ export function makeHours(world, show, { flowing = true } = {}) {
     skip(days) { release(); held = null; trip = { minutes: days * 1440, done: 0, at: 0, length: 2.5 + days * .7, hour: null }; state.flowing = true; say(); },
     /** Which hour has the light of this moment on another day of the year. */
     hourAt(turn) { return held === null ? (world.now.hour + (world.t - world.now.t) / 60 + 24) % 24 : hourOf(held, turn); },
-    /** The village has just been moved to another day, at `hour`: the light somebody chose stays, or the clock goes on from there. */
-    landed(hour) { trip = null; shown = -9; if (held !== null) { state.flowing = false; world.hold = hour; show(held, 0); } say(); },
+    /** The village has just been moved to another day, at `hour`: the light somebody chose stays (unless they were `moved` to another hour as well), or the clock goes on from there. */
+    landed(hour, moved = false) { trip = null; shown = -9; if (moved && held !== null) held = lightAt(hour, world.now.turn).day; if (held !== null) { state.flowing = false; world.hold = hour; show(held, 0); } say(); },
     update(dt) {
       if (trip) { trip.at += dt; const u = clamp(trip.at / trip.length), e = u * u * (3 - 2 * u), goal = trip.minutes * e; world.advance(Math.max(0, goal - trip.done)); trip.done = goal; if (u >= 1) { const { hour } = trip; trip = null; if (hour !== null) { state.flowing = false; world.hold = hour; } say(); } }
       else world.advance(dt * MINUTES);

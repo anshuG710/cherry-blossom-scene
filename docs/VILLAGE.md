@@ -17,6 +17,8 @@ Forty-five people, twelve households, nine rice paddies, a market without money,
 - **Listen in.** Stand near two people and read what they say above their heads. *Subtitles for the villagers* under **Tune** turns the words off.
 - **Swap things.** There is no money. Catch fish (**Listen**, then **Fish**), walk up to a stall and offer them for vegetables, tea, honey or marigolds. The keeper says what they think of the deal, and is kinder to a familiar face.
 - **Visit the temple.** In its court five buttons appear: ring the bell, light a lamp, offer flowers, pray, and by the river steps float a lamp. The same rules hold as for the villagers: a lamp burns the temple's oil, and marigolds have to come from somebody's garden. To pray or to offer flowers you go up to the door and kneel there; what you bring stays lying on the sill.
+- **Bathe in the river** (*dubki*) at the temple steps, next to whoever else is there. The visitor goes down the steps, joins hands and dips three times, and the camera goes under with them.
+- **Watch television at home.** The set in the old inn shows the village as it is at that moment. `broadcast.js` scores what is worth seeing: people hard at work before people on their way, the river when it is high, the bell on the hour.
 - **Time** runs by itself: a day takes 48 minutes and a year 32 days, eight to a season. Picking an hour runs the village forward to it, chores and all, and holds the light there until you let time go again.
 - **The hour bell** (*toki no kane*, 時の鐘) hangs in a tower on the hill beside Fuji and strikes the village hour, one to twelve. The bell at six gets people up, the one at twelve sends them to eat, and the one at six in the evening calls the children home and closes the shop. Those who are outdoors stop and look up; the old ones fold their hands. From nine in the evening until six it keeps still. **Tune** changes all of that, and the village follows: with the first bell at eight, it sleeps until eight.
 - **The bell keepers**, Seiji and Nagi Tokita, live in the lodge at the foot of the bell hill. Seiji has the watch until one in the afternoon, Nagi from two until the last bell. Before each hour one of them goes in at the door of the tower, climbs the ladder to the loft and draws the beam back by its rope; between two bells they sweep the terrace, eat a lunch box or look out over the valley. When neither can be there, because of a storm or an illness, the bell strikes all the same.
@@ -27,7 +29,7 @@ Forty-five people, twelve households, nine rice paddies, a market without money,
 - **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `steer.js`.
 - **Every visit opens on today's date**, on a clear morning, in the season it really is. The date then counts on faster than outside: a village day covers about a week of spring and two weeks of winter.
 - **Small seasons.** The *Today* tab names which of the seventy-two it is, in Japanese and English, and how far the year has come.
-- **Season** in the dock moves the valley to 10 April, 20 July, 10 November or 20 January, or back to today. Hour, light, weather and friendships stay as they are. Only that day's file is fetched, and `world.become()` changes the village in place (`src/village/seasons.js`).
+- **Season** in the dock moves the valley to 10 April, 20 July, 19 September (the rice harvest), 10 November or 20 January, or back to today. Hour, light, weather and friendships stay as they are. Only that day's file is fetched, and `world.become()` changes the village in place (`src/village/seasons.js`).
 - Friendships, what people have learned, and what the visitor carries and owes are remembered in the visitor's own browser. Fields, stores and weather start each visit as they are on that date.
 
 ## How it is put together
@@ -55,6 +57,7 @@ plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, 
 | `people.js`, `minds.js`, `jobs.js` | Who lives here; how they choose (each wish is scored from needs, habits, weather, friends and what the village lacks, and the best one wins); and the work itself. A plan is a chain of steps, each one *walk there → do it → next*. Fire, storms and sickness can break the chain |
 | `paths.js`, `navigation.js` | A* over a cost grid. Made paths are cheap, tall grass is dear, and wheelchairs keep to ways they can roll on |
 | `steer.js` | Bodies that make room. Everyone is an upright capsule; each walker picks the velocity closest to the one they want that touches nobody and trusts the other to do half the work (optimal reciprocal collision avoidance). People keep left, stand aside, look for another way when held up, and queue |
+| `harvest.js` | Who works which lane of a field, and how far each lane has come. The picture lets the rice fall behind that line and the people stand at it, so every stalk goes down in front of a sickle. Then it is bound into stooks, hung on two racks to dry, threshed and carried in |
 | `soil.js` | Moisture, nitrogen, weeds and insects for every field; compost and straw go back in |
 | `market.js` | Goods by the kilo in stores, pantries, carts and arms. What each good is worth is counted in rice and moves with how much of it there is. Money exists only for the bus trade with the town, in one common purse |
 | `barter.js`, `guest.js` | Swapping: what a home can spare against what it lacks, the talk about the price, kinder rates for friends and for the hungry, and favours that are owed and paid back. `guest.js` does the same for the visitor |
@@ -74,6 +77,7 @@ Some of the loops that come out of this:
 - Pond → sluice → channel → paddies → frogs → fewer insects → more rice. Shut the sluice and no rice is planted.
 - Paddy → rack → barn → mill (needs power) → shop → pantry → supper → scraps → compost → field.
 - Drains → reed bed → river → fish. Neglected reeds cost the river its clarity.
+- Rain → every slope sheds it within the half hour → the river rises by up to 36 cm, brown and fast → nobody bathes → it runs off over the rest of the day.
 - River → weir → canal → turbine → homes, shops and street lamps. Silt and leaves cut the flow, so on every eighth day each home sends somebody with a spade; a home that never does is asked about it. What nobody uses heats the drying rack for the fish. When the battery runs flat, the least needed lamps go out first, the clinic last.
 - River → sweetfish and trout → a rod → supper, the fish stall or the drying rack → swapped for vegetables. No catch, no fish stall that morning.
 - Farm → basket → stall → another family's pantry → a favour owed → a friendship.
@@ -158,6 +162,8 @@ Assumptions, made to fit a year into 32 days:
 - Prices, wages and incidence of illness are plausible, not surveyed. The clinic is a story element, not medical advice.
 - The valley is Japanese and stays so. The temple, the haat and Maya's tea stall came with the Adhikari family, who moved here from Nepal and keep the temple: Hari the priest, Maya, Bishal the weaver, Sita and little Asmi.
 - The old Japanese hours were counted from nine down to four. The bell here counts as a visitor would, one to twelve, and strikes the full hour only.
+- The river rises within minutes and falls within hours, because a day here lasts 48 minutes. The height is chosen so that paths and the hearth by the water stay dry.
+- Bathing at the ghat came with the temple. People go in when the river is calm and the air is mild; the devout go in when it is cooler; nobody does in frost, storm or high water.
 - Diyas belong to Nepal and India, not to a Japanese bell tower. Here the Tokitas took them over from the Adhikaris' temple.
 - Barter is a choice for this valley, not a claim about how Nepal or Japan trades today. Worth is counted in rice, as it once was in both.
 - The village is invented. Its architecture borrows from several regions of Japan and from the Kathmandu valley, and its people are nobody in particular.
@@ -176,7 +182,7 @@ A new kind of object needs a line in `models.json` (triangles for near and far, 
 
 The village as it stands on each morning of the year is lived through beforehand by `node scripts/village/bake-year.mjs` and kept in `src/assets/real/year/`; a visitor fetches only today's, about 70 KB. Run it again after changing how the village lives.
 
-`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river, that no store goes below zero and nothing is made or lost in a swap, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. A market morning is checked moment by moment for people walking through each other; eight evenings at the temple, nine days of talk and the hour bell have tests of their own. The sounds are listened to with a stand-in for the browser's audio that refuses whatever the real one would refuse.
+`npm test` runs the village for a year, a minute at a time, without a browser. It checks that every place can be reached, that nobody walks on the river (bathers at the temple steps stand in it), that no store goes below zero and nothing is made or lost in a swap, that the paddies pass through all their stages, and that drought, rain, dark days and fire have the consequences they should. A market morning is checked moment by moment for people walking through each other; eight evenings at the temple, nine days of talk and the hour bell have tests of their own. The sounds are listened to with a stand-in for the browser's audio that refuses whatever the real one would refuse.
 
 It also measures the bodies of whoever is about in the morning, at noon and in the evening. Feet that bear weight must not slide or sink, hips must lie on their seats, nobody may jump, hover, or walk through anybody else or the furniture, and the fisher on the pier must sit on the deck with both hands on the rod.
 

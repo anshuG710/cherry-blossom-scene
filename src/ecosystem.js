@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { build } from './performance.js';
 import { fuse, footShadow } from './lite.js';
-import { ground, riverX, riverWidth } from './landscape.js';
+import { ground, riverX, riverWidth, waterAt } from './landscape.js';
 import { daylight, sampleWind } from './weather.js';
 import { straw } from './places.js';
 import { herd, makeDeer, stepDeer, takeCover } from './herd.js';
@@ -13,7 +13,7 @@ export function fishPosition(time, index) {
   const phase = time * .12 + index * 1.37;
   const z = -6 + Math.sin(phase) * 16 + index * 1.1;
   return new THREE.Vector3(riverX(z) + Math.sin(phase * 1.6 + index) * riverWidth(z) * .48,
-    -.22 + Math.sin(phase * 2) * .06, z);
+    waterAt(z) - .41 + Math.sin(phase * 2) * .06, z);
 }
 
 // A koi seen from above: rounded back, tapering tail, veil-like fins. The shader makes it swim. (koi.js has the one for close by.)

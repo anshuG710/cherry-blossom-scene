@@ -1,6 +1,6 @@
 // The two waters one can fish: the river, which flows, and the irrigation pond, which stands and rises and falls with what
 // the fields take from it. Whoever swims, floats or wades asks here how far the edge is, how high the water and how deep.
-import { riverX, riverWidth, riverSlope, waterAt } from './landscape.js';
+import { riverX, riverWidth, riverSlope, waterAt, lowWater } from './landscape.js';
 import { pond, pondReach } from './village/plan.js';
 import { REACHES, RIVER } from './village/shoals.js';
 
@@ -9,7 +9,7 @@ export const RIVERSIDE = {
   id: 'river', name: 'the river', drift: .05,
   /** Metres to the water's edge: below zero on the water. */
   edge: (x, z) => Math.abs(x - riverX(z)) - riverWidth(z), level: (x, z) => waterAt(z),
-  bed: (x, z) => waterAt(z) + .03 - 1.18 * (1 - Math.min(1, Math.abs(x - riverX(z)) / riverWidth(z)) ** 2.6),
+  bed: (x, z) => lowWater(z) + .03 - 1.18 * (1 - Math.min(1, Math.abs(x - riverX(z)) / riverWidth(z)) ** 2.6),
   inside(p, margin = .45) { const w = riverWidth(p.z) - margin, x = riverX(p.z); p.x = Math.min(x + w, Math.max(x - w, p.x)); return p; },
   /** Which way a fish faces to hold its place. */
   upstream: z => Math.atan2(-riverSlope(z), -1), reach: z => RIVER.reduce((a, b) => Math.abs(REACHES[a].z - z) < Math.abs(REACHES[b].z - z) ? a : b),

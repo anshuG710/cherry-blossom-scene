@@ -113,7 +113,7 @@ const liteValley = `
   if(worn>.01)ground=mix(ground,texture2D(soilC,p/2.2).rgb*vec3(1.10,1.0,.86),worn);
   if(gravel>.01)ground=mix(ground,texture2D(shingleC,p/1.9).rgb,gravel);
   float lap=smoothstep(.75,.02,bank+(fine-.5)*.25),hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.05+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
-  damp=max(lap,uWet*.85);ground*=mix(1.,.50,damp);
+  lap=max(lap,smoothstep(.17,.03,vWorld.y-lowWater(p.y)-risen(p.y,uFlood.y)+(fine-.5)*.10)*step(bank,4.)*smoothstep(.0,.04,uFlood.y));damp=max(lap,uWet*.85);ground*=mix(1.,.50,damp);
   float fallen=clamp(plan.b*(.18+1.05*smoothstep(.22,.78,mid*.5+fine*.32+tiny.g*.18)),0.,1.)*uPetals;
   if(fallen>.01){vec4 petals=petalScatter(p,fallen);ground=mix(ground,mix(petals.rgb,vec3(.55,.20,.05)*petals.g*1.6,step(uYear.x,.4))*mix(1.,.86,damp),petals.a*(1.-puddle*.4));}
   ground*=1.-.55*puddle;bumps=(vec2(tiny.r,tiny.g)-.5)*.26*f7+(vec2(close.r,close.g)-.5)*.10*f3;splatRough=1.;
@@ -172,7 +172,7 @@ function valleyMaterial(assets) {
         // The waterline stays dark and slick; rain spreads that everywhere and fills the hollows of the path.
         float lap=smoothstep(.75,.02,bank+(fine-.5)*.25);
         float hollow=smoothstep(.56,.80,1.-mid*.62-fine*.30+worn*.05+gravel*.1);puddle=uWet*hollow*smoothstep(.45,1.,uWet)*(1.-smoothstep(.0,.4,-bank))*(.35+.65*max(worn,.25));
-        float damp=max(lap,uWet*.85);
+        lap=max(lap,smoothstep(.17,.03,vWorld.y-lowWater(p.y)-risen(p.y,uFlood.y)+(fine-.5)*.10)*step(bank,4.)*smoothstep(.0,.04,uFlood.y));float damp=max(lap,uWet*.85);                          // what a flood has only just let go of is as dark as the edge itself
         float drift=smoothstep(.22,.78,vnoise(p*.55+31.)*.5+vnoise(p*1.9+3.)*.32+vnoise(p*6.1)*.18);vec4 petals=petalScatter(p,clamp(plan.b*(.18+1.05*drift),0.,1.)*uPetals);
         ground*=mix(1.,.50,damp);ground=mix(ground,mix(petals.rgb,vec3(.55,.20,.05)*petals.g*1.6,step(uYear.x,.4))*mix(1.,.86,damp),petals.a*(1.-puddle*.4));
         splatRough=mix(splatRough,.42,damp*.7);splatRough=mix(splatRough,.65,petals.a*(1.-damp));

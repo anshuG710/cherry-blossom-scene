@@ -76,7 +76,7 @@ input[type=range]:disabled{opacity:.5}
 /* Seasons stay behind one button at every width: three rows of choices would fill the screen from side to side. */
 .fold{position:relative}.fold .pick-open{display:inline-flex}.fold.open .choices{display:flex}.fold .pick-open[aria-expanded=true]{color:var(--petal)}
 .fold .choices{display:none;position:absolute;left:50%;bottom:calc(100% + 16px);transform:translateX(-50%);width:max-content;max-width:calc(100vw - 24px);padding:6px;border:1px solid var(--line);border-radius:28px;background:var(--sheet);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
-.fold .choices button{flex-direction:column;gap:3px;height:54px;min-width:62px;padding:0 8px;font-size:10.5px}.fold .choices button span{max-width:none;margin:0;opacity:1}
+.fold .choices button{flex-direction:column;gap:3px;height:54px;min-width:min(62px,calc((100vw - 50px)/6));padding:0 min(8px,1vw);font-size:10.5px}.fold .choices button span{max-width:none;margin:0;opacity:1}
 .controls{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px 30px;width:min(860px,calc(100vw - 32px));padding:22px 26px 20px;border:1px solid var(--line);border-radius:24px;background:var(--sheet);backdrop-filter:blur(26px) saturate(1.2);-webkit-backdrop-filter:blur(26px) saturate(1.2);box-shadow:0 18px 60px #0b161647;animation:sheet .32s ease both}
 @keyframes sheet{from{opacity:0;transform:translateY(12px)}}
 .dock.collapsed .controls{display:none}
@@ -161,6 +161,11 @@ button[aria-checked=true] .toggle{background:#d98d9c}button[aria-checked=true] .
 .explore-tools button,#say-bar{pointer-events:auto}.explore-tools button{white-space:nowrap}#temple-tools:not([hidden]){display:contents}#temple-tools button[hidden]{display:none}.at-temple #fish-toggle:not([aria-pressed=true]),.at-temple #fire-toggle:not([aria-pressed=true]),.at-temple #benches-toggle{display:none}
 .explore-tools button[aria-pressed=true]{background:#fff4e0eb;color:var(--ink)}
 #walk-status{font-size:12px;max-width:430px;padding:8px 14px;border-radius:16px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}#walk-status:empty{display:none}
+/* On the sofa there is nothing to do but watch. */
+.at-home :is(#home-toggle,#fish-toggle,#fire-toggle,#sit-toggle,#benches-toggle,#dive-toggle,#walk-toggle,#look-toggle,#walk-status,#temple-tools,#photo-open,#company,#reticle,#jump-button,.name-tag,.said:not(.own)){display:none!important}
+.at-home :is(.brand,#avatar-tools){transition:opacity .5s}.at-set :is(.brand,#avatar-tools){opacity:0;visibility:hidden;transition:opacity .5s,visibility 0s .5s}
+/* In the river there is one thing to do at a time. */
+.bathing :is(#home-toggle,#fish-toggle,#fire-toggle,#sit-toggle,#benches-toggle,#walk-status),.diving :is(#home-toggle,#fish-toggle,#fire-toggle,#sit-toggle,#benches-toggle,#walk-toggle,#walk-status){display:none}
 #walk-pad{position:fixed;left:var(--edge);bottom:max(26px,env(safe-area-inset-bottom));z-index:4;display:flex;flex-direction:column;align-items:center;width:150px;gap:8px;touch-action:none}
 #walk-pad small{font-size:10px;text-align:center;text-shadow:0 1px 4px #14231b}
 #joystick{position:relative;width:116px;height:116px;border-radius:50%;background:var(--glass);border:1px solid #fff4e04d;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);touch-action:none;display:grid;place-items:center;user-select:none}
