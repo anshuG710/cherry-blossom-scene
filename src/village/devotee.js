@@ -11,6 +11,8 @@ import { ring, lightLamp, offer, floatLamp, keeper, prayer, RACK } from './puja.
 import { leafLamp, handful, propMaterials } from './props.js';
 import { PLACES } from './shrine.js';
 import { glide } from '../springs.js';
+import { fist, WRIST } from '../tackle.js';
+import { build } from '../performance.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), first = p => p.name.split(' ')[0];
 const LONG = { ring: 2.6, light: 2.7, offer: 10.2, pray: 8.4, float: 4.4 }, NAMES = { ring: 'Ring the bell', light: 'Light a lamp', offer: 'Offer flowers', pray: 'Pray', float: 'Float a lamp' };
@@ -54,6 +56,8 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
   const T = village.temple, group = document.createElement('span'), buttons = {}; group.id = 'temple-tools'; group.hidden = true; tools.insertBefore(group, tools.querySelector('#walk-status'));
   for (const kind in NAMES) { const b = document.createElement('button'); b.type = 'button'; b.textContent = NAMES[kind]; b.dataset.temple = kind; b.addEventListener('click', () => ask(kind)); group.append(b); buttons[kind] = b; }
   const wrists = [V(), V()], want = [V(), V()], hands = [new THREE.Quaternion(), new THREE.Quaternion()], spot0 = V(), a = V(), rest = s => V(s * .23, .92, .07), cup = leafLamp(); cup.visible = false;
+  // The right hand closed round the bell rope, thumb up; `GRASP` is where the middle of its grip is, seen from the wrist.
+  const UPRIGHT = new THREE.Quaternion().setFromAxisAngle(V(1), -Math.PI / 2), GRASP = WRIST(-1).applyQuaternion(UPRIGHT).negate(), closed = new THREE.Mesh(fist(-1, .0135), avatar.skin), palm = V(); closed.quaternion.copy(UPRIGHT); closed.castShadow = !build.lite; closed.visible = false; closed.name = 'hand on the rope'; avatar.root.add(closed);
   // Three handfuls take turns, so that what was laid down before stays lying while the next is brought.
   const brought = [0, 1, 2].map(() => { const m = new THREE.Mesh(handful('petals'), propMaterials().material); m.name = 'offering'; m.visible = false; m.userData.laid = -1e9; return m; }), eye = { p: V(), t: V(), v: V(), w: V(), side: 1 }, b = V(), b2 = V(), a4 = new THREE.Quaternion(); let steer = false, turnOf = 0;
   let act = null, going = null, shown = null, since = 0, turnSum = 0, last = null; const now = { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, both: 0, step: 0 };
@@ -68,7 +72,7 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
     };
     if (down || Math.hypot(s.x - p.x, s.z - p.z) < .2) start(); else if (walking.goTo(s, start)) { going = kind; say(''); } else say('Come a little closer first.');
   }
-  function stop() { const next = act?.next; if (act?.item && !act.done) act.item.visible = false; act = shown = null; steer = false; T.held.length = 0; cup.visible = false; avatar.grip(false); return next; }
+  function stop() { const next = act?.next; if (act?.item && !act.done) act.item.visible = false; act = shown = null; steer = false; T.held.length = 0; T.big.guest = null; closed.visible = false; cup.visible = false; avatar.grip(false); return next; }
   // ── Under the eaves ──
   // From behind and above, the roof hides whoever kneels at the door. So the camera comes down to the head of the stairs, on the side
   // it is on already unless somebody stands in the way there, and looks in between the two middle posts. A hand on the picture stops it.
@@ -99,8 +103,8 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
       if (!act) return; if (!on || Math.hypot(p.x - spot0.x, p.z - spot0.z) > .08) { stop(); return; }
       if (low(act.kind)) { const near = Math.min(1, dt * 6), x = (act.spot.x - p.x) * near, z = (act.spot.z - p.z) * near; p.x += x; p.z += z; spot0.x += x; spot0.z += z; }      // the last hand's breadth
       act.t += dt; const { kind, t, spot } = act, L = LONG[kind], k = smooth(0, .7, t) * (1 - smooth(L - .6, L, t)), root = avatar.root; root.rotation.y += Math.atan2(Math.sin(spot.turn - root.rotation.y), Math.cos(spot.turn - root.rotation.y)) * Math.min(1, dt * 9); root.updateWorldMatrix(true, false);
-      const was = low(kind) ? { ...now } : null; Object.assign(now, { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, both: 0 }); want.forEach((w, i) => w.copy(rest(i ? 1 : -1))); let open = [HANG[0], HANG[1]], fist = false; T.held.length = 0; cup.visible = false; const say1 = line => { if (line) say(line); };
-      if (kind === 'ring') { const e = T.big.end; if (e) { T.root.localToWorld(a.lerpVectors(T.big.neck, e, .42)); root.worldToLocal(a); a.y -= .02; a.z -= .03; want[0].lerp(a, k); } now.nod = -.12 * k; now.lean = .10 * k; now.twist = .12 * k; T.big.guest = k > .6; if (!act.done && t > MOMENT.ring) { act.done = true; const line = devote(world, kind); say1(muted() ? 'The bell swings, but nature sounds are off. The leaf button at the top turns them on.' : line); } fist = k > .55; }
+      const was = low(kind) ? { ...now } : null; Object.assign(now, { kneel: 0, lean: 0, twist: 0, tilt: 0, nod: 0, look: 0, sway: 0, brace: 0, both: 0 }); want.forEach((w, i) => w.copy(rest(i ? 1 : -1))); let open = [HANG[0], HANG[1]], bare = false; T.held.length = 0; cup.visible = false; const say1 = line => { if (line) say(line); };
+      if (kind === 'ring') { const e = T.big.end; if (e) { T.root.localToWorld(a.lerpVectors(T.big.neck, e, .42)); root.worldToLocal(a); want[0].lerp(a.sub(GRASP), k); } now.nod = -.12 * k; now.lean = .10 * k; now.twist = .12 * k; if (!act.done && t > MOMENT.ring) { act.done = true; const line = devote(world, kind); say1(muted() ? 'The bell swings, but nature sounds are off. The leaf button at the top turns them on.' : line); } act.near ||= wrists[0].distanceTo(a) < .07; bare = k > .55 && act.near; }
       else if (kind === 'light') { want[0].lerp(V(-.12, 1.12 + .06 * k, .47), k); want[1].lerp(V(.08, 1.08, .36), k * .8); open = [GIVE[0], GIVE[1]]; now.lean = .18 * k; now.nod = .16 * k; if (!act.done && t > .3) { root.localToWorld(a.set(-.10, 1.19 + .06 * k, .60)); T.held.push(a.clone()); } if (!act.done && t > MOMENT.light) { act.done = true; say1(devote(world, kind)); } }
       else if (kind === 'float') { const down = smooth(.4, 1.4, t) * (1 - smooth(L - 1.1, L - .1, t)); now.kneel = .62 * down; now.lean = .62 * down + .1 * k; now.nod = .12 * k; const y = 1.02 - .52 * down; want[0].lerp(V(-.09, y, .44 + .10 * down), k); want[1].lerp(V(.09, y, .44 + .10 * down), k); open = GIVE; if (!act.done) { root.localToWorld(cup.position.set(0, y + .035, .60 + .10 * down)); cup.visible = k > .3; if (cup.visible) T.held.push(cup.position.clone().setY(cup.position.y + .035)); if (t > MOMENT.float) { act.done = true; cup.visible = false; say1(devote(world, kind)); } } }
       else {
@@ -116,7 +120,9 @@ export function makeDevotee({ world, village, avatar, walking, say, begin, tools
       }
       wrists.forEach((w, i) => w.lerp(want[i], 1 - Math.exp(-dt * 11))); const firm = act.firm ?? clamp(k * 1.3), follow = low(kind) ? 1 - Math.exp(-dt * 12) : 1; for (const i of [0, 1]) hands[i].slerp(a4.copy(HANG[i]).slerp(open[i], firm), follow);
       if (act.item) { const m = act.item, l = toLocal(sites.mandir, spot.x, spot.z), laid = smooth(2.5, MOMENT.offer, t); m.visible = t > .45; view(l.x * .62 + eye.side * .17 + (turnOf % 3 - 1) * .10, .078, 1.66, b); m.position.copy(root.localToWorld(a.addVectors(wrists[0], wrists[1]).multiplyScalar(.5).add(b2.set(0, .035, .11)))).lerp(b, laid); m.scale.setScalar(smooth(.4, .8, t)); }
-      avatar.angle(now, wrists, kind === 'float' ? (x, z) => Math.min(.06, floor(x, z)) : floor, hands, 0); avatar.grip([fist, false]); shown = { palm: Math.max(0, PALMS.findIndex(p => p[0] === open[0])), firm, bare: fist }; if (low(kind)) look(dt); if (t >= L) { const next = stop(); if (next) ask(next); }
+      const short = avatar.angle(now, wrists, kind === 'float' ? (x, z) => Math.min(.06, floor(x, z)) : floor, hands, 0); avatar.grip([bare, false]);
+      // The rope goes where the hand really is, also when the arm is too short for where it wants to be.
+      closed.visible = bare; closed.position.copy(wrists[0]).add(short[0]).add(GRASP); T.big.guest = bare ? root.localToWorld(palm.copy(closed.position)) : null; shown = { palm: Math.max(0, PALMS.findIndex(p => p[0] === open[0])), firm, bare }; if (low(kind)) look(dt); if (t >= L) { const next = stop(); if (next) ask(next); }
     },
   };
 }
