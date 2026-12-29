@@ -6,6 +6,7 @@ import { tube, hand } from './tackle.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const CARRY = [.416, .452, .372];                             // the wrists of whoever carries the tub: to the side, below the shoulders, ahead
 const SEAT = .60;                                              // hip height when seated on bench.js's slats
 // Joint order in creatures.json.
 const PELVIS = 0, CHEST = 1, NECK = 2, HEAD = 3, side = s => s < 0 ? 0 : 1;
@@ -51,7 +52,7 @@ export function makeListener(bench, look = {}) {
     const end = reach(start, ankle, thigh, shin, pole.set(s * open, up, 1), 4 + i, 6 + i, legDirs[i]); bones[8 + i].position.copy(end); turn(bones[8 + i].quaternion, pitch, s * .10, 0);
   }
   function arm(s, wrist, out, hand) {
-    const i = side(s), from = onTorso(10 + i), g = acting.g > 0 && !(busy && !api.free) && !(s > 0 && api.load) ? acting.g * gesture(s, from) : 0;
+    const i = side(s), from = onTorso(10 + i), g = acting.g > 0 && !(busy && !api.free) && !api.load ? acting.g * gesture(s, from) : 0;
     if (g > 0) { wrist = V(0, 0, 0).copy(wrist).lerp(raised.wrist, g); out = lerp(out, raised.out, g); hand = qB.copy(hand).slerp(raised.hand, g); }
     const end = reach(from, wrist, upper, fore, pole.set(s * out, -.35, -1), 10 + i, 12 + i, armDirs[i]); bones[14 + i].position.copy(end); bones[14 + i].quaternion.copy(hand); return end;
   }
@@ -109,20 +110,21 @@ export function makeListener(bench, look = {}) {
       arm(s, wrist, lerp(1.1, .75, lower), hand);
     }
   }
-  let stride = 0; const api = { root, update, walk, lounge, live, attend, act, onStep: null, load: false, free: false, palm: V(0, 0, 0), get acting() { return acting.kind; } };
+  let stride = 0; const api = { root, update, walk, lounge, live, attend, act, onStep: null, load: false, free: false, palms: [V(0, 0, 0), V(0, 0, 0)], get acting() { return acting.kind; } };
   /** `moving` from 0, standing, to 1, a full stride; `run` from 0 to 1; `air`, metres above the ground in a jump. */
   function walk(seconds, moving, run = 0, air = 0) {
     const pace = Number(moving), count = Math.floor(seconds * 8.4 / Math.PI + .1); if (pace && !air && count !== stride) api.onStep?.(); stride = count;
     headphones.visible = false; if (shade) shade.position.y = .05 - air;
     const phase = seconds * 8.4, swing = Math.sin(phase) * pace, idle = performance.now() * .001, up = smooth(air / .30), still = 1 - pace, haste = run * pace;
     hip.set(Math.sin(phase) * .012 * pace, lerp(1.045, 1.012 - Math.abs(Math.sin(phase)) * .030 + .012 - haste * .035, pace), 0); turn(qPelvis, 0, -swing * .10, Math.cos(phase) * .03 * pace);
-    turn(qTorso, .055 * pace + .12 * haste, swing * (.12 + .06 * haste), 0); turn(qHead, .01 + Math.sin(idle * .6) * .02 * still - .06 * haste, Math.sin(idle * .37) * .16 * still, 0); manners(); trunk(Math.sin(idle * 1.5) * .009, 0);
+    // Behind a full tub one leans back a little, and keeps still from the waist up.
+    const laden = Number(api.load); turn(qTorso, (.055 * pace + .12 * haste) * (1 - .6 * laden) - .085 * laden, swing * (.12 + .06 * haste) * (1 - .8 * laden), 0); turn(qHead, .01 + Math.sin(idle * .6) * .02 * still - .06 * haste, Math.sin(idle * .37) * .16 * still, 0); manners(); trunk(Math.sin(idle * 1.5) * .009, 0);
     for (const s of [-1, 1]) {
       const a = phase + (s < 0 ? 0 : Math.PI), z = Math.sin(a) * (.36 + .13 * haste) * pace, forward = Math.max(0, Math.cos(a)) * pace, back = Math.max(0, -Math.sin(a)) * pace;
       // In the air the feet come up under the body, one a little before the other.
       leg(s, goal.set(s * lerp(.115, .085, pace), .128 + forward * (.135 + .09 * haste) + back * (.075 + .12 * haste) + up * (s < 0 ? .20 : .13), z - .02 * pace + up * (s < 0 ? .10 : -.13)), (back * (.62 + .35 * haste) - Math.max(0, Math.sin(a)) * .30 * pace) * (1 - .4 * forward) + up * .38);
-      const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s));       // A full pail hangs still at the side; only the free arm swings.
-      if (s > 0 && api.load) { api.palm.copy(arm(s, V(shoulder.x + .105, shoulder.y - .575 + Math.abs(swing) * .008, shoulder.z + .03 + w * .035), .30, turn(new THREE.Quaternion()))); continue; }
+      const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s));       // The tub before the belly takes both arms.
+      if (laden) { api.palms[side(s)].copy(arm(s, V(s * CARRY[0], shoulder.y - CARRY[1] + Math.abs(swing) * .008, CARRY[2]), .75, turn(new THREE.Quaternion()))); continue; }
       arm(s, V(shoulder.x + s * (.062 + up * .16), shoulder.y - .60 + Math.max(0, w) * .10 + haste * .20 + up * .13, shoulder.z + .055 + w * (.27 + .06 * haste) + haste * .10), .35, turn(new THREE.Quaternion(), -w * .55 - .1 * pace - .7 * haste, 0, 0));
     }
   }

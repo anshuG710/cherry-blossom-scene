@@ -47,14 +47,18 @@ export const koiGeometry = () => fishGeometry({
   },
 });
 
-/** `kind` per instance: variety, seed, how hard it swims. */
-export function koiMaterial() {
+/** In a tub fins are laid close: `p` is where a point of one would be in open water. */
+export const foldGLSL = 'vec3 folded(vec3 p){vec2 at=abs(p.xy),least=vec2(.075,.100);return vec3(sign(p.xy)*mix(at,least+(at-least)*.28,step(least,at)),p.z);}';
+/** `kind` per instance: variety, seed, how hard it swims. With `kept`, `curl` says how it is bent to go round in a tub, as in trout.js. */
+export function koiMaterial(kept = false) {
   const material = new THREE.MeshStandardMaterial({ roughness: .24, metalness: .04, side: THREE.DoubleSide });
-  return extend(material, 'fine koi', { uTime: shared.uTime }, shader => {
+  return extend(material, kept ? 'kept koi' : 'fine koi', { uTime: shared.uTime }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 kind,part;uniform float uTime;varying vec3 vScale,vPart;varying vec2 vKind;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vScale=position;vPart=part;vKind=kind.xy;float along=.46-position.z;transformed.x+=sin(along*5.2-uTime*(5.+kind.y*2.)*(.6+.4*max(1.,kind.z))+kind.y*40.)*along*along*.13*kind.z;
         if(part.z==1.){float f=part.x*part.x*(.5+.5*kind.z),w=sin(uTime*5.3+part.y*4.+position.z*9.);if(abs(position.x)>.03)transformed.y+=w*f*.012;else transformed.x+=w*f*.012;}`);
+    if (kept) shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nattribute float curl;${foldGLSL}`).replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\n{float a=position.z*curl;objectNormal=vec3(cos(a)*objectNormal.x+sin(a)*objectNormal.z,objectNormal.y,cos(a)*objectNormal.z-sin(a)*objectNormal.x);}')
+      .replace('#include <project_vertex>', 'if(curl>.01){transformed.x=mix(position.x,transformed.x,.3);if(part.z==1.)transformed=folded(transformed);float a=transformed.z*curl,R=1./curl,r=R-transformed.x;transformed=vec3(R-r*cos(a),transformed.y,r*sin(a));}\n#include <project_vertex>');
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vScale,vPart;varying vec2 vKind;${hashGLSL}
         // Rows of rounded scales, each lying over the one behind it: x how near its free edge, y a tint of its own.
         vec2 scaleAt(vec2 p){float r=floor(p.x);for(int k=0;k<2;k++){float q=r-1.+float(k),y=p.y+.5*mod(q,2.),d=length(vec2((p.x-q-.30)/1.02,(fract(y)-.5)/.60));if(d<1.||k==1)return vec2(min(d,1.),fract(sin(q*12.9+floor(y)*78.2)*437.5));}return vec2(1.);}`)

@@ -1,9 +1,9 @@
-// The fish of a clear mountain stream, small enough for a pail and a skewer: ayu (sweetfish), yamame (cherry trout, with
+// The fish of a clear mountain stream, small enough for a skewer: ayu (sweetfish), yamame (cherry trout, with
 // the dark thumbprints along its flanks) and iwana (char, sprinkled with pale spots). Head towards +z, 1.06 long, as in koi.js.
 import * as THREE from 'three';
-import { fishGeometry } from './koi.js';
+import { fishGeometry, foldGLSL, koiGeometry, koiMaterial } from './koi.js';
 import { shared, extend, hashGLSL } from './shared.js';
-import { KOI } from './angling.js';
+import { KOI, isKoi } from './angling.js';
 
 const OUTLINE = [[0, .009, .012, .010], [.012, .018, .020, .019], [.04, .031, .032, .030], [.09, .048, .046, .043], [.17, .067, .065, .054], [.27, .081, .080, .061], [.39, .087, .087, .062], [.52, .082, .083, .056], [.66, .068, .067, .044], [.80, .049, .048, .028], [.92, .038, .037, .017], [1, .041, .039, .009]];
 export const troutGeometry = (light = false) => fishGeometry({
@@ -21,14 +21,14 @@ export const troutGeometry = (light = false) => fishGeometry({
 });
 
 /**
- * Per instance, `kind`: species, seed, how hard it swims. `state`: how its body is bent (above 0 round a pail, below 0 in the
+ * Per instance, `kind`: species, seed, how hard it swims. `state`: how its body is bent (above 0 round a tub, below 0 in the
  * waves of a skewer), how far each flank is grilled (0 raw, 1 golden, 2 charcoal) and how many bites are gone.
  */
 export function troutMaterial() {
   const material = new THREE.MeshStandardMaterial({ roughness: .22, metalness: .10, side: THREE.DoubleSide });
   return extend(material, 'stream fish', { uTime: shared.uTime }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>
-        attribute vec3 kind,part;attribute vec4 state;uniform float uTime;varying vec3 vScale,vPart;varying vec2 vKind;varying vec4 vState;
+        attribute vec3 kind,part;attribute vec4 state;uniform float uTime;varying vec3 vScale,vPart;varying vec2 vKind;varying vec4 vState;${foldGLSL}
         // The backbone bends and everything on it turns along: xyz moved, w the angle.
         vec4 bent(vec3 p){if(state.x>.01){float a=p.z*state.x,R=1./state.x;return vec4(R-(R-p.x)*cos(a),p.y,(R-p.x)*sin(a),a);}
           float swim=.46-p.z,off=state.x<-.01?-state.x*sin(p.z*8.4+.6)*smoothstep(.40,.18,p.z):sin(swim*6.4-uTime*(6.+kind.y*2.)*(.6+.4*max(1.,kind.z))+kind.y*40.)*swim*swim*.11*kind.z;return vec4(p.x+off,p.y,p.z,state.x<-.01?-state.x*8.4*cos(p.z*8.4+.6)*smoothstep(.40,.18,p.z):0.);}`)
@@ -36,7 +36,7 @@ export function troutMaterial() {
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vScale=position;vPart=part;vKind=kind.xy;vState=state;
         if(part.z==1.&&state.x>=-.01){float f=part.x*part.x*(.5+.5*kind.z),w=sin(uTime*6.3+part.y*4.+position.z*9.);if(abs(position.x)>.02)transformed.y+=w*f*.010;else transformed.x+=w*f*.010;}
-        transformed=bent(transformed).xyz;`);
+        if(part.z==1.&&state.x>.01)transformed=folded(transformed);transformed=bent(transformed).xyz;`);
     shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vScale,vPart;varying vec2 vKind;varying vec4 vState;float done;${hashGLSL}
         float spots(vec2 p,float size,float share){vec2 c=floor(p),f=fract(p)-.5;float r=fract(sin(dot(c,vec2(12.9898,78.233)))*43758.5),s=fract(r*57.3);return step(1.-share,s)*smoothstep(size,size*.55,length(f-vec2(r-.5,fract(r*91.7)-.5)*.5));}`)
       .replace('#include <color_fragment>', `
@@ -77,18 +77,27 @@ export function troutMaterial() {
   });
 }
 
-/** Every stream fish that can be seen, in one draw: in the river, the pail, the hand or over the fire. `add` returns a body to place freely. */
-export function makeStreamFish(scene, most = 40) {
-  const g = troutGeometry(), kind = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3), state = new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4); g.setAttribute('kind', kind); g.setAttribute('state', state);
-  const mesh = new THREE.InstancedMesh(g, troutMaterial(), most), bodies = [], m = new THREE.Matrix4(), size = new THREE.Vector3(); mesh.name = 'stream fish'; mesh.frustumCulled = false; mesh.count = 1; mesh.visible = false; scene.add(mesh);
+/**
+ * Every fish that can be seen apart from the shoal, in two draws, one for each build: stream fish in the river, the tub, the hand or
+ * over the fire, and koi that are kept in a tub. `add` returns a body to place freely; `seed` is the pattern it wears.
+ */
+export function makeStreamFish(scene, most = 40, fewer = 16) {
+  const m = new THREE.Matrix4(), size = new THREE.Vector3(), bodies = [];
+  function crowd(name, geometry, material, most, extra, each) {
+    const kind = new THREE.InstancedBufferAttribute(new Float32Array(most * 3), 3), state = new THREE.InstancedBufferAttribute(new Float32Array(most * each), each); geometry.setAttribute('kind', kind); geometry.setAttribute(extra, state);
+    const mesh = new THREE.InstancedMesh(geometry, material, most); mesh.name = name; mesh.frustumCulled = false; mesh.count = 1; mesh.visible = false; scene.add(mesh); return { mesh, kind, state, most, of: [] };
+  }
+  const stream = crowd('stream fish', troutGeometry(), troutMaterial(), most, 'state', 4), koi = crowd('kept koi', koiGeometry(), koiMaterial(true), fewer, 'curl', 1), crowds = [stream, koi], where = body => isKoi(body.species) ? koi : stream;
   return {
-    mesh, bodies,
-    add(species, length) { const body = { species, length, seed: Math.random(), scale: length / 106, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), vigour: 1, bend: 0, left: 0, right: 0, bites: 0 }; if (bodies.length < most) bodies.push(body); return body; },
-    remove(body) { const i = bodies.indexOf(body); if (i >= 0) bodies.splice(i, 1); },
+    mesh: stream.mesh, bodies,
+    add(species, length, seed = Math.random()) { const body = { species, length, seed, scale: length / 106, position: new THREE.Vector3(), quaternion: new THREE.Quaternion(), vigour: 1, bend: 0, left: 0, right: 0, bites: 0 }, { of, most } = where(body); if (of.length < most) { of.push(body); bodies.push(body); } return body; },
+    remove(body) { for (const list of [bodies, where(body).of]) { const i = list.indexOf(body); if (i >= 0) list.splice(i, 1); } },
     update() {
-      mesh.visible = bodies.length > 0; mesh.count = Math.max(1, bodies.length); if (!bodies.length) return;
-      bodies.forEach((b, i) => { mesh.setMatrixAt(i, m.compose(b.position, b.quaternion, size.setScalar(b.scale))); kind.setXYZ(i, b.species, b.seed, b.vigour); state.setXYZW(i, b.bend, b.left, b.right, b.bites); });
-      mesh.instanceMatrix.needsUpdate = kind.needsUpdate = state.needsUpdate = true;
+      for (const { mesh, kind, state, of } of crowds) {
+        mesh.visible = of.length > 0; mesh.count = Math.max(1, of.length); if (!of.length) continue;
+        of.forEach((b, i) => { mesh.setMatrixAt(i, m.compose(b.position, b.quaternion, size.setScalar(b.scale))); kind.setXYZ(i, b.species, b.seed, b.vigour); if (state.itemSize === 4) state.setXYZW(i, b.bend, b.left, b.right, b.bites); else state.setX(i, Math.max(0, b.bend)); });
+        mesh.instanceMatrix.needsUpdate = kind.needsUpdate = state.needsUpdate = true;
+      }
     },
   };
 }
