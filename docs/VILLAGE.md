@@ -66,6 +66,7 @@ plan.js ──► landscape.js (terraces, paddies, channels) ──► land.js, 
 | `hourbell.js`, `bellcall.js` | The hour bell: its timetable (`world.bell`), the ringer that spreads the strokes over real seconds, and what people do when they hear it. Hours that pass while time is skipped are not made up for |
 | `bellkeepers.js` | The two keepers: who has the watch, when to set off so as to be at the rope in time (snow makes the stairs slower), the ladder, and the lamps, with the minute at which each runs out of oil |
 | `puja.js`, `bells.js` | The temple's day, and the bell as two pendulums on one hook that sounds when they meet |
+| `rope.js` | The cotton rope below the temple bell: beads on a thread that the wind sways, that whips after a pull and runs through the hands of whoever rings, and the three strands and the tassel drawn round them |
 | `chatter.js`, `topics.js`, `threads.js`, `tales.js` | Conversations: who talks with whom, about what, and what comes of it. See below |
 | `visit.js` | A conversation with the visitor: who has time for one, what waits while it lasts, and how it ends |
 | `works.js` | Spring, sand filter, tank and taps; reed bed; solar panels, battery and who gets power first; bins and recycling |
@@ -212,7 +213,7 @@ The simulation takes just under 1 ms of processor time a frame, the bodies of al
 - Villagers make room for each other and stand in line at a stall. Inside rooms they go round furniture but not round each other.
 - The closed farmhouses are only shells: people go in and out through a door that stays shut.
 - Somebody who steps up from the ground to a raised floor can sink into its edge for a moment.
-- Cloth is animated, not simulated. The visitor can carry fish and what was swapped for it, but cannot pick up objects.
+- Cloth is animated, not simulated; only the rope of the temple bell is. The visitor can carry fish and what was swapped for it, but cannot pick up objects.
 - Steep thatch does not turn white in snow.
 - Sounds were checked by measurement, not by ear.
 - Small birds are drawn a third larger than life, or nobody would find them.

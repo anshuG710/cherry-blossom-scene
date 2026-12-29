@@ -1,5 +1,6 @@
 // The temple: bells that behave like bells, a day of worship that really happens, and gifts that go somewhere.
 import assert from 'node:assert/strict';
+import { hangRope, ropeSkin } from '../src/village/rope.js';
 import { hangBell, verse, singingMouth, BAR, BEAT, DRUM, CYMBAL, SCALE } from '../src/village/bells.js';
 import { createWorld } from '../src/village/world.js';
 import { devote, MOMENT } from '../src/village/devotee.js';
@@ -44,4 +45,24 @@ assert(w.people.some(p => p.prayed !== undefined) && w.people.some(p => faith(p)
   t.rack = RACK; assert.match(devote(v, 'light'), /already/); v.now.hour = 2; assert.match(devote(v, 'ring'), /valley/); assert.equal(v.save().mandir.rung, t.rung, 'and it is kept'); }
 { // Tihar: lamps at the doors, lamps on the river.
   const v = createWorld(7); v.climate.pinned = 'clear'; v.advance(1440 * 22 + 60 * 16 - v.t); let doors = 0, boats = 0; for (let i = 0; i < 300; i++) { v.advance(1); doors = Math.max(doors, Object.values(v.mandir.doors).filter(t => v.t - t < 600).length); boats = Math.max(boats, v.mandir.afloat.filter(b => v.t - b.t < 158).length); } assert(doors >= 6, `lamps stand before the doors (${doors})`); assert(boats >= 3, `and drift down the river (${boats})`); }
+{ // The rope below the big bell: soft, as long as it is, moved by the wind and more by whoever rings.
+  const LOW = .667, gusts = force => t => ({ x: force * Math.cos(t * .23), z: force * Math.sin(t * .23) });
+  /** Bell and rope for `seconds`; rung after `ring`, held at `hands(t, top)`. Returns every moment after `skip`. */
+  function sway({ seconds = 30, skip = 0, wind = gusts(0), ring = null, hands = () => [], dt = 1 / 60 } = {}) {
+    const rope = hangRope(), bell = hangBell(), n = rope.beads - 1, out = []; let rung = false; for (let t = 0; t < seconds; t += dt) {
+      if (ring !== null && !rung && t >= ring) { rung = true; bell.pull(1); } bell.swing(dt); const tip = bell.state.tip, top = { x: 0, y: -Math.cos(tip) * LOW, z: Math.sin(tip) * LOW }, held = hands(t, top), at = rope.move(dt, top, { wind: wind(t), tug: bell.state.left > 0 && !held.length ? 1 : 0, hands: held }); if (t < skip) continue;
+      const bead = i => [at[i * 3], at[i * 3 + 1], at[i * 3 + 2]], beads = Array.from({ length: n + 1 }, (_, i) => bead(i)), end = beads[n], long = beads.slice(1).reduce((sum, b, i) => sum + Math.hypot(b[0] - beads[i][0], b[1] - beads[i][1], b[2] - beads[i][2]), 0);
+      const bow = Math.max(...beads.map((b, i) => Math.hypot(b[0] - (top.x + (end[0] - top.x) * i / n), b[2] - (top.z + (end[2] - top.z) * i / n)))); assert(at.every(Number.isFinite)); assert(Math.abs(long - rope.long) < rope.long * .03, `it keeps its length (${long.toFixed(3)} m)`); out.push({ t, beads, end, bow, far: Math.hypot(end[0], end[2]) });
+    } return out;
+  }
+  const most = (list, key) => Math.max(...list.map(q => q[key])), still = sway({ skip: 15 }), breeze = sway({ seconds: 60, skip: 10, wind: gusts(.55) }), gale = sway({ seconds: 60, skip: 10, wind: gusts(2) });
+  assert(still.every(q => q.bow > .015 && q.bow < .06), 'at rest it hangs in a loose line, not like a stick'); assert(most(still, 'far') < .04, 'and straight below its knot'); assert(Math.max(...still.map(q => q.end[0])) - Math.min(...still.map(q => q.end[0])) < .01, 'nothing moves in still air');
+  const wander = Math.max(...breeze.map(q => q.end[0])) - Math.min(...breeze.map(q => q.end[0])); assert(wander > .05 && most(breeze, 'far') < .25, `a breeze sways it gently (${wander.toFixed(2)} m)`); assert(most(gale, 'far') > most(breeze, 'far') * 1.6, 'a gale more');
+  for (const dt of [1 / 60, 1 / 10]) { const rung = sway({ seconds: 26, ring: 4, wind: gusts(.55), dt }), after = rung.filter(q => q.t > 4 && q.t < 8); assert(most(after, 'far') > most(breeze, 'far') * 1.8, `rung, it swings wide (${most(after, 'far').toFixed(2)} m)`); assert(most(after, 'bow') > most(breeze, 'bow') * 1.5, 'and bends as it swings'); assert(most(rung.filter(q => q.t > 18), 'far') < .25, 'and calms down again'); }
+  // In somebody's hands it runs through both of them, and the end hangs down.
+  const grips = t => [{ x: .02, y: -LOW - .36, z: .16 }, { x: .02, y: -LOW - .49, z: .17 }], held = sway({ seconds: 6, skip: 1.5, ring: 2, hands: grips }); for (const q of held) { for (const h of grips()) assert(Math.min(...q.beads.slice(1).map((b, i) => { const a = q.beads[i], d = b.map((v, k) => v - a[k]), u = Math.max(0, Math.min(1, ((h.x - a[0]) * d[0] + (h.y - a[1]) * d[1] + (h.z - a[2]) * d[2]) / (d[0] ** 2 + d[1] ** 2 + d[2] ** 2))); return Math.hypot(a[0] + d[0] * u - h.x, a[1] + d[1] * u - h.y, a[2] + d[2] * u - h.z); })) < .02, 'the rope is in the hand'); assert(q.end[1] < -LOW - .49, 'its end hangs below'); }
+  for (const lite of [false, true]) { const rope = hangRope(), skin = ropeSkin(rope, { lite }); rope.move(1 / 60, { x: 0, y: 0, z: 0 }); skin.lay(); const { position, normal } = skin.mesh.geometry.attributes; for (const a of [position, normal]) assert(a.array.every(Number.isFinite)); for (let i = 0; i < position.count; i++) assert(Math.hypot(position.getX(i), position.getZ(i)) < .08 && position.getY(i) > -rope.long - .01); assert(skin.mesh.geometry.index.count / 3 < (lite ? 900 : 4000), 'light enough for a phone');
+    // Its faces look outwards, the way its normals say: turned inside out it would be lit from behind.
+    const ix = skin.mesh.geometry.index.array, P = i => [position.getX(i), position.getY(i), position.getZ(i)]; let out = 0, all = 0; for (let i = 0; i < ix.length; i += 3) { const [a, b, c] = [P(ix[i]), P(ix[i + 1]), P(ix[i + 2])], u = b.map((v, k) => v - a[k]), v = c.map((w, k) => w - a[k]), n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; all++; if (n[0] * normal.getX(ix[i]) + n[1] * normal.getY(ix[i]) + n[2] * normal.getZ(ix[i]) > 0) out++; } assert(out > all * .9, `${out} of ${all} faces look outwards`); }
+}
 console.log(`Temple: bells, songs, ${held} evenings of aarti with up to ${most} people, alms, the visitor's own offerings and Tihar verified.`);
