@@ -23,6 +23,7 @@ Forty-three people, eleven households, nine rice paddies, a market without money
 - **Walking**: walls, furniture, fences, channels and stalls are solid. Shop, clinic, school, hall and workshop can be entered through their doors.
 - **Meeting people**: nobody walks through anybody. Villagers look a few seconds ahead, step aside for each other and for visitors, and wait a moment where there is no room; the visitor steps round people too. This lives in `steer.js`.
 - **Every visit opens on today's date**, on a clear morning, in the season it really is. The date then counts on faster than outside: a village day covers about a week of spring and two weeks of winter.
+- **Small seasons.** The *Today* tab names which of the seventy-two it is, in Japanese and English, and how far the year has come.
 - **Season** in the dock moves the valley to 10 April, 20 July, 10 November or 20 January, or back to today. Hour, light, weather and friendships stay as they are. Only that day's file is fetched, and `world.become()` changes the village in place (`src/village/seasons.js`).
 - Friendships, what people have learned, and what the visitor carries and owes are remembered in the visitor's own browser. Fields, stores and weather start each visit as they are on that date.
 
@@ -140,6 +141,9 @@ The simulation only says where somebody is and what they are doing. The body fol
 | A wooden bell tower of three storeys that tells a town the time: the one in Kawagoe, about 16 m high, still rings at six, at noon, at three and at six | [Toki no Kane, Saitama tourist office](https://saitama-supportdesk.com/spots/post-21756/) |
 | How a temple bell rings: a short stroke, an octave and a tenth that carry for some ten seconds, and a hum that beats and lasts most of a minute | [Okuma, *Sound of Temple Bells*, 2000](https://www.jstage.jst.go.jp/article/souonseigyo1977/24/3/24_3_183/_pdf/-char/ja) (in Japanese) |
 | What a hill or a house takes from a sound that bends round it | Maekawa's curve for noise barriers, by Fresnel number |
+| The seventy-two small seasons, as Shibukawa Shunkai rewrote them for Japan in 1685 | [Nippon.com](https://www.nippon.com/en/features/h00124/). Their dates move by a day from year to year; here they are fixed |
+| Birds within sight and hearing, because they do people good | [Hammoud and others, 2022](https://www.nature.com/articles/s41598-022-20207-6): people felt better when they saw or heard birds, and for hours afterwards, whatever trees or water were near. They chose to take part and were rather young |
+| A view that breathes about six times a minute | [Zaccaro and others, 2018](https://pubmed.ncbi.nlm.nih.gov/30245619/), a review of slow breathing. That a picture can pass the pace on is an idea of this project, not a finding |
 | People who step aside for each other | van den Berg, Guy, Lin and Manocha, *Reciprocal n-body collision avoidance*, 2011 |
 | Older people have things to do and company | [Community participation and *ikigai*](https://www.mdpi.com/2071-1050/17/11/5174) |
 
@@ -200,6 +204,7 @@ The simulation takes just under 1 ms of processor time a frame, the bodies of al
 - Cloth is animated, not simulated. The visitor can carry fish and what was swapped for it, but cannot pick up objects.
 - Steep thatch does not turn white in snow.
 - Sounds were checked by measurement, not by ear.
+- Small birds are drawn a third larger than life, or nobody would find them.
 - One visitor sees one village: it is not shared between browsers.
 
 ## Where to take it next

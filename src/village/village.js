@@ -91,7 +91,7 @@ export function makeVillage(scene, tier, world, river) {
   const fields = makeFields(root); for (const p of pools) { const mesh = new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d).rotateX(-Math.PI / 2), fields.water); mesh.position.set(p.x, p.y, p.z); mesh.rotation.y = 0; mesh.name = 'filter bed'; root.add(mesh); }
   if (build.lite) scene.traverse(o => { if (o.name.startsWith?.('village ')) o.castShadow = o.castShadow && !/wire|glass/.test(o.name); });
 
-  const crowd = makeCrowd(root, world, tier), beasts = makeBeasts(root, world, tier, POLES.map(p => ({ ...p, y: ground(p.x, p.z) })));
+  const crowd = makeCrowd(root, world, tier), beasts = makeBeasts(root, world, tier);
   crowd.herd = beasts; beasts.folk = crowd.actors;
   const life = makeLife(root, world, smoke, id => info[id]?.tall ?? (sites[id].kind === 'home' ? 6.6 : 5));
   // Whoever is walked up to says something, unless they are in the middle of a talk. Not everybody at once.

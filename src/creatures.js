@@ -13,7 +13,30 @@ function shape(name) {
   const normal = new Int8Array(buffer, r.normal, r.vertices * 4), n = new Float32Array(r.vertices * 3); for (let i = 0; i < r.vertices; i++) for (let k = 0; k < 3; k++) n[i * 3 + k] = normal[i * 4 + k] / 127;
   g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); g.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(buffer, r.color, r.vertices * 4), 4, true));
   g.setAttribute('skinIndex', new THREE.BufferAttribute(new Uint8Array(buffer, r.bone, r.vertices * 4), 4)); g.setAttribute('skinWeight', new THREE.BufferAttribute(new Uint8Array(buffer, r.weight, r.vertices * 4), 4, true));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, r.index, r.indices), 1)); return shapes[name] = g;
+  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buffer, r.index, r.indices), 1)); if (name === 'person') loosen(g, r.joints); else if (name === 'deer') supple(g, r.joints.length); return shapes[name] = g;
+}
+/** Skin slides over a haunch, it does not fold at a line: how much each spot follows trunk, neck and thighs is spread over a hand's breadth. The thin lower legs keep their joints. */
+function supple(g, joints, rounds = 14) {
+  const { position: p, skinIndex, skinWeight } = g.attributes, index = skinIndex.array, weight = skinWeight.array, n = p.count, same = new Map(), of = new Uint32Array(n), beside = [];
+  for (let i = 0; i < n; i++) { const key = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`; if (!same.has(key)) same.set(key, i); of[i] = same.get(key); }
+  const t = g.index.array; for (let i = 0; i < t.length; i += 3) for (let k = 0; k < 3; k++) { const a = of[t[i + k]], b = of[t[i + (k + 1) % 3]]; if (a !== b) { (beside[a] ??= new Set()).add(b); (beside[b] ??= new Set()).add(a); } }
+  let now = new Float32Array(n * joints), next = new Float32Array(n * joints); for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) now[i * joints + index[i * 4 + k]] += weight[i * 4 + k] / 255;
+  const LOW = 7, HIGH = 10, held = Array.from({ length: n }, (_, i) => { let low = 0; for (let j = LOW; j <= HIGH; j++) low += now[i * joints + j]; return of[i] !== i || low > .02 || !beside[i]; });
+  for (let round = 0; round < rounds; round++) { for (let i = 0; i < n; i++) { const own = i * joints; if (held[i]) { for (let j = 0; j < joints; j++) next[own + j] = now[own + j]; continue; } for (let j = 0; j < joints; j++) { let sum = 0; for (const b of beside[i]) sum += now[b * joints + j]; next[own + j] = now[own + j] * .4 + sum / beside[i].size * .6; } } [now, next] = [next, now]; }
+  const bones = skinIndex.array = index.slice(), share = skinWeight.array = weight.slice();
+  for (let i = 0; i < n; i++) { const own = of[i] * joints, best = Array.from({ length: joints }, (_, j) => j).sort((a, b) => now[own + b] - now[own + a]).slice(0, 4), all = best.reduce((sum, j) => sum + now[own + j], 0); let rest = 255; best.forEach((j, k) => { bones[i * 4 + k] = j; rest -= share[i * 4 + k] = Math.floor(now[own + j] / all * 255); }); share[i * 4] += rest; }
+}
+/** The arms were sculpted hanging down by the hips, so the insides of the sleeves hold on to them. Down there a sleeve belongs to its arm and the sweater to the trunk.
+ *  And the cuffs, cut off wide, are gathered round the wrists. */
+function loosen(g, joints) {
+  const { position: p, paint, skinIndex, skinWeight } = g.attributes, index = skinIndex.array = skinIndex.array.slice(), weight = skinWeight.array = skinWeight.array.slice(), ARM = 10;
+  for (let i = 0; i < p.count; i++) {
+    if (Math.round(paint.getW(i) * 255) !== 90) continue; const x = p.getX(i), y = p.getY(i);
+    if (Math.abs(x) > .2 && y < 1.04) { const [wx, wy, wz] = joints[x < 0 ? 14 : 15], [ex, ey, ez] = joints[x < 0 ? 12 : 13], t = (y - wy) / (ey - wy), ax = wx + (ex - wx) * t, az = wz + (ez - wz) * t, snug = 1 - .38 * THREE.MathUtils.smoothstep(1.036 - y, .004, .046); p.setX(i, ax + (x - ax) * snug); p.setZ(i, az + (p.getZ(i) - az) * snug); }
+    const at = [0, 1, 2, 3].map(k => i * 4 + k); let arm = 0, all = 0; for (const k of at) { all += weight[k]; if (index[k] >= ARM) arm += weight[k]; }
+    if (!arm || arm === all) continue; const s = p.getX(i) < 0 ? 0 : 1, high = joints[10 + s][1], low = joints[12 + s][1], down = THREE.MathUtils.smoothstep((high - p.getY(i)) / (high - low), .30, .62), sleeve = arm > all / 2; let sum = 0;
+    for (const k of at) { if (index[k] >= ARM !== sleeve) weight[k] *= 1 - down; sum += weight[k]; } let rest = 255; for (const k of at) rest -= weight[k] = Math.floor(weight[k] / sum * 255); weight[at.reduce((a, b) => weight[b] > weight[a] ? b : a)] += rest;
+  }
 }
 /** A skinned copy with its joints as direct children of `parent`, unless `chain` names a parent joint for each. */
 export function creature(name, material, chain = []) {
@@ -59,17 +82,30 @@ export function deerCoat() {
 
 /** Skin, knitwear, denim and hair in one material; the paint's fourth channel says which is which. */
 export function personMaterial(shirt) {
-  const material = new THREE.MeshStandardMaterial({ roughness: .9 }), tint = shirt ? new THREE.Color(shirt) : new THREE.Color('#c4baa8');
+  const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), tint = shirt ? new THREE.Color(shirt) : new THREE.Color('#c4baa8');
   return extend(material, 'person', { uShirt: { value: tint }, uWet: shared.uWet }, shader => {
     carry(shader);
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;uniform vec3 uShirt;uniform float uWet;${hashGLSL}`)
+    // Folds at the shoulder are smaller than a speck of the shadow map: look a little further out, or they draw slits of shade on the wool.
+    shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '.13'));
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;uniform vec3 uShirt;uniform float uWet;${hashGLSL}
+      // Hand-knitted: columns of small Vs, three plaited cables down the front and the back, ribs at the neck, the wrists and the hem. How far the wool stands out, in millimetres.
+      float wool(vec3 p,out float fine){
+       float x=abs(p.x),sleeve=step(.188,x),up=step(1.215,p.y);
+       vec2 bone=mix(vec2(mix(.275,.262,(p.y-.925)/.29),mix(.038,-.018,(p.y-.925)/.29)),vec2(mix(.262,.185,(p.y-1.215)/.33),mix(-.018,-.01,(p.y-1.215)/.33)),up);
+       float turn=sleeve>.5?atan(x-bone.x,p.z-bone.y)*6.:atan(p.x,p.z+.004)*16.;fine=max(fwidth(p.x)+fwidth(p.z),fwidth(p.y));
+       vec2 q=vec2(fract(turn)-.5,p.y*118.);float leg=abs(q.x),loop=fract(q.y+leg*1.25);
+       float h=(sin(loop*3.1416)*.55+.45)*smoothstep(.5,.36,leg)*smoothstep(.0,.10,leg)*1.5;
+       float rib=max(max(step(1.555,p.y),sleeve*step(p.y,.985)),(1.-sleeve)*step(p.y,1.075));h=mix(h,(.5+.5*cos(turn*3.1416))*2.6+h*.35,rib);
+       if(sleeve<.5){float c=(abs(turn)>25.13?50.27-abs(turn):abs(turn));c=(c<3.8?turn-(abs(turn)>25.13?sign(turn)*50.27:0.):c-7.6)/2.1;float ph=p.y*92.;
+        float a=.42*cos(ph),front=sin(ph),one=smoothstep(.62,.0,abs(c-a))*(.70+.30*front),two=smoothstep(.62,.0,abs(c+a))*(.70-.30*front),edge=smoothstep(1.35,1.05,abs(c))*(1.-rib);
+        h=mix(h,max(one,two)*5.2+h*.30,edge)-edge*smoothstep(.95,1.15,abs(c))*1.4;}
+       return h;}`)
       .replace('#include <color_fragment>', `
         float kind=vPaint.a*255.;float isSkin=step(30.,kind)*step(kind,60.),isKnit=step(70.,kind)*step(kind,110.),isDenim=step(120.,kind)*step(kind,160.),isHair=step(180.,kind);
         vec3 base=pow(vPaint.rgb,vec3(2.2));float torso=isKnit*step(.5,vRest.y);
-        float around=atan(vRest.x,vRest.z+.001);vec2 knit=vec2((abs(vRest.x)>.19?vRest.z*1.0+vRest.x*.4:vRest.x)*150.,vRest.y*120.);
-        float stitch=abs(sin(knit.x+sin(knit.y*1.0)*.9))*.6+abs(sin(knit.y))*.4;
-        if(torso>.5)base=uShirt*(.62+.5*stitch)*(.9+.2*vnoise(vRest.xy*14.));
-        float fine=fwidth(vRest.y)+fwidth(vRest.x),twill=mix(.5,sin((vRest.x+vRest.y+vRest.z*.6)*820.)*.5+.5,smoothstep(.0045,.0015,fine));stitch=mix(.6,stitch,smoothstep(.016,.006,fine));
+        float around=atan(vRest.x,vRest.z+.001),step1=0.,stands=0.;
+        if(torso>.5){stands=wool(vRest,step1);base=uShirt*mix(.98,.70+.13*stands-.008*stands*stands,smoothstep(.0075,.0028,step1)*.85+.15)*(.92+.16*vnoise(vRest.xy*14.));if(!gl_FrontFacing)base*=.30;}
+        float fine=fwidth(vRest.y)+fwidth(vRest.x),twill=mix(.5,sin((vRest.x+vRest.y+vRest.z*.6)*2600.)*.5+.5,smoothstep(.0012,.0004,fine));
         if(isDenim>.5)base=mix(base,base*1.9+.02,.5*smoothstep(.35,.8,vnoise(vRest.xy*vec2(13.,5.)+vRest.z*8.))+.25*smoothstep(.06,.02,abs(vRest.y-.59)))*(.75+.4*twill);
         float strand=vnoise(vec2(around*46.,vRest.y*9.))*.6+vnoise(vec2(around*120.,vRest.y*16.))*.4;if(isHair>.5)base*=.55+1.1*strand;
         if(isSkin>.5){base*=.93+.12*vnoise(vRest.xy*160.);
@@ -79,7 +115,9 @@ export function personMaterial(shirt) {
           base*=1.-.55*front*smoothstep(.0020,.0004,abs(line))*smoothstep(.0245,.0170,mouth.x);}
         diffuseColor.rgb=base*(1.-.3*uWet*(1.-isSkin));`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=isSkin>.5?.52:isHair>.5?.46:.93;')
-      .replace('#include <normal_fragment_maps>', `if(torso>.5)normal=normalize(normal+vec3(cos(knit.x+sin(knit.y)*.9),cos(knit.y),0.)*.16*smoothstep(.02,.004,fwidth(vRest.y)));
+      .replace('#include <normal_fragment_maps>', `if(torso>.5){vec3 px=dFdx(-vViewPosition),py=dFdy(-vViewPosition),rx=cross(py,normal),ry=cross(normal,px);float det=dot(px,rx),mm=.0011*smoothstep(.0075,.0025,step1),none;
+         // Looked up a pixel further on, not differenced between neighbours: stitches stay round.
+         normal=normalize(abs(det)*normal-sign(det)*mm*((wool(vRest+dFdx(vRest),none)-stands)*rx+(wool(vRest+dFdy(vRest),none)-stands)*ry));}
         if(isHair>.5)normal=normalize(normal+(vec3(strand,vnoise(vec2(around*90.,vRest.y*12.)),.5)-.5)*.7);`)
       // Light passes a little way through skin before it leaves again.
       .replace('#include <opaque_fragment>', 'if(isSkin>.5)outgoingLight+=diffuseColor.rgb*vec3(.34,.10,.05)*(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,.02))*.35;\n#include <opaque_fragment>');
