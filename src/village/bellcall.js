@@ -37,8 +37,8 @@ export function hearBell(w, toll) {
     if (kind === 'morning' && plan?.kind === 'sleep' && p.doing && p.sick < .55 && risesAt(w, p) < toll.hour + .1) p.left = Math.min(p.left, lag(p));
     if (kind !== 'morning' && plan?.kind === 'work' && !KEEPS[kind].has(p.job)) { p.knocks = w.t + lag(p) * .5; if (p.doing && loose(s)) p.left = Math.min(p.left, Math.ceil(lag(p) * .5)); }
     if (kind === 'evening' && isChild(p) && p.doing && plan && ['play', 'stroll'].includes(plan.kind)) p.left = Math.min(p.left, Math.ceil(lag(p) * .5));
-    // Outdoors people stop where they are. The old ones and the priest fold their hands for it.
-    if (p.hidden || p.inside || p.plan?.duty || w.climate.storm > .5) continue; const folds = p.age > 66 || p.job === 'priest';
+    // Outdoors people stop where they are. The old ones and the priest fold their hands for it. Whoever is in conversation with the visitor stays with them.
+    if (p.hidden || p.inside || p.visit || p.plan?.duty || w.climate.storm > .5) continue; const folds = p.age > 66 || p.job === 'priest';
     if (!p.chat && !(isChild(p) && p.n % 2)) p.hark = { from: begins + p.n * .37 % .8, until: begins + (folds ? 5 : 2.2) + p.n * .53 % 1.4, folds, on: false };
     const words = LINES[isChild(p) ? (kind === 'evening' ? 'child' : null) : kind]; if (says > 0 && words && !p.chat && !speaking(w, p) && (p.n + w.now.day) % 3 === 0) { says--; speak(w, p, words[(w.now.day * 3 + p.n) % words.length], 'all', begins - w.t + 1.4 + says * 3); }
   }
@@ -51,5 +51,7 @@ const UPRIGHT = new Set(['stand', 'talk', 'hoe', 'fork', 'scythe', 'sweep', 'pla
 export function harking(w, p) {
   const k = p.hark; if (!k) return false; const over = w.t > k.until || w.t < k.from - 9 || p.hidden || p.plan?.kind === 'alarm';
   if (!over && w.t >= k.from && !k.on) { if (p.doing ? !UPRIGHT.has(p.pose) : !p.moving) { p.hark = null; return false; } Object.assign(k, { on: true, pose: p.pose, turn: p.turn, was: p.doing }); p.moving = false; p.vx = p.vz = 0; p.turn = Math.atan2(bellHill.x - p.x, bellHill.z - p.z); p.pose = k.folds && !p.wheels ? 'pray' : 'stand'; }
-  if (over) { if (k.on && p.doing === k.was) { p.pose = k.pose; p.turn = k.turn; } p.hark = null; } return !over && k.on;
+  if (over) unhark(p); return !over && k.on;
 }
+/** Called away from the bell by the visitor: back to how they stood before it. */
+export function unhark(p) { const k = p.hark; if (k?.on && p.doing === k.was) { p.pose = k.pose; p.turn = k.turn; } p.hark = null; }
