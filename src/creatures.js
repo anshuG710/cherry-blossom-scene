@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import table from './assets/real/creatures.json' with { type: 'json' };
 import { shared, extend, hashGLSL } from './shared.js';
+import { sewBathCloth, hangsOn, bathed, slimmer } from './village/bathcloth.js';
 import { MOULD, MOUTH, EYES } from './face.js';
 
 // The sculpted deer and visitor (scripts/realism/build-creatures.py): one mesh each, bent by a handful of joints.
@@ -84,12 +85,21 @@ export function deerCoat() {
 /** Skin, knitwear, denim and hair in one material; the paint's fourth channel says which is which. `userData.face` moves the face (face.js): jaw, smile, round lips and brows; where the eyes look, cheeks and narrowed eyes; how far the eyes are open, the brows aslant, and whether the lips stay shut whatever the jaw does. */
 export function personMaterial(shirt) {
   const material = new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), tint = shirt ? new THREE.Color(shirt) : new THREE.Color('#c4baa8'), soak = material.userData.soak = { value: 0 }, face = material.userData.face = { lips: { value: new THREE.Vector4() }, gaze: { value: new THREE.Vector4() }, eyes: { value: new THREE.Vector3() } };
-  return extend(material, 'person', { uShirt: { value: tint }, uWet: shared.uWet, uSoak: soak, vLips: face.lips, vGaze: face.gaze, uEyes: face.eyes }, shader => {
+  // For the river: how far the cloth is wound round, how much of the clothes is off, and bare feet (listener.js, `wear`).
+  const dress = material.userData.dress = { uBath: { value: new THREE.Vector3() }, uCloth: { value: new THREE.Color('#a4552f') } };
+  return extend(material, 'person', { uShirt: { value: tint }, uWet: shared.uWet, uSoak: soak, vLips: face.lips, vGaze: face.gaze, uEyes: face.eyes, ...dress }, shader => {
     carry(shader); const FACE = 'uniform vec4 vLips,vGaze;uniform vec3 uEyes;';
-    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${FACE}`).replace('vRest=rest;vPaint=paint;', `vRest=rest;vPaint=paint;{vec3 formed=transformed;vec2 vSeated=vec2(0.,uEyes.y);${MOULD}transformed=formed;}`);
+    shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${FACE}uniform vec3 uBath;varying float vArm;${slimmer}`).replace('vRest=rest;vPaint=paint;', `vRest=rest;vPaint=paint;vArm=0.;{vec3 formed=transformed;vec2 vSeated=vec2(0.,uEyes.y);${MOULD}transformed=formed;}
+      #ifdef USE_SKINNING
+      vArm=dot(skinWeight,step(vec4(9.5),skinIndex)*step(skinIndex,vec4(15.5)));
+      if(uBath.x+uBath.z>0.){float sort=paint.a*255.,denim=step(118.,sort)*step(sort,160.),knit=step(70.,sort)*step(sort,100.)*step(.2,rest.y),trunk=1.-step(.3,vArm);
+       transformed-=normal*(denim*(.018*uBath.x*smoothstep(.42,.6,rest.y)+.022*uBath.y*smoothstep(1.0,.5,rest.y))+knit*(.013*uBath.x*trunk+.010*uBath.y));if(knit>.5)transformed=slimmer(transformed,rest,vArm,uBath.y,.3);
+       if(uBath.z>.5&&rest.y<.2){if(sort<30.)transformed.xz-=normal.xz*.016;else if(sort>69.&&sort<101.)transformed-=normal*.006;}}
+      #endif
+      `);
     // Folds at the shoulder are smaller than a speck of the shadow map: look a little further out, or they draw slits of shade on the wool.
     shader.vertexShader = shader.vertexShader.replace('#include <shadowmap_vertex>', THREE.ShaderChunk.shadowmap_vertex.replace('directionalLightShadows[ i ].shadowNormalBias', '.13'));
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;${FACE}uniform vec3 uShirt;uniform float uWet;uniform float uSoak;${hashGLSL}
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;${FACE}uniform vec3 uShirt,uBath,uCloth;uniform float uWet;uniform float uSoak;varying float vArm;${hashGLSL}${bathed}
       // Hand-knitted: columns of small Vs, three plaited cables down the front and the back, ribs at the neck, the wrists and the hem. How far the wool stands out, in millimetres.
       float wool(vec3 p,out float fine){
        float x=abs(p.x),sleeve=step(.188,x),up=step(1.215,p.y);
@@ -104,7 +114,12 @@ export function personMaterial(shirt) {
        return h;}`)
       .replace('#include <color_fragment>', `
         float kind=vPaint.a*255.;float isSkin=step(30.,kind)*step(kind,60.),isKnit=step(70.,kind)*step(kind,110.),isDenim=step(120.,kind)*step(kind,160.),isHair=step(180.,kind);
-        vec3 base=pow(vPaint.rgb,vec3(2.2));float torso=isKnit*step(.5,vRest.y);
+        vec3 base=pow(vPaint.rgb,vec3(2.2));
+        // Bare feet, and in the river a cloth painted on wherever the clothes are off that the sewn one covers.
+        if(uBath.y+uBath.z>0.){const vec3 usual=vec3(.6466,.3876,.2847);float low=step(vRest.y,.2),off=step(.001,uBath.y)*(isKnit+isDenim)*(1.-low*isKnit)*step(1.76-1.78*uBath.y,vRest.y),foot=step(.5,uBath.z)*low*max(isKnit,1.-step(30.,kind));
+         if(off>.5){if(bathed(2.,vRest,vArm)>.5)base=uCloth*mix(.42,1.,woven(2.,vRest));else{isSkin=1.;base=usual;}isKnit=isDenim=0.;}
+         if(foot>.5){isSkin=1.;isKnit=0.;float toe=abs(fract((abs(vRest.x)-.066)/.0205)-.5);base=usual*(1.-.38*smoothstep(.40,.48,toe)*step(.158,vRest.z)*step(.028,vRest.y));}}
+        float torso=isKnit*step(.5,vRest.y);
         float around=atan(vRest.x,vRest.z+.001),step1=0.,stands=0.;
         if(torso>.5){stands=wool(vRest,step1);base=uShirt*mix(.98,.70+.13*stands-.008*stands*stands,smoothstep(.0075,.0028,step1)*.85+.15)*(.92+.16*vnoise(vRest.xy*14.));if(!gl_FrontFacing)base*=.30;}
         float fine=fwidth(vRest.y)+fwidth(vRest.x),twill=mix(.5,sin((vRest.x+vRest.y+vRest.z*.6)*2600.)*.5+.5,smoothstep(.0012,.0004,fine));
@@ -124,4 +139,17 @@ export function personMaterial(shirt) {
       // Light passes a little way through skin before it leaves again.
       .replace('#include <opaque_fragment>', 'if(isSkin>.5)outgoingLight+=diffuseColor.rgb*vec3(.34,.10,.05)*(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,.02))*.35;\n#include <opaque_fragment>');
   });
+}
+let wrap = null;
+/** What a visitor bathes in: one long cloth, wound round from under the arms to below the knee, on the same bones as the body and driven by the same `wear`. */
+export function bathWrap(body) {
+  if (!wrap) { const { position, skinIndex, skinWeight } = shape('person').attributes; wrap = sewBathCloth('wrap', hangsOn(position, skinIndex, skinWeight)); wrap.setAttribute('rest', wrap.attributes.position); wrap.setAttribute('skinIndex', wrap.attributes.joint4); wrap.setAttribute('skinWeight', wrap.attributes.weight4); wrap.deleteAttribute('joint4'); wrap.deleteAttribute('weight4'); }
+  const { dress, soak } = body.material.userData, material = extend(new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide }), 'bathcloth', { ...dress, uSoak: soak }, shader => {
+    carry(shader); shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uBath;').replace('vRest=rest;', 'vRest=rest;transformed.xz*=1.-.115*uBath.y*smoothstep(1.26,1.39,rest.y);transformed.y=max(transformed.y,mix(1.40,.40,uBath.x));');
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vRest;varying vec4 vPaint;uniform vec3 uCloth;uniform float uSoak;${hashGLSL}`)
+      .replace('#include <color_fragment>', `float fine=fwidth(vRest.y)+fwidth(vRest.x),weave=mix(.5,sin((vRest.x+vRest.z)*900.)*sin(vRest.y*900.)*.5+.5,smoothstep(.0045,.0012,fine));
+        diffuseColor.rgb=uCloth*(.82+.18*weave)*(.86+.28*vnoise(vRest.xy*vec2(9.,6.)+vRest.z*7.))*mix(.42,1.,vPaint.r)*(1.-.42*uSoak);`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=.92-.42*uSoak;');
+  });
+  const mesh = new THREE.SkinnedMesh(wrap, material); mesh.name = 'bathing cloth'; mesh.bind(body.skeleton, body.bindMatrix); mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.visible = false; body.parent.add(mesh); return mesh;
 }

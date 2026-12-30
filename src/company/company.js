@@ -13,10 +13,10 @@ const V = () => new THREE.Vector3(), $ = id => document.getElementById(id), flat
 const tell = (type, detail) => window.dispatchEvent(new CustomEvent(type, { detail }));
 
 /** `me` answers for the visitor: `seat()` where they are on a bench, `shift(offset)`, `arrive()`, `goBench(bench, offset)`, `open(x, z)` whether one can stand there, `partner()` the face of a villager they are talking with. */
-export function makeCompany({ scene, camera, avatar, benches, stream, river, ecosystem, fire, pail, walking, fishing, cookout, resting, devotee, ferry, ringing, dress, sound, say, me }) {
+export function makeCompany({ scene, camera, avatar, benches, stream, river, ecosystem, fire, pail, walking, fishing, cookout, resting, devotee, ferry, ringing, wears, pours, dress, sound, say, me }) {
   const friends = new Map(), online = new Map(), bubbles = makeBubbles({ camera, onTag: id => join(id) }), own = V(), other = V(), heads = [], crowns = new Map();
   let myId = '', before = null, since = 0, clock = 0, speaking = null, listed = '', nextList = 0, fed = -99, offered = null;
-  const people = $('chat-people'), context = { scene, benches, stream, river, ecosystem, dress, sound, steam: at => fire.wisp(at.x, at.y, at.z, .20, .95), onTemple: ringing, onFire(kind) { if (kind === 'stoke') { fire.feed(); fed = clock; } if (!fire.burning) fire.light(); } };
+  const people = $('chat-people'), context = { scene, benches, stream, river, ecosystem, dress, sound, wears, pours, steam: at => fire.wisp(at.x, at.y, at.z, .20, .95), onTemple: ringing, onFire(kind) { if (kind === 'stoke') { fire.feed(); fed = clock; } if (!fire.burning) fire.light(); } };
 
   /** News that nobody has to act on: gone again after a while, unless something else has been said since. */
   function note(text) { say(text); setTimeout(() => { if ($('activity-status').textContent === text) say(''); }, 5000); }
@@ -26,7 +26,7 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   function state() {
     const seat = me.seat(), root = avatar.root, cook = cookout.tell(), act = fishing.tell() ?? cook.act ?? devotee.tell(), rest = act ? null : ferry.rest() ?? resting.tell(), sails = ferry.tell(); root.getWorldPosition(own);
     if (act) { act.t = short(act.t); act.want = shorts(act.want); act.open = shorts(act.open); if (act.as === 'fish') { act.rods.other.target = shorts(act.rods.other.target); act.spot = shorts(act.spot); act.target = shorts(act.target); act.mouth = shorts(act.mouth); act.taut = short(act.taut); act.long = short(act.long); if (act.fish) { act.fish.heading = short(act.fish.heading); act.fish.roll = short(act.fish.roll); } } }
-    const p = pail.root; return { ...seat, x: short(own.x), y: short(own.y - walking.air), z: short(own.z), angle: short(root.rotation.y), walking: walking.enabled, rest, act, supper: cook.supper && { seat: cook.supper.seat, fish: fishes(cook.supper.fish) },
+    const p = pail.root; return { ...seat, x: short(own.x), y: short(own.y - walking.air), z: short(own.z), angle: short(root.rotation.y), walking: walking.enabled, rest, act, wear: devotee.wear(), supper: cook.supper && { seat: cook.supper.seat, fish: fishes(cook.supper.fish) },
       pail: seat.visible && p.visible ? { at: shorts(p.position.toArray()), yaw: short(p.rotation.y), carried: pail.carried, fish: pail.kept.map(body => ({ kind: body.species, length: body.length })) } : null, fire: act?.as === 'cook' ? short(fire.level) : 0, ...(sails ? { boat: { at: shorts(sails.at), yaw: short(sails.yaw), poling: sails.poling } } : {}) };
   }
 

@@ -21,9 +21,11 @@ import { hold, excuse } from './visit.js';
 import { risesAt, sinceBell, knocksOff, harking } from './bellcall.js';
 import { bellDuty, calledUp, staysNear, byLadder, mount, uphill, morningWatch, siesta, ROOFED } from './bellkeepers.js';
 import { inTower } from '../bellhill.js';
+import { aside, manners, ownPlace, WARDROBE } from './wardrobe.js';
 
 const step = (at, tag, min, more = {}) => ({ at, tag, min, ...more });
 const NEEDS = { food: 1 / 780, water: 1 / 520, rest: 1 / 1180, company: 1 / 1300, fun: 1 / 1000, clean: 1 / 1500 };
+Object.assign(ACTS, WARDROBE);
 export const newNeeds = dice => ({ food: dice.range(.45, .7), water: dice.range(.5, .8), rest: dice.range(.75, .95), company: dice.range(.5, .9), fun: dice.range(.5, .9), clean: dice.range(.6, .95) });
 
 // ── Getting there ────────────────────────────────────────────────────────────
@@ -61,10 +63,13 @@ export function pace(w, p) {
 }
 
 // ── Finding a free spot ──────────────────────────────────────────────────────
+/** There is room for one at a time before the stone, whether to serve there or to pour jal. */
+const AT_THE_STONE = new Set(['altar', 'jal']);
 function findSpot(w, p, at, tag) {
   const place = places()[at]; if (!place) return null; if (tag === 'door') return { i: -1, spot: doorway(w, p, place) };
+  if (at === 'mandir' && AT_THE_STONE.has(tag) && (w.left.jal || w.people.some(q => q !== p && (q.toAt ?? q.at) === at && AT_THE_STONE.has(place.spots[q.toSpot ?? q.spot]?.tag)))) return null;
   const busy = new Set(); for (const q of w.people) if (q !== p && !q.queue && (q.toAt ?? q.at) === at) busy.add(q.toSpot ?? q.spot);
-  let best = -1, least = Infinity; place.spots.forEach((s, i) => { if ((busy.has(i) && !s.hidden) || (tag !== 'any' && s.tag !== tag) || (s.kept && tag === 'any')) return; const d = tag === 'row' ? i : Math.hypot(s.x - p.x, s.z - p.z) + ((i * 7 + p.n * 3) % 5) * .4; if (d < least) { least = d; best = i; } });
+  let best = -1, least = Infinity; place.spots.forEach((s, i) => { if ((busy.has(i) && !s.hidden) || (tag !== 'any' && s.tag !== tag) || (s.kept && tag === 'any') || (tag === 'robe' && !ownPlace(w, p, i))) return; const d = tag === 'row' ? i : tag === 'pair' && p.shoes !== undefined ? aside(p.shoes, s) : Math.hypot(s.x - p.x, s.z - p.z) + ((i * 7 + p.n * 3) % 5) * .4; if (d < least) { least = d; best = i; } });
   return best < 0 ? null : { i: best, spot: p.wheels ? parked(place, place.spots[best]) : place.spots[best] };
 }
 /** Who brings their own chair stops in front of the bench, not in it. */
@@ -87,7 +92,7 @@ export function fileAt(at, tag) {
   for (let i = 0; i < 9; i++) { let hit = null; for (const bend of [0, .35, -.35, .7, -.7, 1.1, -1.1, 1.6, -1.6]) { const a = turn + bend, q = { x: x + Math.sin(a) * .86, z: z + Math.cos(a) * .86 }; if (!canWalk(q.x, q.z) || !clearWalk({ x, z }, q) || slots.some(s => Math.hypot(s.x - q.x, s.z - q.z) < .8) || others.some(s => Math.hypot(s.x - q.x, s.z - q.z) < .55)) continue; hit = { ...q, turn: Math.atan2(x - q.x, z - q.z), out: true }; turn = a; break; } if (!hit) break; slots.push(hit); x = hit.x; z = hit.z; }
   files.set(key, slots); return slots;
 }
-const SERVED = /:(buyer|drink|drop|patient|collect|bell|tea|lamp|mill)$/;
+const SERVED = /:(buyer|drink|drop|patient|collect|bell|tea|lamp|mill|pair)$/;
 export function leaveLine(p) { if (!p.queue) return; const i = p.queue.list.indexOf(p.id); if (i >= 0) p.queue.list.splice(i, 1); p.queue = null; }
 /** One look at the line: my turn yet, a step forward, or enough of waiting? Says whether they are on their feet. */
 function wait(w, p) {
@@ -98,8 +103,9 @@ function wait(w, p) {
   if (p.path.length) return true; q.there = true; p.moving = false; p.pose = 'stand'; p.turn = slots[i].turn; return false;
 }
 function begin(w, p) {
-  const s = p.plan.steps[p.plan.i]; if (!s) return finish(p); const rungs = byLadder(p, s); if (rungs) { p.plan.steps.splice(p.plan.i, 0, ...rungs); return begin(w, p); } const key = `${s.at}:${s.tag}`, list = (w.lines ??= {})[key], served = SERVED.test(key); let found = served && list?.length ? null : findSpot(w, p, s.at, s.tag) ?? (s.tag !== 'any' && !s.act && !served ? findSpot(w, p, s.at, 'any') : null);
+  const s = p.plan.steps[p.plan.i]; if (!s) return finish(p); const rungs = byLadder(p, s); if (rungs) { p.plan.steps.splice(p.plan.i, 0, ...rungs); return begin(w, p); } const first = manners(p, s); if (first) { p.plan.steps.splice(p.plan.i, 0, ...first); return begin(w, p); } const key = `${s.at}:${s.tag}`, list = (w.lines ??= {})[key], served = SERVED.test(key); let found = served && list?.length ? null : findSpot(w, p, s.at, s.tag) ?? (s.tag !== 'any' && !s.act && !served ? findSpot(w, p, s.at, 'any') : null);
   if (!found && served && places()[s.at]?.spots.some(x => x.tag === s.tag)) { const line = w.lines[key] ??= []; if (line.length < fileAt(s.at, s.tag).length) { line.push(p.id); p.queue = { list: line, at: s.at, tag: s.tag, i: -1, since: w.t }; return; } }
+  if (!found && s.spare) { p.plan.i++; return begin(w, p); }
   if (!found) { p.plan.waited = (p.plan.waited ?? 0) + 1; if (p.plan.waited > 2 && !p.carry) { (p.full ??= {})[p.plan.label] = w.t + 25; return finish(p); } if (p.plan.waited > 6) { p.plan.i++; return; } p.pause = 5; return; }
   // A brigade doesn't queue at the door: hoses side by side in front, helpers a few steps behind them.
   if (found.spot.door && p.plan.kind === 'alarm') { const place = places()[s.at], n = VOLUNTEERS.indexOf(p.id), a = place.angle ?? 0, side = (n % 4 - 1.5) * 1.5, back = n < 4 ? 1.6 : 3.4; found = { i: -1, spot: { ...found.spot, turn: a + Math.PI, x: place.gate.x + Math.cos(a) * side + Math.sin(a) * back, z: place.gate.z - Math.sin(a) * side + Math.cos(a) * back } }; }
@@ -193,10 +199,10 @@ ACTS.seeFire = { each(w) { return !w.fire; } };
 /** Days of food at home, counting the scarcest staple. */
 const larder = (w, home) => Math.min(...['rice', 'veg', 'goods'].map(g => has(w.market, home.id, g) / (DIET[g] * home.members.length)));
 export const larderDays = larder;
-const OUTDOOR = new Set(['ghanta', 'diyo', 'hiti', 'pethi', 'ghat', 'plaza', 'playground', 'pier', 'torii', 'blossoms', 'bridge', 'racks', 'orchard', 'pasture', 'hives', 'compost', 'woodyard', 'pond', 'reedbed', 'temple', ...taps.map(t => t.id), ...parkBenches.map((_, i) => 'seat' + i)]);
+const OUTDOOR = new Set(['ghanta', 'shoes', 'diyo', 'hiti', 'pethi', 'ghat', 'plaza', 'playground', 'pier', 'torii', 'blossoms', 'bridge', 'racks', 'orchard', 'pasture', 'hives', 'compost', 'woodyard', 'pond', 'reedbed', 'temple', ...taps.map(t => t.id), ...parkBenches.map((_, i) => 'seat' + i)]);
 /** Who stands behind a stall today: its own keeper, or somebody else of the family when they are ill or away. */
 const tends = (w, s) => { const able = q => q && !q.away && q.sick < .4, own = w.people.find(q => q.id === s.seller); return able(own) ? own : w.people.find(q => q.home === s.home && q !== own && q.age > 16 && q.age < 80 && able(q)) ?? null; };
-const outdoors = s => s.at === 'belltower' ? !ROOFED.has(s.tag) : OUTDOOR.has(s.at) || /^(paddy|plot|hydrant|stall|bank)/.test(s.at) || ['garden', 'step', 'laundry', 'veranda'].includes(s.tag);
+const outdoors = s => !s.must && (s.at === 'belltower' ? !ROOFED.has(s.tag) : OUTDOOR.has(s.at) || /^(paddy|plot|hydrant|stall|bank)/.test(s.at) || ['garden', 'step', 'laundry', 'veranda'].includes(s.tag));
 
 export function decide(w, p) {
   const { now, climate, dice } = w, h = now.hour, n = p.needs, home = w.homeOf(p), H = home.place, child = isChild(p), out = [], bad = harsh(climate), mild = smooth(4, 14, climate.temperature) * (1 - bad), up = risesAt(w, p), bed = child ? 20.4 : p.job === 'herd' ? 20.8 : morningWatch(p) ? 20.6 : p.age > 64 ? 21 : 22.2, night = h > bed || h < up;

@@ -1,10 +1,14 @@
 // What hands do at the temple and in the rest shelter: ringing, washing, offering, the circling lamps of the evening, clapping and
 // the songs. The same tools as every other pose (poses.js); the beat comes from bells.js, so hands, drum and cymbals agree.
 import { SIZE, HIP, HEAD, HAND, TOOL, FOOT, ANKLE, lerp, sm, clamp } from './skeleton.js';
-import { POSES, LOADS, PALMS, put as hand, lean, look, span, beat, shaft, base, squat, kneel, balance } from './poses.js';
+import { POSES, LOADS, PALMS, put as hand, lean, look, span, beat, shaft, base, squat, stoopDown, kneel, balance } from './poses.js';
 import { BEAT, BAR, DRUM, CYMBAL } from './bells.js';
 import { BEAM, beamAt } from './hourbell.js';
 import { ropeGrip, loft, lampStops, diyas } from '../bellhill.js';
+import { standAt, HAND as HELD } from './changing.js';
+import { PLACES } from './shrine.js';
+import { sites } from './plan.js';
+import { ground } from '../landscape.js';
 
 const { sin, cos, abs, max, min, floor, PI } = Math, UP = { twist: -1.2, flex: .1, out: .5, curl: .3, thumb: .2 }, tempo = (a, s) => beat(a.t + a.luck * s * 3, s), late = (a, step) => ((a.clock + .02) % step) / step;
 /** Palms together before the breast. */
@@ -12,6 +16,16 @@ const palms = (P, y, z, gap = 0, k = 1) => { for (const i of [0, 1]) hand(P, i, 
 
 const shrine = POSES.pray, GRIPS = {}, WAS = new Float32Array(SIZE);
 /** Seconds: how long a bath goes round, when each of the three dips begins, and when the hands are filled. */
+/** Where a point of the valley is for this body, in its own measure. */
+const seenFrom = (a, x, y, z, out = {}) => { const c = cos(a.yaw), s = sin(a.yaw), dx = x - a.x, dz = z - a.z; out.x = (dx * c - dz * s) * a.k; out.y = (y - a.y) * a.k; out.z = (dx * s + dz * c) * a.k; return out; };
+const SLOT = {}, MOUTH = {}, POT = { x: sites.mandir.x, y: ground(sites.mandir.x, sites.mandir.z) + PLACES.pot[1] + .31, z: sites.mandir.z }, PINCH = { bend: -.1, twist: .9, flex: .2, out: .6, curl: .62, thumb: .6 };
+/** Between two whole poses of the body: `k` of the way from the one that is laid out now to the one `make` lays out. */
+const layers = []; let deep = 0;
+const into = (P, k, make) => { if (k <= .001) return; const was = layers[deep++] ??= new Float32Array(SIZE); was.set(P); make(); deep--; for (let i = 0; i < SIZE; i++) P[i] = lerp(was[i], P[i], k); };
+/** Bent to the feet, a hand at either shoe. */
+const atFeet = (P, a, w) => { stoopDown(P, a, 1, .85); lean(P, .10, .06, 0, sin(w) * .05, 0, 0); look(P, .10, 0); hand(P, 0, -.17, .15 + .02 * sin(w), .10, PINCH); hand(P, 1, .17, .15 - .02 * sin(w), .20, PINCH); };
+/** One hand at the place on the stand that this pair has. */
+const atStand = (P, a) => { const p = standAt(a.pairAt ?? 0); seenFrom(a, p.x, p.y, p.z, SLOT); const x = clamp(SLOT.x, -.55, .55), deep = clamp((1.02 - SLOT.y) * 1.05); stoopDown(P, a, deep, .5); lean(P, .04, .04, 0, x * .7, 0, 0); look(P, .06, x * .5); const i = x > .04 ? 1 : 0; hand(P, i, x, SLOT.y + .10, min(.62, SLOT.z - .05), PINCH); hand(P, 1 - i, (i ? -1 : 1) * .19, lerp(.92, .60, deep), lerp(.12, .26, deep), { twist: .7, flex: .1, out: .6, curl: .3 }); return i; };
 export const DIP = { long: 22, at: [3.4, 6.8, 10.2], pours: 14 };
 Object.assign(POSES, {
   /** Before Shiva nobody claps: palms together, eyes shut, the forehead goes down to the thumbs. */
@@ -19,6 +33,33 @@ Object.assign(POSES, {
   ring(P, a) { base(P, a); const g = a.grip, k = a.tug ?? 0, rope = { twist: 0, flex: 0, out: .7, curl: .92, thumb: .85, grip: 1, axis: [0, 1, 0] }; lean(P, .02 + .09 * k, .03 * k, 0, 0, 0, .3); look(P, -.20 - .08 * k, 0); const x = g ? clamp(g.x, -.25, .25) : -.05, y = g ? clamp(g.y + .10 - .06 * k, .9, 1.8) : 1.46 - .12 * k, z = g ? clamp(g.z - .01, .22, .56) : .44; hand(P, 0, x, y, z, rope); hand(P, 1, x + .012, y - .15, z + .01, rope); balance(P, .7); },
   offer(P, a) { base(P, a); const c = tempo(a, 4.2), g = sm(c * 4) * sm((.8 - c) * 6); lean(P, .10 + .10 * g, .05 + .06 * g, 0, 0, 0, .2); look(P, .30, -.06); hand(P, 0, lerp(-.02, -.10, g), lerp(1.08, 1.0, g), lerp(.33, .53, g), { twist: .5, flex: .15, out: .6, curl: .62, thumb: .7 }); hand(P, 1, .10, 1.00, .31, UP); a.hold(0, 'leaflamp', { hang: -.03, scale: .62 }); balance(P, .8); },
   pour(P, a) { base(P, a); const c = tempo(a, 6.4), g = sm(c * 4) * sm((.82 - c) * 6); lean(P, .10 + .10 * g, .06 + .05 * g, 0, 0, 0, .2); look(P, .36 - .06 * g, 0); hand(P, 0, -.05, lerp(1.10, 1.28, g), lerp(.32, .52, g), { twist: .2, flex: .1, out: .7, curl: .62, thumb: .6 }); hand(P, 1, .05, lerp(1.03, 1.15, g), lerp(.30, .45, g), UP); a.hold(0, 'lota', { hang: .03, pour: 1.1 * g }); balance(P, .8); },
+  /** Jal. The lota goes up over the rim of the copper pot, held in both hands, and is tipped until it is empty; then palms together. */
+  jal(P, a) {
+    base(P, a); const c = a.since, up = span(c, .15, 1.2, 4.1, 4.9), tip = span(c, 1.2, 1.9, 3.7, 4.2), join = sm((c - 4.7) / .6); seenFrom(a, POT.x, POT.y, POT.z, MOUTH); const far = clamp(MOUTH.z - .085, .3, .74), high = min(MOUTH.y + .135, 1.98), z = lerp(.30, far, up), y = lerp(1.05, high, up);
+    lean(P, .04 + .14 * up, .03 + .08 * up, 0, 0, 0, .2); look(P, lerp(.22, clamp(1.62 - high, -.35, .3), up), 0); hand(P, 0, -.035, y, z, { twist: .2, flex: .1, out: .7, curl: .62, thumb: .6 }, 1 - join); hand(P, 1, .050, y - .075, z - .045, UP, 1 - join); if (join < .5) a.hold(0, 'lota', { hang: .02, pour: 1.32 * tip });
+    a.pours = tip > .62 ? min(1, (tip - .62) * 5) : 0; if (join > 0) { palms(P, 1.36, .25, 0, join); a.closed = max(a.closed, join * .85); } balance(P, .9);
+  },
+  /** At the shoe stand: down to the feet, out of one and out of the other, and the pair goes up to its place. */
+  shoesOff(P, a) { base(P, a); const placing = a.p.shoes !== undefined && a.shoeT < 6, t = a.shoeT; if (!placing) { into(P, sm(a.since / .8), () => atFeet(P, a, a.t * 5)); return; } a.part = 'up'; const k = sm(t / HELD.stand), away = sm((t - HELD.stand - .1) / .7); let i = 0; into(P, 1 - away, () => { atFeet(P, a, 0); into(P, k, () => { i = atStand(P, a); }); }); if (a.holds) a.hold(i, 'pair', { hang: .07, turn: PI, tint: a.shoe }); },
+  /** And the other way round, on the way out. */
+  shoesOn(P, a) { base(P, a); const t = a.shoeT, taken = a.p.shoes === undefined; if (!taken) { into(P, sm(a.since / .9), () => atStand(P, a)); return; } a.part = 'down'; const k = sm(t / .8), up = sm((t - HELD.lace - .1) / .7); let i = 0; into(P, 1 - up, () => { i = atStand(P, a); into(P, k, () => atFeet(P, a, a.t * 6)); }); if (a.holds && t < HELD.lace * .72) a.hold(i, 'pair', { hang: .07, turn: PI, tint: a.shoe }); },
+  /** On the steps, before the river. The cloth is wound round over the clothes; what is under it is slipped off, folded, and laid by the wall. */
+  undress(P, a) {
+    base(P, a); const c = a.since, off = a.p.robe !== undefined && a.robeT < 9; if (!off) {
+      const wind = span(c, .5, 1.0, 2.0, 2.5), w = c * 5.2, tug = sm((c - 2.4) / .5), s = sin(a.t * 3.1); lean(P, .05 + .05 * tug, .05 + .05 * tug, 0, .22 * sin(w) * wind + .10 * s * tug, 0, .2); look(P, .30, -.15 * s * tug);
+      const high = a.cloth?.kind === 'dhoti' ? 1.06 : 1.34; for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, lerp(q * .10, q * (.16 + .10 * cos(w + i * PI)), wind), lerp(high, high - .05, wind), lerp(.24, .16 + .15 * sin(w + i * PI), wind), { bend: -.1, twist: .6, flex: .2, out: .8, curl: .6, thumb: .5 }); }
+      if (tug > 0) { hand(P, 1, .07, high, .20, { bend: 0, twist: .5, flex: .3, out: .7, curl: .75, thumb: .6 }, tug); hand(P, 0, -.20 - .05 * s, 1.22 + .14 * s, .20, { bend: -.2, twist: .4, flex: .2, out: 1, curl: .5, thumb: .5 }, tug); } return; }
+    a.part = 'lay'; const t = a.robeT, down = span(t, .45, 1.05, 1.25, 1.95), y = lerp(1.02, .20, down), z = lerp(.32, .46, down); into(P, down, () => { stoopDown(P, a, 1, .7); lean(P, .06, .04, 0, 0, 0, 0); look(P, .08, 0); }); const k = 1 - sm((t - 1.3) / .7); for (const i of [0, 1]) hand(P, i, (i ? 1 : -1) * .115, y, z, { ...UP, out: .6 }, k); if (a.holds === 'clothes') a.lay('clothes', 0, y + .03, z + .06, 0); balance(P, .6);
+  },
+  /** Back on the dry steps: a towel over hair and arms, then the clothes again under the cloth, and the cloth comes off last. */
+  dress(P, a) {
+    base(P, a); if (a.p.robe !== undefined) { const c = a.since, hair = span(c, .3, .7, 2.0, 2.5), rub = sin(a.t * 13), arm = sm((c - 2.3) / .5), s = floor((c - 2.3) / 1.6) % 2 ? 1 : -1, go = beat(a.t, .9) * 2 - 1; lean(P, .06 + .14 * hair, .05 + .10 * hair, 0, .05 * rub * hair, 0, .2); look(P, .20 + .24 * hair, .05 * rub * hair);
+      for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * .15, 1.12, .30, { bend: -.1, twist: .3, flex: .2, out: .8, curl: .7, thumb: .5 }); hand(P, i, q * .105 + rub * .016, 1.90 + rub * q * .020, .115, { bend: -.5, twist: .1, flex: .4, out: 1, curl: .5, thumb: .3 }, hair); }
+      if (arm > 0) { const i = s > 0 ? 1 : 0, q = s; hand(P, i, q * .20, 1.16, .34, { bend: 0, twist: .2, flex: 0, out: .5, curl: .2, thumb: .2 }, arm); hand(P, 1 - i, q * .17, lerp(1.22, 1.46, abs(go)), lerp(.32, .12, abs(go)), { bend: -.2, twist: .8, flex: .3, out: .8, curl: .5, thumb: .4 }, arm); }
+      const h = hair > .4; a.lay('gamcha', h ? rub * .016 : arm > .5 ? s * .17 : 0, h ? 2.01 : arm > .5 ? lerp(1.24, 1.48, abs(go)) : 1.17, h ? .045 : arm > .5 ? lerp(.37, .16, abs(go)) : .33, h ? 0 : arm > .5 ? s * .5 : 0, { tilt: h ? -.10 : 0, scale: h ? [.80, .62, 1] : arm > .5 ? [.45, .6, 1] : .9 }); a.part = h ? 'hair' : arm > .5 ? `arm${s}` : ''; a.closed = max(a.closed, hair * .7); return; }
+    a.part = 'on'; const t = a.robeT, down = span(t, 0, .45, .6, 1.1), pull = span(t, .9, 1.3, 2.3, 2.8), c = sin(a.t * 5), rest = sm((t - 2.7) / .5); into(P, down, () => { stoopDown(P, a, 1, .7); look(P, .08, 0); }); lean(P, .05 * pull, .06 * pull, 0, .08 * c * pull, 0, .2); look(P, .28 * (1 - down) * (1 - rest), 0);
+    for (const i of [0, 1]) { const q = i ? 1 : -1; hand(P, i, q * .12, lerp(1.08, .22, down), lerp(.30, .46, down), { ...UP, out: .6 }, 1 - sm((t - .8) / .4)); hand(P, i, q * (.05 + .015 * c), lerp(1.46, 1.08, sm((t - 1.2) / 1.5)), .21, { bend: -.1, twist: .5, flex: .3, out: .8, curl: .45, thumb: .4 }, pull); } if (a.holds === 'clothes' && t < 1.0) a.lay('clothes', 0, lerp(1.08, .22, down) + .03, lerp(.30, .46, down) + .06, 0); balance(P, .6);
+  },
   /** The thumb dips into the red paste on the plate and goes out to a forehead. */
   bless(P, a) { base(P, a); const c = tempo(a, 5.2), dip = sm(c * 7) * sm((.30 - c) * 9), g = sm((c - .30) * 6) * sm((.84 - c) * 6), k = max(dip, g); lean(P, .03 + .08 * g, .02 + .05 * g, 0, .10 * g, 0, .3); look(P, .12 + .26 * dip, .08 * dip); hand(P, 1, .11, 1.05, .32, UP); a.lay('thali', .10, 1.085, .38, 0, { scale: .9 }); hand(P, 0, lerp(-.24, lerp(.03, -.04, g), k), lerp(.98, lerp(1.13, 1.55, g), k), lerp(.12, lerp(.35, .56, g), k), { bend: -.2 * g, twist: lerp(1.0, .8, k), flex: .2 * dip, out: .6, curl: .55, thumb: .15 }); balance(P, .8); },
   /** Five flames drawn in a slow circle, the hand bell going all the while. */

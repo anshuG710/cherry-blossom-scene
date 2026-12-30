@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { TOOL, HAND, GRIP, CURL } from './skeleton.js';
 import { jointMatrix } from './troupe.js';
+import { LAYER } from './changing.js';
 
 /** The recording half: gives an actor the four words. */
 export function handy(a) {
@@ -24,6 +25,7 @@ export function makeStage(props, crew) {
       } else if (t.how === 1) {
         if (o.hang !== undefined || o.pour !== undefined) { v.copy(S.palm[t.i]); v.y -= o.hang ?? 0; q.setFromEuler(e.set(o.pour ?? 0, o.turn ?? 0, 0)); put(a, t.name, q, size, color); }
         else { q.copy(S.hand[t.i]).multiply(q2.setFromUnitVectors(up, Zup)); v.set(0, (o.up ?? 0) / a.size, 0).applyQuaternion(q).add(S.palm[t.i]); put(a, t.name, q, size, color); }
+      } else if (t.name === 'clothes') { let n = 0; q.setFromEuler(e.set(0, t.ry, 0)); for (const c of [a.own.legs, a.own.top, a.own.over]) if (c) { v.set(t.x, t.y + n++ * LAYER / a.size, t.z); put(a, 'folded', q, size, c); }      // one's own, folded, the coat on top
       } else if (t.how === 2) { v.set(t.x, t.y, t.z); q.setFromEuler(e.set(o.tilt ?? 0, t.ry, 0)); put(a, t.name, q, size, color); }
       else { v.set(t.x, t.y, t.z).add(missed(a, S, w)); put(a, t.name, q.identity(), size); }
     }

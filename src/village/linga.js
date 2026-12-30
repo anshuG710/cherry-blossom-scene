@@ -12,6 +12,8 @@ export function useLinga(data) { buffer = data.linga; relief = data.lingaRelief;
 export const lingaShape = part => carving(table[build.lite ? 'far' : 'near'][part], buffer);
 /** All in metres from the middle of the room's floor: where the drops land, */
 export const CROWN = table.crown;
+/** how far from the axis its side is at that height (the two formulas of build-linga.py), and the floor of the basin round it, */
+export const girth = y => { const w = .150 - .005 * Math.min(1.2, Math.max(0, (.562 - y) / .28)) ** 2, s = Math.max(0, (y - .562) / (CROWN - .562)); return w * Math.sqrt(Math.max(0, 1 - s ** 2.4)); }, BASIN = .311;
 /** how a string of marigolds lies round the lingam, */
 export const MALA = Array.from({ length: 30 }, (_, i) => { const a = i / 30 * Math.PI * 2, r = .1695 + .004 * Math.sin(i * 5.1); return [Math.sin(a) * r, .432 - .042 * Math.cos(a) + .003 * Math.sin(i * 3.7), Math.cos(a) * r]; });
 /** and where single flowers have been put down in the basin. */
