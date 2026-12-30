@@ -106,6 +106,9 @@ In the test, nine days bring about fourteen thousand lines, over two thousand of
 | --- | --- |
 | `houses.js`, `build.js`, `yard.js` | Buildings with real rooms, and everything between them. The desk is where the pupil sits; the counter is where the shopkeeper stands |
 | `shrine.js`, `mandir.js` | The temple as it is built, and what moves in it: bells, flames, incense, garlands, lamps on the river |
+| `nandi.js` | Nandi, the bull who lies facing the door: dark polished stone, a little paler and smoother on muzzle, forehead, hump and back, where people touch him. He is carved by `scripts/realism/build-nandi.py` |
+| `linga.js` | The Shivling in the inner room: dark polished stone, wet where the pot drips on it, paler where hands and water have worn it, with ash lines, a brass snake, and the bright door mirrored in its curve. It is carved by `scripts/realism/build-linga.py` |
+| `stone.js` | The polished stone and the mesh reader that both carvings use |
 | `waterworks.js` | Weir, falls, racks, gate, canal and powerhouse. Spill, needles and shaft speed are read off `plant.js` |
 | `bazaar.js` | Heaps on the counters as big as what is left to swap, scales that swing during a deal |
 | `banter.js`, `faces.js`, `gestures.js`, `subtitles.js` | Who faces whom in a talk; expressions and lips; twenty-two gestures laid over whatever the body is doing; the words above the heads of the nearest speakers |
