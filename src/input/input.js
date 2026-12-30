@@ -19,7 +19,7 @@ const BRIEF = 300, TWICE = 400;                                  // ms: no longe
 const WRITING = 'input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit]),textarea,select,[contenteditable=true]';
 
 export function makeInput({ canvas, win = window, doc = document, nav = globalThis.navigator, settings = makeSettings(), joystick = null, knob = null }) {
-  const handlers = new Map(), takers = new Map(), move = { x: 0, y: 0, far: 0 }, look = { yaw: 0, pitch: 0, slide: null }; let run = false, hushed = false, onward = false, step = { from: 0, to: -1e9, second: false, stops: false }, shown = false, device = win.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keys', onFoot = false;
+  const handlers = new Map(), takers = new Map(), move = { x: 0, y: 0, far: 0 }, look = { yaw: 0, pitch: 0, slide: null }; let run = false, hushed = false, onward = false, slid = 0, step = { from: 0, to: -1e9, second: false, stops: false }, shown = false, device = win.matchMedia?.('(pointer: coarse)').matches ? 'touch' : 'keys', onFoot = false;
 
   // ── Who hears of what ──
   const NONE = [];
@@ -83,6 +83,8 @@ export function makeInput({ canvas, win = window, doc = document, nav = globalTh
     // Where to: every device has its say, and all of them together are no faster than one.
     let x = pull('right', 'left'), y = onward ? 1 : pull('forward', 'back'); { const far = Math.hypot(x, y); if (far > 1) { x /= far; y /= far; } } x = x + stick.x + pad.move.x; y = y + stick.y + pad.move.y;
     let far = Math.hypot(x, y); if (far > 1) { x /= far; y /= far; far = 1; } if (far < 1e-4) { hushed = false; x = y = far = 0; }
+    // While there is a row to choose from, sideways goes along it, one place for each push; a push that began there never becomes a step.
+    const way = !stick.x && !stick.y && Math.abs(x) > .5 && Math.abs(x) > Math.abs(y) ? Math.sign(x) : 0; if (way && (api.aside || way === slid)) { if (way !== slid) api.aside(way); slid = way; x = y = far = 0; } else slid = 0;
     if (hushed) x = y = far = 0; move.x = x; move.y = y; move.far = far; run = keyboard.on('run') || stick.run || pad.run;
     // How far to turn: pixels turn as far as they are long, keys and sticks as long as they are held.
     const k = DRAG / Math.max(1, win.innerHeight), up = settings.invert ? -1 : 1, turn = settings.turn * dt; look.slide = seen.slide;
@@ -96,8 +98,8 @@ export function makeInput({ canvas, win = window, doc = document, nav = globalTh
     settings, move, look, when, update, release, typing, freeLook, touchpad, keyboard, hover: pointers.hover, lock: pointers.lock, stick,
     /** Walking on after two taps, with no key down. */
     get onward() { return onward; }, get run() { return run; }, get device() { return device; }, get gamepad() { return pads.name; }, get pinching() { return pointers.pinching; }, get dragging() { return pointers.down > 0; },
-    /** Set by whoever owns the place: may walking keys be used at all, may a drag slide the picture, may the pointer be captured. */
-    available: false, pans: () => false, capture: () => true,
+    /** Set by whoever owns the place: may walking keys be used at all, may a drag slide the picture, may the pointer be captured; and `aside(-1 or 1)`, who gets a push to the side instead of the feet. */
+    available: false, aside: null, pans: () => false, capture: () => true,
     get onFoot() { return onFoot; }, set onFoot(on) { onFoot = on; if (!on) { onward = false; pointers.lock.leave(); } else if (settings.look === 'free') pointers.lock.ask(); },
     /** Keys that are down already stop counting until they are pressed anew: the visitor has just been sent somewhere, or sat down. */
     hush() { hushed = true; onward = false; move.x = move.y = move.far = 0; },

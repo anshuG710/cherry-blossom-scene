@@ -9,6 +9,8 @@ export const ACTIONS = {
   right: { name: 'Walk right', keys: ['KeyD', 'ArrowRight'] },
   run: { name: 'Run', keys: ['ShiftLeft', 'ShiftRight'] },
   reel: { name: 'Fish and cook', keys: ['Space'] },
+  rodOne: { name: 'First rod', keys: ['Digit1'] },
+  rodTwo: { name: 'Second rod', keys: ['Digit2'] },
   jump: { name: 'Jump', keys: ['Space'] },
   interact: { name: 'Do what is close by', keys: ['KeyF'] },
   talk: { name: 'Talk to everybody here', keys: ['KeyT'] },

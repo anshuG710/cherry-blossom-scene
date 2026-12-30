@@ -6,6 +6,7 @@ import { tube, hand } from './tackle.js';
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z), clamp = THREE.MathUtils.clamp, lerp = THREE.MathUtils.lerp;
 const smooth = x => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
+const CARRY = [.416, .452, .372];                             // the wrists of whoever carries the tub: to the side, below the shoulders, ahead
 const SEAT = .60;                                              // hip height when seated on bench.js's slats
 // Joint order in creatures.json.
 const PELVIS = 0, CHEST = 1, NECK = 2, HEAD = 3, side = s => s < 0 ? 0 : 1;
@@ -13,7 +14,7 @@ const PELVIS = 0, CHEST = 1, NECK = 2, HEAD = 3, side = s => s < 0 ? 0 : 1;
 /** The visitor: sits, puts headphones on, listens, stands up and walks. Limbs are solved so that lengths never stretch. */
 export function makeListener(bench, look = {}) {
   const root = new THREE.Group(); root.visible = false; bench.add(root);
-  const { root: figure, mesh: body, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure);
+  const { root: figure, mesh: body, bones, rest } = creature('person', personMaterial(look.shirt)); root.add(figure); const paint = body.material.userData.face;
   const black = new THREE.MeshStandardMaterial({ color: '#1b1d20', roughness: .38, metalness: .35 }), pad = new THREE.MeshStandardMaterial({ color: '#3a332e', roughness: .85 }), trim = new THREE.MeshStandardMaterial({ color: '#4d4a46', roughness: .42, metalness: .35 });
   const headphones = new THREE.Group(); root.add(headphones);
   const add = (geometry, material, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geometry, material); m.position.set(x, y, z); m.castShadow = true; headphones.add(m); return m; };
@@ -50,10 +51,10 @@ export function makeListener(bench, look = {}) {
     const i = side(s); start.subVectors(rest[4 + i], rest[PELVIS]).applyQuaternion(qPelvis).add(hip);
     const end = reach(start, ankle, thigh, shin, pole.set(s * open, up, 1), 4 + i, 6 + i, legDirs[i]); bones[8 + i].position.copy(end); turn(bones[8 + i].quaternion, pitch, s * .10, 0);
   }
-  function arm(s, wrist, out, hand) {
-    const i = side(s), from = onTorso(10 + i), g = acting.g > 0 && !(busy && !api.free) && !(s > 0 && api.load) ? acting.g * gesture(s, from) : 0;
+  function arm(s, wrist, out, hand, hang = 0) {
+    const i = side(s), from = onTorso(10 + i), g = acting.g > 0 && !(busy && !api.free) && !api.load ? acting.g * gesture(s, from) : 0;
     if (g > 0) { wrist = V(0, 0, 0).copy(wrist).lerp(raised.wrist, g); out = lerp(out, raised.out, g); hand = qB.copy(hand).slerp(raised.hand, g); }
-    const end = reach(from, wrist, upper, fore, pole.set(s * out, -.35, -1), 10 + i, 12 + i, armDirs[i]); bones[14 + i].position.copy(end); bones[14 + i].quaternion.copy(hand); return end;
+    const end = reach(from, wrist, upper, fore, pole.set(s * lerp(out, 1.2, hang), lerp(-.35, -1.2, hang), lerp(-1, .1, hang)), 10 + i, 12 + i, armDirs[i]); bones[14 + i].position.copy(end); bones[14 + i].quaternion.copy(hand); return end;
   }
 
   // ── In company ──
@@ -61,8 +62,17 @@ export function makeListener(bench, look = {}) {
   const heed = { on: false, at: V(0, 0, 0), w: 0, yaw: 0, pitch: 0, k: 0 }, acting = { kind: null, t: 0, long: 0, g: 0 }, raised = { wrist: V(0, 0, 0), hand: new THREE.Quaternion(), out: 1 }, qB = new THREE.Quaternion(), eYaw = new THREE.Euler(0, 0, 0, 'YXZ'); let busy = false;
   /** Time goes on for glance and gesture, whichever pose they are laid over. */
   function live(dt) {
-    heed.w += ((heed.on ? 1 : 0) - heed.w) * (1 - Math.exp(-dt * 3.2)); heed.k = 1 - Math.exp(-dt * 5); if (!acting.kind) return;
+    show(dt); heed.w += ((heed.on ? 1 : 0) - heed.w) * (1 - Math.exp(-dt * 3.2)); heed.k = 1 - Math.exp(-dt * 5); if (!acting.kind) return;
     acting.t += dt; acting.g = smooth(acting.t / .38) * smooth((acting.long - acting.t) / .5); if (acting.t >= acting.long) { acting.kind = null; acting.g = 0; }
+  }
+  // The face: at rest it is calm and its eyes are closed. What somebody feels, whoever poses them says anew every moment with
+  // `feel`; it comes and goes as fast as such things do, the lips quicker than a smile.
+  const CALM = { jaw: 0, smile: 0, round: 0, brow: 0, eyeX: 0, eyeY: 0, cheek: 0, press: 0, squint: 0, tilt: 0, open: 0, closed: 0, still: 0 }, felt = { ...CALM }, mien = { ...CALM, blink: 2 }; let fresh = false;
+  function feel(now) { Object.assign(felt, CALM); for (const key in CALM) if (Number.isFinite(now[key])) felt[key] = now[key]; fresh = true; }
+  function show(dt) {
+    if (!fresh) Object.assign(felt, CALM); fresh = false; const to = (key, x, r) => { mien[key] += (x - mien[key]) * (1 - Math.exp(-dt * r)); }; to('jaw', felt.jaw, 40); to('press', Math.min(1, felt.press * 2), 16); to('smile', felt.smile - felt.press * .2, 7); to('round', felt.round, 30); to('brow', felt.brow, 9); to('eyeX', felt.eyeX, 14); to('eyeY', felt.eyeY, 14); to('cheek', felt.cheek, 14); to('squint', felt.squint, 9); to('tilt', felt.tilt, 9); to('open', felt.open * (1 - felt.closed), 8); to('still', felt.still, 6);
+    if ((mien.blink -= dt) < -.14) mien.blink = Math.random() < .14 ? .12 : 1.4 + Math.random() * 4; const shut = mien.blink < 0 ? Math.abs(mien.blink + .07) / .07 : 1;
+    paint.lips.value.set(mien.jaw, mien.smile, mien.round, mien.brow); paint.gaze.value.set(mien.eyeX, mien.eyeY, mien.cheek, mien.squint); paint.eyes.value.set(mien.open * (1 - .22 * Math.max(0, mien.eyeY)) * (.06 + .94 * shut), mien.tilt, mien.press);
   }
   /** A point in the valley to look at, or null; eyes stay on it as long as it does not lie behind. */
   function attend(point) { heed.on = !!point; if (point) heed.at.copy(point); }
@@ -72,7 +82,7 @@ export function makeListener(bench, look = {}) {
     if (heed.w > .01) {
       root.worldToLocal(v1.copy(heed.at)); v1.sub(hip); v1.y -= .74; const way = Math.atan2(v1.x, v1.z), seen = smooth((2.5 - Math.abs(way)) / .7);
       heed.yaw += (clamp(way, -1.25, 1.25) * seen - heed.yaw) * heed.k; heed.pitch += (clamp(-Math.atan2(v1.y, Math.hypot(v1.x, v1.z)), -.45, .5) * seen - heed.pitch) * heed.k;
-      if (!busy) qTorso.multiply(turn(qA, 0, heed.yaw * .24 * heed.w, 0)); qHead.slerp(qA.setFromEuler(eYaw.set(heed.pitch, heed.yaw, 0)), heed.w * (busy && !api.free ? .55 : .9));
+      if (!busy) qTorso.multiply(turn(qA, 0, heed.yaw * .24 * heed.w, 0)); qHead.slerp(qA.setFromEuler(eYaw.set(heed.pitch, heed.yaw, 0)), heed.w * (1 - mien.still) * (busy && !api.free ? .55 : .9));
     }
     const { kind, t, g } = acting; if (!(g > 0)) return; let nod = 0, shake = 0, bend = 0, tip = 0;
     if (kind === 'talk') { nod = Math.sin(t * 5.2) * .05 + Math.sin(t * 3.1) * .045; shake = Math.sin(t * 1.9) * .06; bend = .03; } else if (kind === 'nod') nod = .26 * Math.max(0, Math.sin(t * 6.4)); else if (kind === 'shake') shake = Math.sin(t * 7) * .34;
@@ -109,20 +119,21 @@ export function makeListener(bench, look = {}) {
       arm(s, wrist, lerp(1.1, .75, lower), hand);
     }
   }
-  let stride = 0; const api = { root, update, walk, lounge, live, attend, act, onStep: null, load: false, free: false, palm: V(0, 0, 0), get acting() { return acting.kind; } };
+  let stride = 0; const api = { root, update, walk, lounge, live, attend, act, feel, onStep: null, load: false, free: false, palms: [V(0, 0, 0), V(0, 0, 0)], get acting() { return acting.kind; } };
   /** `moving` from 0, standing, to 1, a full stride; `run` from 0 to 1; `air`, metres above the ground in a jump. */
   function walk(seconds, moving, run = 0, air = 0) {
     const pace = Number(moving), count = Math.floor(seconds * 8.4 / Math.PI + .1); if (pace && !air && count !== stride) api.onStep?.(); stride = count;
     headphones.visible = false; if (shade) shade.position.y = .05 - air;
     const phase = seconds * 8.4, swing = Math.sin(phase) * pace, idle = performance.now() * .001, up = smooth(air / .30), still = 1 - pace, haste = run * pace;
     hip.set(Math.sin(phase) * .012 * pace, lerp(1.045, 1.012 - Math.abs(Math.sin(phase)) * .030 + .012 - haste * .035, pace), 0); turn(qPelvis, 0, -swing * .10, Math.cos(phase) * .03 * pace);
-    turn(qTorso, .055 * pace + .12 * haste, swing * (.12 + .06 * haste), 0); turn(qHead, .01 + Math.sin(idle * .6) * .02 * still - .06 * haste, Math.sin(idle * .37) * .16 * still, 0); manners(); trunk(Math.sin(idle * 1.5) * .009, 0);
+    // Behind a full tub one leans back a little, and keeps still from the waist up.
+    const laden = Number(api.load); turn(qTorso, (.055 * pace + .12 * haste) * (1 - .6 * laden) - .085 * laden, swing * (.12 + .06 * haste) * (1 - .8 * laden), 0); turn(qHead, .01 + Math.sin(idle * .6) * .02 * still - .06 * haste, Math.sin(idle * .37) * .16 * still, 0); manners(); trunk(Math.sin(idle * 1.5) * .009, 0);
     for (const s of [-1, 1]) {
       const a = phase + (s < 0 ? 0 : Math.PI), z = Math.sin(a) * (.36 + .13 * haste) * pace, forward = Math.max(0, Math.cos(a)) * pace, back = Math.max(0, -Math.sin(a)) * pace;
       // In the air the feet come up under the body, one a little before the other.
       leg(s, goal.set(s * lerp(.115, .085, pace), .128 + forward * (.135 + .09 * haste) + back * (.075 + .12 * haste) + up * (s < 0 ? .20 : .13), z - .02 * pace + up * (s < 0 ? .10 : -.13)), (back * (.62 + .35 * haste) - Math.max(0, Math.sin(a)) * .30 * pace) * (1 - .4 * forward) + up * .38);
-      const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s));       // A full pail hangs still at the side; only the free arm swings.
-      if (s > 0 && api.load) { api.palm.copy(arm(s, V(shoulder.x + .105, shoulder.y - .575 + Math.abs(swing) * .008, shoulder.z + .03 + w * .035), .30, turn(new THREE.Quaternion()))); continue; }
+      const w = -Math.sin(a) * pace, shoulder = onTorso(10 + side(s));       // The tub before the belly takes both arms.
+      if (laden) { api.palms[side(s)].copy(arm(s, V(s * CARRY[0], shoulder.y - CARRY[1] + Math.abs(swing) * .008, CARRY[2]), .75, turn(new THREE.Quaternion()))); continue; }
       arm(s, V(shoulder.x + s * (.062 + up * .16), shoulder.y - .60 + Math.max(0, w) * .10 + haste * .20 + up * .13, shoulder.z + .055 + w * (.27 + .06 * haste) + haste * .10), .35, turn(new THREE.Quaternion(), -w * .55 - .1 * pace - .7 * haste, 0, 0));
     }
   }
@@ -155,11 +166,11 @@ export function makeListener(bench, look = {}) {
   /**
    * The angler. `p` says how far they kneel, lean, twist and look, and with `both` whether the second knee follows and they sit on their heels; `wrists` are two points in the visitor's own space, right
    * hand first; `floor(x, z)` is the height of the bank under each foot. From 0 to 1 `p.step` carries them `stride` metres
-   * forward, left foot first, while the root glides along evenly. Returns how far each hand fell short of its goal.
+   * forward, left foot first, while the root glides along evenly. With `hang` the left elbow goes out and stays low while its hand is at the face. Returns how far each hand fell short of its goal.
    */
   const HEELS = [.33, -.15, -.24];                             // sitting on them: height and place of the hips, and of the ankles
   const posed = (o, i) => o?.isQuaternion ? qHand.copy(qTorso).multiply(o) : o ? flat[i] : qTorso, qHand = new THREE.Quaternion();
-  function angle(p, wristGoals, floor, open, stride = .4) {
+  function angle(p, wristGoals, floor, open, stride = .4, hang = 0) {
     headphones.visible = false; const k = smooth(p.kneel), low = smooth(p.both ?? 0) * k, idle = performance.now() * .001, breath = Math.sin(idle * 1.5) * .009;
     hip.set(p.sway, lerp(1.022 - p.brace * .07, .44 - p.brace * .07, k), lerp(-.03 - p.brace * .05, .02 + p.brace * .10, k)); hip.y = lerp(hip.y, HEELS[0], low); hip.z = lerp(hip.z, HEELS[1], low); turn(qPelvis, .10 * p.lean + .30 * k * (1 - low), p.twist * .35, 0);
     turn(qTorso, p.lean, p.twist, p.tilt); turn(qHead, p.nod, p.look + Math.sin(idle * .37) * .03, 0); busy = true; manners(); trunk(breath, 0);
@@ -170,7 +181,7 @@ export function makeListener(bench, look = {}) {
     const over = Math.sin(low * Math.PI), sole = floor(0, -.3) + .075;
     leg(1, goal.set(lerp(lerp(.14, .15, k), .09, low), lerp(.128 + near + upL, sole, low) + over * .10, lerp(lerp(.17, .30, k) + p.brace * .05 * (1 - k) + zL, HEELS[2], low)), 2.8 * low, .2 + .2 * k - .15 * low, lerp(.15, -.75, low));
     leg(-1, goal.set(lerp(-.15, -.09, low), lerp(.128 + far - .02 * k + upR, sole, low) + over * .06, lerp(lerp(-.17, -.31, k) - p.brace * .09 * (1 - k) + zR, HEELS[2], low)), lerp(.22 * p.brace * (1 - k) + 1.05 * k, 2.8, low), lerp(.3, .25, low), lerp(lerp(.15, -1.6, k), -.75, low));
-    for (const s of [-1, 1]) { const i = side(s), end = arm(s, wristGoals[i], lerp(.55, .8, k), posed(Array.isArray(open) ? open[i] : open, i)); gap[i].subVectors(end, wristGoals[i]); }
+    for (const s of [-1, 1]) { const i = side(s), end = arm(s, wristGoals[i], lerp(.55, .8, k), posed(Array.isArray(open) ? open[i] : open, i), i ? hang : 0); gap[i].subVectors(end, wristGoals[i]); }
     busy = false; return gap;
   }
   /** Something small worn on the forehead. */
