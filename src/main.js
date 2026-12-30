@@ -91,6 +91,8 @@ import { clearSpell } from './village/climate.js';
 import { useBodies } from './village/troupe.js';
 import { useMotion } from './village/motion.js';
 import { useObjects } from './village/objects.js';
+import { useNandi } from './village/nandi.js';
+import { useLinga } from './village/linga.js';
 import { makeBoat } from './boat.js';
 import { makeFerry } from './ferry.js';
 
@@ -117,7 +119,7 @@ renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;rendere
 async function grow(){
 const today=new Date();
 const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)),capture?null:openingOn(today).day);
-installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);useBodies(assets.data.bodies,assets.data.creatures);useMotion(assets.data.motion);useObjects(assets.data);
+installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);useBodies(assets.data.bodies,assets.data.creatures);useMotion(assets.data.motion);useObjects(assets.data);useNandi(assets.data);useLinga(assets.data);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?62:46,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
 // The opening view stands on the east bank: river and lanterns in front, the great cherry over the bridge, Mount Fuji beside it.
@@ -172,7 +174,7 @@ let mirrored=null,still=[];
 if(lite){
  still=gatherStill(scene,commonMaterials());
  mirrored=mirrorWorld({trees:cherries,asIs:[sky.dome,sky.nine,sun,land.hills,land.hill,...land.woods,...cherries.map(tree=>tree.blossoms),scenery.haloes,japan.haloes,belltower.haloes],
-  plainly:[...still.map(mesh=>[mesh,null]),...cherries.map(tree=>[tree.trunk,null]),...land.banks.map(mesh=>[mesh,new THREE.Color(.105,.135,.036)])]});
+  plainly:[...still.map(mesh=>[mesh,mesh.material.userData.afar??null]),...cherries.map(tree=>[tree.trunk,null]),...land.banks.map(mesh=>[mesh,new THREE.Color(.105,.135,.036)])]});
  river.eye.layers.set(mirrored.layer);river.eye.layers.enable(3);sun.shadow.mapSize.set(1536,1536);
 }
 // The eye may go below the surface: rain, flakes and motes stay above, and the light is another one.
