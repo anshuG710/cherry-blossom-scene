@@ -87,6 +87,8 @@ export function makeTackle(scene, avatar) {
   fuse(drum); mesh(new THREE.BoxGeometry(.008, .040, .016).translate(-.021, .028, 0), new THREE.MeshStandardMaterial({ color: '#8d6a2c', metalness: .8, roughness: .35 }), reel, 'reel');
   // Two hands on the grip, and a left one for the crank.
   const right = mesh(fist(-1, .0165), avatar.skin, handle, 'hand'), left = mesh(fist(1, .0160), avatar.skin, gear, 'hand'), eyes = new THREE.InstancedMesh(new THREE.TorusGeometry(.0075, .0013, 5, 10), new THREE.MeshStandardMaterial({ color: '#a98a4a', metalness: .85, roughness: .3 }), RINGS.length); eyes.frustumCulled = false; gear.add(eyes);
+  // A set rod carries a little brass bell on a clip below its tip.
+  const bell = mesh(lathe([[0, 0], [.004, -.001], [.0075, -.006], [.0088, -.014], [.0118, -.021], [.0108, -.022], [0, -.020]], 10, [brass, brass, brass, brass, brass, dark, dark]), painted, gear, 'rod bell'); bell.scale.setScalar(1.7); bell.visible = false;
   // A forked stick in the bank carries the rod while both hands are busy.
   const rest = new THREE.Group(); own.add(rest); { const bamboo = new THREE.MeshStandardMaterial({ color: '#7a5a2c', roughness: .6 }); mesh(new THREE.CylinderGeometry(.011, .013, .62, 7).translate(0, .13, 0), bamboo, rest, 'rod rest'); for (const s of [-1, 1]) mesh(new THREE.CylinderGeometry(.006, .009, .10, 6).rotateZ(-s * .62).translate(s * .029, .475, 0), bamboo, rest, 'rod rest'); fuse(rest); }
   // The float: stem, lacquered body, and a banded tip that stands out of the water. Its origin lies at the waterline.
@@ -107,8 +109,10 @@ export function makeTackle(scene, avatar) {
   let first = true;
   return {
     gear, own, float, rest, tip, wrists, handle, bend, get eyes() { return rod.eyes; },
-    show(on) { gear.visible = own.visible = on; right.visible = left.visible = on; avatar.grip(on); first = true; if (!on) spray.clear(); },
-    hold(on) { right.visible = left.visible = on; avatar.grip(on); },
+    /** On its rest, while the hands are busy with something else. */
+    lie(on) { gear.visible = own.visible = bell.visible = on; right.visible = left.visible = false; first = true; },
+    show(on) { gear.visible = own.visible = on; right.visible = left.visible = on; avatar.grip(on); first = true; bell.visible = false; if (!on) spray.clear(); },
+    hold(on) { right.visible = left.visible = on; bell.visible = !on && gear.visible; avatar.grip(on); },
     /**
      * Rod in the visitor's own space: `grip` is the right hand, `aim` the straight part's direction, `load` 0 to 1.3 how hard
      * the line pulls towards `toward` (world). `reeling` 0 to 1 moves the left hand to the crank, `turned` is the drum's angle.
@@ -120,7 +124,7 @@ export function makeTackle(scene, avatar) {
       avatar.root.worldToLocal(pull.copy(toward)).sub(tip.lengthSq() ? avatar.root.worldToLocal(a.copy(tip)) : grip).normalize(); want.copy(pull).addScaledVector(d, -pull.dot(d)).multiplyScalar(load * 1.55); want.y -= .035 * Math.hypot(d.x, d.z);
       if (first) { bend.copy(want); speed.set(0, 0, 0); last.copy(d); first = false; } bend.addScaledVector(last.sub(d), .62);
       for (let i = 0, h = dt / 3; i < 3; i++) { speed.addScaledVector(b.subVectors(want, bend), 330 * h).multiplyScalar(Math.exp(-h * (5.5 + load * 9))); bend.addScaledVector(speed, h); } bend.clampLength(0, 1.75);
-      rod.shape(grip, d, x0, bend); rod.eyes.forEach((e, i) => { eyes.setMatrixAt(i, m.compose(i === rod.eyes.length - 1 ? b.copy(e) : e, q.setFromUnitVectors(up.set(0, 0, 1), b.copy(d).addScaledVector(bend, i / 7).normalize()), one)); }); up.set(0, 1, 0); eyes.instanceMatrix.needsUpdate = true;
+      rod.shape(grip, d, x0, bend); rod.eyes.forEach((e, i) => { eyes.setMatrixAt(i, m.compose(i === rod.eyes.length - 1 ? b.copy(e) : e, q.setFromUnitVectors(up.set(0, 0, 1), b.copy(d).addScaledVector(bend, i / 7).normalize()), one)); }); up.set(0, 1, 0); eyes.instanceMatrix.needsUpdate = true; if (bell.visible) { bell.position.copy(rod.eyes[4]); bell.rotation.set(speed.y * .10, 0, speed.x * .10); }
       gear.updateWorldMatrix(true, true); gear.localToWorld(tip.copy(rod.eyes.at(-1)));
       // Where the wrists have to be for the closed hands to sit on the cork and on the knob.
       wrists[0].copy(WRIST(-1)).applyQuaternion(ROLL).applyQuaternion(handle.quaternion).add(grip); const k = step(reeling, 0, 1), knob = b.set(.043, -.064 + Math.cos(turned) * .034, REEL + Math.sin(turned) * .034);

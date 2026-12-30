@@ -6,6 +6,9 @@ import { round, strand, paint, box } from './build.js';
 import { RACK_PLACES, HOOKS, EAVES, PLACES, HANGING } from './shrine.js';
 import { sites, spout, ghat, toWorld, doorOf } from './plan.js';
 import { hangBell } from './bells.js';
+import { hangRope, ropeSkin } from './rope.js';
+import { HAND } from './skeleton.js';
+import { sampleWind } from '../weather.js';
 import { ground, riverX, riverWidth } from '../landscape.js';
 import { walkHeight } from '../navigation.js';
 import { waterBy } from '../waters.js';
@@ -101,12 +104,14 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
   // The bells one rings by hand.
   function hook([x, y, z], r, long, how) {
     const swinging = new THREE.Group(), tongue = new THREE.Group(), move = hangBell(how), at = out(x, y, z); swinging.position.set(x, y, z); tongue.position.set(x, y, z); root.add(swinging, tongue); const shell = new THREE.Mesh(one([bellShape(r, lite ? 14 : 28).map(g => g.translate(0, -r * .42, 0)), paint(new THREE.TorusGeometry(r * .2, r * .055, 6, 14).translate(0, -r * .22, 0), DARK), strand([[0, 0, 0], [0, -r * .12, 0]], r * .05, DARK, 5)]), brass); shell.castShadow = !lite; shell.name = 'temple bell'; swinging.add(shell);
-    const low = r * 2.02; tongue.add(new THREE.Mesh(one([strand([[0, -r * .6, 0], [0, -low + r * .1, 0]], r * .035, DARK, 5), round([[0, -low - r * .12], [r * .1, -low - r * .08], [r * .13, -low], [r * .07, -low + r * .13], [0, -low + r * .16]], '#4a3a26', 9)]), brass)); const rope = long ? new THREE.Mesh(one([strand([[0, 0, 0], [0, -1, 0]], .011, '#a4392c', 5)]), leafy) : null; if (rope) { rope.name = 'bell rope'; root.add(rope); }
-    const from = V(), to = V(), way = V(), down = V(0, -1, 0); return { move, at, held: null, wait: 0, r, step(dt, wind) { const strokes = move.still && !move.state.left && Math.abs(wind) < .02 ? [] : move.swing(dt, wind); for (const s of strokes) heard(r > .2 ? 'ghanta' : 'ghanti', at, clamp(s / 2.6, .1, 1.2), r); swinging.rotation.x = -move.state.at; tongue.rotation.x = -move.state.tip;
-      if (rope) { const t = move.state.tip; from.set(x, y - cos(t) * low, z + sin(t) * low); to.set(x, from.y - long * cos(t * .5), from.z + long * sin(t * .5) + .12 * (this.held || this.guest ? 1 : 0)); way.subVectors(to, from); const l = way.length(); rope.position.copy(from); rope.quaternion.setFromUnitVectors(down, way.normalize()); rope.scale.set(1, l, 1); this.end = to; this.neck = from; } } };
+    const low = r * 2.02; tongue.add(new THREE.Mesh(one([strand([[0, -r * .6, 0], [0, -low + r * .1, 0]], r * .035, DARK, 5), round([[0, -low - r * .12], [r * .1, -low - r * .08], [r * .13, -low], [r * .07, -low + r * .13], [0, -low + r * .16]], '#4a3a26', 9)]), brass)); const rope = long ? hangRope() : null, skin = rope && ropeSkin(rope, { lite }); if (skin) root.add(skin.mesh);
+    const from = V(), to = V(), pull = { wind: null, tug: 0, hands: [] };
+    /** `hands`: where on the rope somebody's hands are. `air`: the wind out here, in the temple's axes. `neck` and `end` say where a hand finds the rope. */
+    return { move, at, held: null, wait: 0, r, step(dt, wind, air, hands) { const strokes = move.still && !move.state.left && Math.abs(wind) < .02 ? [] : move.swing(dt, wind); for (const s of strokes) heard(r > .2 ? 'ghanta' : 'ghanti', at, clamp(s / 2.6, .1, 1.2), r); swinging.rotation.x = -move.state.at; tongue.rotation.x = -move.state.tip;
+      if (rope) { const t = move.state.tip; from.set(x, y - cos(t) * low, z + sin(t) * low); to.set(x, from.y - long * cos(t * .5), from.z + long * sin(t * .5) + .12 * (this.held || this.guest ? 1 : 0)); this.end = to; this.neck = from; pull.wind = air; pull.hands = hands; pull.tug = move.state.left > 0 && !hands.length ? 1 : 0; rope.move(dt, from, pull); skin.lay(); } } };
   }
   /** Lights in the hands of the visitor. */ const held = [];
-  const big = hook(HOOKS.big, .33, .62, {}), pair = ['left', 'right'].map(k => hook(HOOKS[k], .115, 0, { body: .15, tongue: .17, gap: .42, share: .12, drag: .8 })); const ends = V(), back = new THREE.Matrix4();
+  const big = hook(HOOKS.big, .33, .62, {}), pair = ['left', 'right'].map(k => hook(HOOKS[k], .115, 0, { body: .15, tongue: .17, gap: .42, share: .12, drag: .8 })); const ends = V(), back = new THREE.Matrix4(), grips = [V(), V()], onRope = [], gust = {}, air = { x: 0, z: 0 };
 
   // Rows of little bells under every roof, each with a leaf below it for the wind to catch.
   const small = one([round([[0, 0], [.012, -.004], [.022, -.02], [.026, -.045], [.036, -.062], [.033, -.063], [.02, -.04], [0, -.02]], BRASS, lite ? 5 : 8).translate(0, -.03, 0), strand([[0, .02, 0], [0, -.12, 0]], .0028, DARK, 3), lite ? [] : [paint(new THREE.CircleGeometry(.026, 7).scale(.85, 1.25, 1).translate(0, -.145, 0), '#a8813c')]]);
@@ -150,10 +155,13 @@ export function makeTemple(parent, world, crowd, river, { info = {}, water, ligh
     update(dt, camera, dark) {
       clock += dt; const k = world.mandir, far = eye.copy(camera.position).distanceTo(root.position), wind = world.climate.wind; root.visible = far < (lite ? 62 : 120); eaves.visible = !mirrored && far < (lite ? 30 : 62);
       // Bells: a hand at the rope keeps time with the swing.
-      const at = crowd.actors.find(a => a.p.at === 'ghanta' && a.p.pose === 'ring' && a.p.doing && a.base === 'ring'), young = at && at.size < .8; if (at) { if (big.held !== at.p.id) { big.held = at.p.id; big.wait = .35; } if ((big.wait -= dt) < 0) { big.wait = 1.36; big.move.pull(young ? .82 : 1); } at.tug = clamp(big.move.state.left / .2); if (big.end) { ends.copy(big.end).applyMatrix4(root.matrixWorld).applyMatrix4(back.copy(at.root).invert()); (at.grip ??= V()).copy(ends); } } else big.held = null;
+      const at = crowd.actors.find(a => a.p.at === 'ghanta' && a.p.pose === 'ring' && a.p.doing && a.base === 'ring'), young = at && at.size < .8; if (at) { if (big.held !== at.p.id) { big.held = at.p.id; big.wait = .35; } if ((big.wait -= dt) < 0) { big.wait = 1.36; big.move.pull(young ? .82 : 1); } at.tug = clamp(big.move.state.left / .2); if (big.end) { ends.lerpVectors(big.neck, big.end, .72).applyMatrix4(root.matrixWorld).applyMatrix4(back.copy(at.root).invert()); (at.grip ??= V()).copy(ends); } } else big.held = null;
       if (k.rung !== rung) { rung = k.rung; if (['visitor', 'friend'].includes(k.last?.by)) this.ring(k.last.bell === 'hand' ? 'big' : k.last.bell); }
       for (const a of crowd.actors) { const p = a.p, here = p.at === 'mandir' && p.doing && !p.moving && p.pose === 'pray'; if (here && !asked.has(p.id)) { asked.add(p.id); if (!p.wheels && a.near < 70) pair[p.n % 2].move.pull(.9); } else if (!here) asked.delete(p.id); }
-      if (root.visible) { const sway = wind * .5 * sin(clock * 1.7) * sin(clock * .43); big.step(dt, sway * .15); for (const b of pair) b.step(dt, sway * .9); hang(k.flowers); }
+      if (root.visible) { const sway = wind * .5 * sin(clock * 1.7) * sin(clock * .43), hands = big.guest ? 1 : at?.drawn ? 2 : 0, near = onRope.length ? .5 : .16; onRope.length = 0;
+        // Hands take the rope once they have reached it, not on their way up from the hips, and then keep it while the bell swings.
+        for (let i = 0; i < hands; i++) { const h = grips[i]; if (big.guest) h.copy(big.guest); else h.fromArray(at.P, HAND[i]).applyMatrix4(at.root); root.worldToLocal(h); const u = clamp((big.neck?.y - h.y) / (big.neck?.y - big.end?.y)); if (!big.end || ends.lerpVectors(big.neck, big.end, u).distanceTo(h) > near) break; onRope.push(h); }
+        sampleWind(shared.uTime.value, M.x, M.z, shared.uWind.value, gust); const c = cos(M.angle), s = sin(M.angle); air.x = gust.x * c - gust.z * s; air.z = gust.x * s + gust.z * c; big.step(dt, sway * .15, air, onRope); for (const b of pair) b.step(dt, sway * .9); hang(k.flowers); }
       // Smoke leans with the wind; the lamps light it from below after dark.
       smoke.lean.set(cos(clock * .23 + sin(clock * .17) * .65), sin(clock * .23 + sin(clock * .17) * .65)).multiplyScalar(min(.55, .06 + wind * .42)); smoke.lamp.value = dark * (.25 + k.rack / 30 * .75); const wet = 1 - clamp(world.climate.rain * 1.4); smoke.set(0, far < 45 ? clamp(.10 + k.incense) * (k.woken === world.now.day || k.incense > 0 ? 1 : .2) * wet : 0); smoke.set(1, far < 26 ? k.incense * .6 : 0);
       const pours = this.poured ?? crowd.actors.find(a => a.pours > 0 && a.lip && a.base === 'jal'); dhara.mesh.visible = root.visible && !mirrored && far < (lite ? 18 : 26); dhara.update(dt, { water: k.water, lamp: k.lamp * (.35 + .65 * dark), from: pours ? root.worldToLocal(lip.copy(pours.lip)) : null, pour: pours?.pours ?? 0 });
