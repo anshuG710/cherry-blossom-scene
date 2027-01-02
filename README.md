@@ -54,7 +54,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. `npm run build` creates the production bundle in `dist`, and `npm run preview` serves it. `npm test` runs the checks. WebGL2 and hardware acceleration are required.
+Open the local URL printed by Vite. Only this computer can open it; to try the page on a phone, build it and use `npm run preview`, which the local network can reach. `npm run build` creates the production bundle in `dist`, and `npm run preview` serves it. `npm test` runs the checks. WebGL2 and hardware acceleration are required.
 
 ## Controls
 
@@ -121,7 +121,7 @@ Everybody who opens **Chat** and gives a name is in the same valley. Each sees t
 
 **Nature sounds** start with the first click or tap: river, wind, leaves, rain, insects, and birds and frogs that change with the hour. They are made in code with Web Audio, become quieter under music, and can be turned off with the leaf button. The choice is remembered.
 
-**Reviews** are saved only in the visitor's own browser. **Chat** and shared listening use Supabase, set up in `src/chat.js`.
+**Reviews** are saved only in the visitor's own browser. **Chat** and shared listening use Supabase, set up in `src/chat.js`. Visitors meet in private live rooms (`src/company/rooms.js`): each visitor can speak only in their own, and two on a shared bench have one to themselves. The database keeps these rules, so run `supabase/live-room.sql` in the SQL Editor before the site goes online with them, and turn off **Realtime → Settings → Allow public access** afterwards. To ask newcomers for a CAPTCHA, set the repository variable `VITE_TURNSTILE_SITE_KEY`, deploy, and only then switch it on in Supabase.
 
 ## How it is made
 

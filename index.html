@@ -108,14 +108,17 @@
       <label class="field-label">Display name
         <input id="chat-name-input" name="chatname" maxlength="40" placeholder="e.g. Traveller" autocomplete="off" required>
       </label>
-      <div id="chat-captcha"></div>
       <button type="submit" class="submit-review">Join chat <span>→</span></button>
     </form>
   </div>
 
+  <!-- Shown for a moment when somebody new joins, if a CAPTCHA is set up -->
+  <div id="chat-captcha"></div>
+
   <!-- Step 2: Chat room -->
   <div id="chat-room-step" hidden>
     <ul id="chat-people" class="chat-people" aria-label="Who is here" hidden></ul>
+    <button type="button" id="chat-unmute" class="chat-mute" hidden></button>
     <div id="chat-messages" class="chat-messages">
       <div class="chat-empty">No messages yet.<br>Say hello — messages disappear after 10 minutes.</div>
     </div>
@@ -172,5 +175,4 @@
 <p id="photo-hint" role="status" hidden></p>
 <figure id="photo-print" hidden><img alt="Your photo of the valley"><figcaption><span>Saved to your downloads</span><a>Save again</a></figcaption></figure>
 <footer><span><b>↔</b> Drag to explore 360° <i>·</i> Scroll on a flower to see it up close</span><span id="quality">REAL-TIME 3D <i> / </i> MADE FOR A DEEP BREATH</span></footer>
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
 <script type="module" src="/src/main.js"></script></body></html>

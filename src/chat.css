@@ -88,6 +88,14 @@
 }
 .chat-msg-own .chat-msg-name{color:#d4c9b8}
 .chat-msg-text{color:#f0efe4}
+.chat-mute{
+  margin-left:8px;padding:4px 8px;border:0;border-radius:10px;
+  background:none;color:#a2b29f;cursor:pointer;
+  font:400 10px/1.2 inherit;font-family:inherit;text-decoration:underline;
+}
+.chat-mute:hover{color:#f0efe4}
+#chat-unmute{align-self:flex-start;margin:0 0 8px;font-size:11px;flex-shrink:0}
+#chat-unmute[hidden]{display:none}
 .chat-msg-time{
   font-size:9px;color:#8a9a88;margin-top:4px;
   text-align:right;font-variant-numeric:tabular-nums;
@@ -149,6 +157,7 @@
 
 /* ── Turnstile container (hidden widget) ─────────────────────────────── */
 #chat-captcha{margin:12px 0}
+#chat-captcha:empty{display:none}
 
 /* ── Responsive ──────────────────────────────────────────────────────── */
 @media(max-width:600px){
