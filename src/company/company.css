@@ -15,7 +15,7 @@
 #say-bar button{min-height:36px;width:36px;padding:0;border:0;background:#fff4e0eb;color:var(--ink);font-size:16px}
 .chat-people{list-style:none;margin:0 0 10px;padding:0 0 8px;max-height:150px;overflow:auto;border-bottom:1px solid var(--line);flex-shrink:0}.chat-people[hidden]{display:none}
 .chat-people li{display:flex;align-items:center;gap:8px;min-height:40px;font-size:13px}.chat-people i{flex:none;width:9px;height:9px;border-radius:50%}.chat-people b{font-weight:500;max-width:40%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chat-people span{flex:1;color:var(--soft);font-size:12px}
-.chat-people button{min-height:32px;padding:0 14px;border:0;border-radius:16px;background:#f3e2cb;color:var(--ink);font:500 12px/1 inherit;font-family:inherit;cursor:pointer}.chat-people button:disabled{opacity:.4;cursor:default}
+.chat-people button{min-height:32px;padding:0 14px;border:0;border-radius:16px;background:#f3e2cb;color:var(--ink);font:500 12px/1 inherit;font-family:inherit;cursor:pointer}.chat-people button:disabled{opacity:.4;cursor:default}.chat-people .mute{padding:0 4px;background:none;color:var(--soft);text-decoration:underline}
 @media(max-width:760px){
   #say-bar{flex-basis:100%}.angling #benches-toggle{display:none}.said{font-size:13.5px;max-width:min(220px,64vw)}.said-dock{top:190px;left:12px}
   .angling .explore-tools:has(#say-bar:not([hidden]))~#activity-status{transform:translate(-50%,52px)}

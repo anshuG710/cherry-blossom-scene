@@ -7,6 +7,8 @@
 import './chat.css';
 import { createClient } from '@supabase/supabase-js';
 import { makeBenchSocial } from './bench-social.js';
+import { makeRooms } from './company/rooms.js';
+import { isMuted, mute, howManyMuted, unmuteAll } from './company/mute.js';
 const benchSocial=makeBenchSocial();
 
 // ── Config ──────────────────────────────────────────────────────────────
@@ -25,10 +27,12 @@ const $ = id => document.getElementById(id);
 
 // ── State ───────────────────────────────────────────────────────────────
 let supabase    = null;
-let channel     = null;
+let rooms       = null;        // the live rooms, while online (company/rooms.js)
+let leftRooms   = Promise.resolve();
 let userId      = null;
 let displayName = '';
 let messages    = new Map();   // id → message object
+const sending   = [];          // our own words on their way to the database
 let cooldownUntil  = 0;
 let cooldownTimer  = null;
 let expiryInterval = null;
@@ -48,32 +52,37 @@ function getClient() {
 }
 
 // ── Turnstile CAPTCHA ───────────────────────────────────────────────────
-function renderTurnstile() {
-  return new Promise((resolve) => {
-    const container = $('chat-captcha');
-    if (!container) { resolve(null); return; }
-
-    // If no site key, skip CAPTCHA
-    if (!TURNSTILE_KEY) { resolve(null); return; }
-
-    // Wait for Turnstile script
-    const tryRender = () => {
-      if (typeof window.turnstile === 'undefined') {
-        setTimeout(tryRender, 200);
-        return;
-      }
-      container.innerHTML = '';
-      window.turnstile.render(container, {
-        sitekey: TURNSTILE_KEY,
-        theme: 'dark',
-        size: 'compact',
-        callback: (token) => resolve(token),
-        'error-callback': () => resolve(null),
-        'expired-callback': () => resolve(null),
-      });
-    };
-    tryRender();
+// Cloudflare's script is fetched only when somebody new signs in, and only if a site key is set.
+let turnstileScript = null;
+function loadTurnstile() {
+  return turnstileScript ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.onload = () => resolve(window.turnstile);
+    script.onerror = () => { turnstileScript = null; script.remove(); reject(new Error('The check that you are human could not be loaded.')); };
+    document.head.append(script);
   });
+}
+
+async function captchaToken() {
+  if (!TURNSTILE_KEY) return null;
+  const turnstile = await loadTurnstile(), container = $('chat-captcha');
+  let widget = null, waiting = null;
+  try {
+    return await new Promise((resolve, reject) => {
+      const failed = () => { reject(new Error('The check that you are human did not finish. Please try again.')); return true; };
+      waiting = setTimeout(failed, 120_000);
+      widget = turnstile.render(container, {
+        sitekey: TURNSTILE_KEY, theme: 'dark', size: 'compact',
+        callback: resolve, 'error-callback': failed, 'timeout-callback': failed, 'unsupported-callback': failed,
+      });
+    });
+  } finally {
+    clearTimeout(waiting);
+    if (widget) turnstile.remove(widget);
+    container.replaceChildren();
+  }
 }
 
 // ── Auth ─────────────────────────────────────────────────────────────────
@@ -89,17 +98,8 @@ async function ensureAuth() {
   // New anonymous sign-in
   setStatus('Joining chat…');
 
-  const options = {};
-
-  // Get CAPTCHA token if Turnstile is configured
-  if (TURNSTILE_KEY) {
-    const token = await renderTurnstile();
-    if (token) {
-      options.options = { captchaToken: token };
-    }
-  }
-
-  const { data, error } = await client.auth.signInAnonymously(options.options ? options : undefined);
+  const token = await captchaToken();
+  const { data, error } = await client.auth.signInAnonymously(token ? { options: { captchaToken: token } } : undefined);
   if (error) throw new Error(`Auth failed: ${error.message}`);
   userId = data.user.id;
 }
@@ -137,7 +137,7 @@ function renderMessages() {
   for (const [id, msg] of messages) {
     if (isExpired(msg)) {
       messages.delete(id);
-    } else {
+    } else if (!isMuted(msg.user_id)) {
       active.push(msg);
     }
   }
@@ -163,6 +163,13 @@ function renderMessages() {
       const nameEl = document.createElement('div');
       nameEl.className = 'chat-msg-name';
       nameEl.textContent = msg.display_name || 'Anonymous';
+      const muteEl = document.createElement('button');
+      muteEl.type = 'button';
+      muteEl.className = 'chat-mute';
+      muteEl.textContent = 'Mute';
+      muteEl.setAttribute('aria-label', `Mute ${msg.display_name || 'this visitor'}`);
+      muteEl.addEventListener('click', () => mute(msg.user_id));
+      nameEl.appendChild(muteEl);
       wrapper.appendChild(nameEl);
     }
 
@@ -215,9 +222,7 @@ async function loadHistory() {
   renderMessages();
 }
 
-// ── Presence / Active Users ─────────────────────────────────────────────
-let presenceTimer = null;
-
+// ── Visitors online ─────────────────────────────────────────────────────
 function updatePresenceUI(count) {
   const safeCount = Math.max(1, count || 1);
   const label = safeCount === 1 ? '1 user online' : `${safeCount} users online`;
@@ -225,113 +230,60 @@ function updatePresenceUI(count) {
   if (subheadEl) subheadEl.textContent = label;
 }
 
-function handlePresenceSync() {
-  if (!channel) return;
-  const state = channel.presenceState();
-  benchSocial.presence(state);
-  if (!state) return;
-
-  const keys = Object.keys(state);
-  const userSet = new Set();
-
-  for (const k of keys) {
-    const list = state[k] || [];
-    for (const item of list) {
-      if (item && item.user_id) {
-        userSet.add(item.user_id);
-      } else {
-        userSet.add(k);
-      }
-    }
-  }
-
-  const count = userSet.size > 0 ? userSet.size : Math.max(1, keys.length);
-  updatePresenceUI(count);
-}
-
-function startPresencePolling() {
-  clearInterval(presenceTimer);
-  presenceTimer = setInterval(() => {
-    if (channel && panelOpen) {
-      handlePresenceSync();
-    }
-  }, 2000);
-}
-
-function stopPresencePolling() {
-  clearInterval(presenceTimer);
-  presenceTimer = null;
+function showMuted() {
+  const button = $('chat-unmute'), many = howManyMuted();
+  button.hidden = !many;
+  button.textContent = `${many} muted · Unmute all`;
 }
 
 // ── Realtime ─────────────────────────────────────────────────────────────
-function subscribe() {
-  if (channel) return;
+async function subscribe() {
+  if (rooms) return;
+  await leftRooms;
   const client = getClient();
-
-  // Set initial UI right away
+  await client.realtime.setAuth();      // the rooms let in signed-in visitors only
+  if (rooms) return;
   updatePresenceUI(1);
 
-  channel = client.channel('safe-place-chat');
-
-  channel
-    .on('broadcast', { event: 'bench' }, ({payload}) => benchSocial.receive(payload))
-    .on('presence', { event: 'sync' }, () => handlePresenceSync())
-    .on('presence', { event: 'join' }, () => handlePresenceSync())
-    .on('presence', { event: 'leave' }, () => handlePresenceSync())
-    .on('broadcast', { event: 'ping' }, () => handlePresenceSync())
-    .on(
-      'postgres_changes',
-      { event: 'INSERT', schema: 'public', table: 'chat_messages' },
-      (payload) => {
-        addMessage(payload.new);
-        handlePresenceSync();
-      }
-    )
-    .on(
-      'postgres_changes',
-      { event: 'DELETE', schema: 'public', table: 'chat_messages' },
-      (payload) => {
-        messages.delete(payload.old.id);
-        renderMessages();
-      }
-    )
-    .subscribe(async (status) => {
-      if (status === 'SUBSCRIBED') {
-        benchSocial.connected(channel,displayName);
-        try {
-          // Broadcast to alert any existing clients instantly
-          channel.send({
-            type: 'broadcast',
-            event: 'ping',
-            payload: { user_id: userId },
-          }).catch(() => {});
-          handlePresenceSync();
-        } catch (err) {
-          console.warn('Presence tracking error:', err);
-        }
+  const live = rooms = makeRooms({
+    client,
+    user: userId,
+    muted: isMuted,
+    hear: benchSocial.receive,
+    left: benchSocial.left,
+    greet: () => benchSocial.greet(),
+    count: updatePresenceUI,
+    written(row) {
+      addMessage(row);
+      const own = row.user_id === userId ? sending.indexOf(row.content) : -1;
+      if (own >= 0) sending.splice(own, 1);
+      else if (!isMuted(row.user_id)) benchSocial.wrote(row);
+    },
+    unwritten(id) {
+      messages.delete(id);
+      renderMessages();
+    },
+    async status(now, error) {
+      if (rooms !== live) return;
+      if (now === 'SUBSCRIBED') {
+        benchSocial.connected(live, displayName);
         await loadHistory();
         setStatus('');
       }
-      if (status === 'CHANNEL_ERROR') {
+      if (now === 'CHANNEL_ERROR') {
         benchSocial.disconnected();
-        setStatus('Connection lost. Reconnecting…', true);
+        const refused = /permission|unauthori[sz]ed/i.test(error?.message ?? '');
+        setStatus(refused ? 'The live room did not let this page in. Please reload it.' : 'Connection lost. Reconnecting…', true);
       }
-    });
-
-  startPresencePolling();
+    },
+  });
+  live.start();
 }
 
-async function unsubscribe() {
+function unsubscribe() {
   benchSocial.disconnected();
-  stopPresencePolling();
-  if (channel) {
-    const client = getClient();
-    try {
-      await channel.untrack();
-    } catch {}
-    client.removeChannel(channel);
-    channel = null;
-  }
+  if (rooms) leftRooms = rooms.stop();
+  rooms = null;
   updatePresenceUI(1);
 }
 
@@ -349,6 +301,7 @@ async function sendMessage(content) {
   if (sendBtn) sendBtn.disabled = true;
 
   const client = getClient();
+  sending.push(trimmed);
   const { error } = await client.from('chat_messages').insert({
     user_id: userId,
     display_name: displayName,
@@ -356,6 +309,7 @@ async function sendMessage(content) {
   });
 
   if (error) {
+    if (sending.includes(trimmed)) sending.splice(sending.indexOf(trimmed), 1);
     if (error.message.includes('Rate limit') || error.message.includes('cooldown')) {
       setStatus('Slow down — wait a few seconds.', true);
     } else {
@@ -467,7 +421,11 @@ function showNameStep() {
   }
 }
 
-async function enterChatRoom() {
+let joining = null;
+/** Closing and opening the panel while somebody is still joining must not sign them in twice. */
+const enterChatRoom = () => joining ??= join().finally(() => { joining = null; });
+
+async function join() {
   if (nameStep) nameStep.hidden = true;
   if (roomStep) roomStep.hidden = false;
 
@@ -475,8 +433,8 @@ async function enterChatRoom() {
 
   try {
     await ensureAuth();
-    subscribe();
-    if(channel?.state==='joined')benchSocial.connected(channel,displayName);
+    await subscribe();
+    if (rooms?.open) benchSocial.connected(rooms, displayName);
     startExpirySweep();
     if (msgInput) setTimeout(() => msgInput.focus(), 120);
   } catch (err) {
@@ -559,8 +517,17 @@ window.addEventListener('pagehide', () => {
 
 // Re-sync presence when returning to the tab on mobile
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && panelOpen && channel) {
-    benchSocial.connected(channel,displayName);
-    handlePresenceSync();
+  if (document.visibilityState === 'visible' && rooms?.open) {
+    benchSocial.connected(rooms, displayName);
+    rooms.look();
   }
 });
+
+// Somebody is muted, or heard again.
+window.addEventListener('anshu:muted', () => {
+  showMuted();
+  renderMessages();
+  rooms?.look();
+});
+$('chat-unmute').addEventListener('click', unmuteAll);
+showMuted();

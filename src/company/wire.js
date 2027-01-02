@@ -43,6 +43,8 @@ export function believe(s) {
 }
 /** A grilled fish handed over at the fire. */
 export const believeGift = g => g && Array.isArray(g.at) ? { ...fishOf(g), mix: mixOf(g), left: num(g.left, 0, 2), right: num(g.right, 0, 2), at: row(g.at, 3, 150) } : null;
+/** What somebody calls themselves. Signs that turn the line round, or hide in it, are left out. */
+export const believeName = name => (typeof name === 'string' ? name.replace(/[\p{Cc}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff\s]+/gu, ' ').trim().slice(0, 40) : '') || 'Visitor';
 export const WORDS = 300, believeWords = text => typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, WORDS) : '';
 
 const far = (a, b) => { let most = 0; for (let i = 0; i < a.length; i++) most = Math.max(most, Math.abs(a[i] - b[i])); return most; };

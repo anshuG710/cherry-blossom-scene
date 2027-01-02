@@ -7,6 +7,8 @@ import './company.css';
 import { makeBubbles } from './bubbles.js';
 import { believe, believeGift, believeWords, worth, short, shorts, gestureOf, shirtOf, placeOn, beside, inShort, ONTHEWAY } from './wire.js';
 import { seats } from './resting.js';
+import { userOf } from './rooms.js';
+import { mute } from './mute.js';
 
 const MOST = 8, NEAR = 9;                                       // friends drawn at once; metres within which one listens to somebody
 const V = () => new THREE.Vector3(), $ = id => document.getElementById(id), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -93,7 +95,7 @@ export function makeCompany({ scene, camera, avatar, benches, stream, river, eco
   /** The list in the chat: who is online, what they are doing, and a button to join them. */
   function list() {
     if (!people) return; const rows = [...online].map(([id, name]) => { const f = friends.get(id), s = f && latest(f); return { id, name, what: inShort(s), near: !!s?.visible }; }), now = JSON.stringify(rows); if (now === listed) return; listed = now; people.hidden = !rows.length;
-    people.replaceChildren(...rows.map(({ id, name, what, near }) => { const row = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), doing = document.createElement('span'), go = document.createElement('button'); dot.style.background = shirtOf(id); who.textContent = name; doing.textContent = what; go.type = 'button'; go.textContent = 'Join'; go.setAttribute('aria-label', `Join ${name}`); go.disabled = !near; go.addEventListener('click', () => join(id)); row.append(dot, who, doing, go); return row; }));
+    people.replaceChildren(...rows.map(({ id, name, what, near }) => { const row = document.createElement('li'), dot = document.createElement('i'), who = document.createElement('b'), doing = document.createElement('span'), go = document.createElement('button'); dot.style.background = shirtOf(id); who.textContent = name; doing.textContent = what; go.type = 'button'; go.textContent = 'Join'; go.setAttribute('aria-label', `Join ${name}`); go.disabled = !near; go.addEventListener('click', () => join(id)); row.append(dot, who, doing, go); if (userOf(id) !== userOf(myId)) { const hush = document.createElement('button'); hush.type = 'button'; hush.className = 'mute'; hush.textContent = 'Mute'; hush.setAttribute('aria-label', `Mute ${name}`); hush.addEventListener('click', () => mute(userOf(id))); row.append(hush); } return row; }));
   }
   // Hands and eyes that are needed for something else do not follow the talk.
   const keen = act => !act || act.as === 'fish' && ['ready', 'wait', 'hold', 'haul'].includes(act.phase) || act.as === 'cook' && ['grill', 'sit', 'eat', 'settle'].includes(act.phase);
