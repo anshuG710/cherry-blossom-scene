@@ -10,6 +10,8 @@ import { humanize } from './anatomy.js';
 
 let mine = null, theirs = null; const shapes = {}, CLAD = /^(person|skirt|coat|apron|hair)/;
 export function useBodies(village, creatures) { mine = village; theirs = creatures; }
+/** A shape made elsewhere (heads.js), for the troupe to wear under `name`. */
+export function lend(name, geometry) { shapes[name] = geometry; }
 export const joints = name => (table[name] ?? first[name]).joints;
 export function body(name) {
   if (shapes[name]) return shapes[name]; if (name === 'apron') return shapes[name] = sewApron(); if (name === 'dhoti' || name === 'wrap') return shapes[name] = sewBathCloth(name, trunk()); const r = table[name] ?? first[name], buffer = table[name] ? mine : theirs, g = new THREE.InstancedBufferGeometry(), position = new Float32Array(new Int16Array(buffer, r.position, r.vertices * 3)).map(v => v / 32767 * r.size), normal = new Int8Array(buffer, r.normal, r.vertices * 4), n = new Float32Array(r.vertices * 3);

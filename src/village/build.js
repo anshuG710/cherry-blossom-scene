@@ -7,7 +7,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { timber, slab, turned, sweep, tiledSlope, soffit, ridge, kit, buildingMaterials, weathered, between, chance } from '../joinery.js';
 import { scan } from '../materials.js';
 import { build } from '../performance.js';
-import { shared, extend, hashGLSL } from '../shared.js';
+import { shared, extend, hashGLSL, windGLSL, sunlit } from '../shared.js';
 
 const C = new THREE.Color();
 /** Give a piece one colour of its own, a little different every time. */
@@ -25,6 +25,23 @@ const woven = (m, key, code) => extend(m, `woven-${key}`, {}, shader => {
     .replace('#include <color_fragment>', `#include <color_fragment>\nfloat weave=1.;vec2 bump=vec2(0.);vec3 tone=vec3(1.);{${code}}float worn=vnoise(vSpot.xz*3.1+vSpot.y*4.)*.6+vnoise(vSpot.zx*13.+vSpot.y*9.)*.4;diffuseColor.rgb=mix(vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1))),diffuseColor.rgb,.70)*tone*weave*(.78+.44*worn);`)
     .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(bump.x,0.,bump.y,0.)).xyz);');
 });
+/** Awning canvas: a heavy plain weave sewn in widths, bleached by years of sun, marked where rain stood in it and ran off it. It lifts
+ *  in the wind, all of it with the same gust as the grass below, and a little daylight comes through it. `uv` is the cloth's own metres. */
+const sailcloth = m => { m.userData.own = true; return extend(m, 'canvas', { uTime: shared.uTime, uWind: shared.uWind, uWet: shared.uWet }, shader => {
+  shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;varying vec2 vCloth;${windGLSL}`)
+    .replace('#include <begin_vertex>', `#include <begin_vertex>\nvSpot=(modelMatrix*vec4(position,1.)).xyz;vCloth=uv;{float u=uv.x/1.325,w=uv.y/.89,lift=w<=1.?(1.-w*w)*(.4+.6*(1.-u*u)):(w-1.)*7.;vec3 air=windAt(vSpot.xz);float gust=length(air.xz),beat=sin(uTime*(2.1+gust)+vSpot.x*2.1+vSpot.z*1.3)+.5*sin(uTime*4.7+vSpot.x*5.3+vSpot.z*3.1);transformed.y+=lift*gust*(.012+.018*beat)*step(w,1.);transformed.xz+=air.xz*lift*(.004+.011*beat*step(1.,w));}`);
+  shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vSpot;varying vec2 vCloth;uniform float uWet;${hashGLSL}`)
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      vec2 q=vec2(vSpot.x+vSpot.y*.7,vSpot.z+vSpot.y*.7);float seen=smoothstep(.006,.0012,fwidth(q.x)+fwidth(q.y)),thread=sin(q.x*1200.)*sin(q.y*1200.)*.5+.5;
+      float blot=vnoise(vSpot.xz*1.9+vSpot.y)*.6+vnoise(vSpot.xz*7.3+vSpot.y*3.)*.4,fine=vnoise(vSpot.xz*37.+vSpot.y*29.),w=vCloth.y/.89,pool=w<=1.?1.-w*w:0.;
+      float run=vnoise(vec2(vCloth.x*23.,vCloth.y*1.7+3.))*vnoise(vec2(vCloth.x*5.,7.)),seam=abs(fract((vCloth.x+1.325)/.33+.5)-.5)*.33,stitch=smoothstep(.013,.008,seam)*smoothstep(.003,.006,seam)*step(.45,fract(vCloth.y*70.))*seen;
+      vec3 faded=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.6,.1)))*vec3(1.05,1.,.9)+.05,.26+.34*blot);
+      float grime=clamp(.6*smoothstep(.48,.9,blot)*(.35+.65*pool)+.55*smoothstep(.14,.42,run)+.4*smoothstep(.85,1.25,w),0.,.8);
+      diffuseColor.rgb=mix(faded,faded*vec3(.44,.37,.27),grime)*mix(.84,.70+.30*thread,seen)*(.86+.28*fine)*(1.-.32*stitch)*(1.-.38*uWet);
+      vec2 bump=vec2(cos(q.x*1200.),cos(q.y*1200.))*.2*seen+(vec2(vnoise(vSpot.xz*19.+vSpot.y*17.),vnoise(vSpot.zx*23.+7.))-.5)*.5;`)
+    .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal=normalize(normal+(viewMatrix*vec4(bump.x,0.,bump.y,0.)).xyz);')
+    .replace('#include <opaque_fragment>', sunlit('outgoingLight+=diffuseColor.rgb*directionalLights[0].color*max(0.,-dot(normal,directionalLights[0].direction))*.2*lit;') + '#include <opaque_fragment>');
+}); };
 /** Things laid piece by piece: a pattern in world metres, along the wall or over the ground, with its own small relief. */
 const laid = (m, key, code) => extend(m, `laid-${key}`, { uSeason: shared.uSeason }, shader => {
   shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uSeason;').replace('#include <color_fragment>', `#include <color_fragment>\nvec2 bump=vec2(0.);float along=abs(vFace.x)>.5?vPlace.z:vPlace.x;{${code}}`)
@@ -43,6 +60,7 @@ export function villageMaterials() {
     solar: std({ roughness: .16, metalness: .35 }),
     soft: woven(std({ roughness: .97, side: THREE.DoubleSide }), 'soft', 'vec2 q=vec2(vSpot.x+vSpot.y*.7,vSpot.z+vSpot.y*.7);float seen=smoothstep(.006,.0012,fwidth(q.x)+fwidth(q.y));weave=mix(.80,.66+.34*(sin(q.x*1500.)*sin(q.y*1500.)*.5+.5),seen);bump=vec2(cos(q.x*1500.),cos(q.y*1500.))*.22*seen+(vec2(vnoise(vSpot.xz*21.+vSpot.y*17.),vnoise(vSpot.zy*23.+7.))-.5)*.34;tone=vec3(1.);'),
     sign: std({ roughness: .7 }),
+    canvas: sailcloth(std({ roughness: .95, side: THREE.DoubleSide })),
     // Old brick with hair-thin joints, flags with moss between them, small roof tiles of burnt clay, copper gilt long ago.
     brick: weathered(laid(std({ roughness: .8 }), 'brick', 'vec2 q=vec2(along,vPlace.y)/vec2(.205,.056);float row=floor(q.y);q.x+=.5*mod(row,2.);vec2 id=vec2(floor(q.x),row),e=abs(fract(q)-.5);float seen=smoothstep(.030,.010,fwidth(vPlace.y)),joint=max(smoothstep(.47,.495,e.x),smoothstep(.41,.47,e.y));float t=hash21(id);vec3 body=mix(vec3(.20,.060,.035),vec3(.33,.115,.060),t);body=mix(body,vec3(.13,.045,.035),step(.86,hash21(id+7.)));body*=.82+.36*vnoise(vec2(along,vPlace.y)*31.);diffuseColor.rgb*=mix(vec3(.235,.079,.046),mix(body,vec3(.19,.135,.10),joint),seen);bump=vec2(smoothstep(.42,.5,e.x)*sign(fract(q.x)-.5),smoothstep(.36,.48,e.y)*sign(fract(q.y)-.5))*.55*seen+(vec2(hash21(id+3.),hash21(id+5.))-.5)*.16*seen;'), 'brick', { dirt: .3, streak: .22, foot: .45, tint: '#4a4a30' }),
     paving: weathered(laid(std({ roughness: .82 }), 'paving', 'vec2 q=vec2(vPlace.x,vPlace.z)/vec2(.92,.58);float row=floor(q.y);q.x+=.5*mod(row,2.)+.21*sin(row*2.3);vec2 id=vec2(floor(q.x),row),e=abs(fract(q)-.5);float joint=max(smoothstep(.484,.497,e.x),smoothstep(.475,.495,e.y)),t=hash21(id),worn=vnoise(vPlace.xz*1.1),grain=vnoise(vPlace.xz*38.)*.5+vnoise(vPlace.xz*11.)*.5;vec3 body=mix(vec3(.20,.185,.16),vec3(.32,.30,.265),t)*(.74+.34*grain)*(.86+.24*worn);vec3 moss=mix(vec3(.10,.085,.06),vec3(.075,.10,.035),uSeason.y);diffuseColor.rgb*=mix(body,moss,joint*.9);diffuseColor.rgb=mix(diffuseColor.rgb,moss*1.2,smoothstep(.62,.86,vnoise(vPlace.xz*.7+4.))*.35*grain);bump=(vec2(vnoise(vPlace.xz*24.),vnoise(vPlace.zx*24.+9.))-.5)*.35+vec2(smoothstep(.47,.5,e.x)*sign(fract(q.x)-.5),smoothstep(.45,.5,e.y)*sign(fract(q.y)-.5))*.5;'), 'paving', { dirt: .3, streak: .1, foot: 0, tint: '#54513e' }),
@@ -122,6 +140,8 @@ export function ramp(c, f, { x, wide, long }, z, F, rail = true) {
 }
 /** Set down a scanned thing: its slot in models.json, where it stands, how it is turned and stretched. `light` things are too small to need full detail. */
 export function thing(k, name, x, y, z, ry = 0, scale = 1, more) { const { rx = 0, rz = 0, tint = null, light = false, low = false } = more ?? {}; if (!known(name)) throw new Error(`no scan called ${name}`); (k.things ??= []).push({ name, x, y, z, ry, rx, rz, scale, tint, light, low }); }
+/** What is built rather than scanned says itself where it rests on the ground: a soft patch `w` by `d` metres, so that it stands there and does not float. */
+export function rest(k, x, z, w, d, ry = 0, dark = .5) { (k.rests ??= []).push({ x, z, w, d, ry, dark }); }
 const pickOf = list => list[Math.floor(chance() * list.length)], PAPER = ['#a33f35', '#d9b65c', '#4a6b57', '#e2d8c3', '#395a7a', '#8a5a3c'];
 /** Shelves with things on them. `stock` says what kind of place it is. */
 export function shelves(f, x, y, z, w, h, d, { ry = 0, rows = 4, colors = PAPER, full = .85, wood = 'pale', stock = 'mixed' } = {}) {

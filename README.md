@@ -221,6 +221,8 @@ Everything the site needs is already in `src/assets/real`. The scripts that made
 | `build-cherry.py` | The two old trees, grown branch by branch |
 | `build-mountains.py`, `erode.c` | Mountains and Mount Fuji, shaped by simulated rivers |
 | `build-creatures.py`, `build-village.py`, `sculpt.py` | The deer, the visitor, the villagers and the farm animals, sculpted in code; no real person or animal was scanned |
+| `build-walls.py`, `build-fabrics.py` | Old plaster with its height for the village walls, and three weaves for what people wear |
+| `build-heads.py` | Seven photographed heads with eyes, brows and lashes, five movements of the face, and eight heads of hair, fitted to the villagers (no Blender needed) |
 | `build-nandi.py` | Nandi, the stone bull before the temple: carved in code as one block, then reduced to a mesh and a relief map for either build |
 | `build-linga.py` | The Shivling in the temple's inner room, made the same way: the lingam from two exact formulas, its lotus base with the water channel, and the brass snake round it |
 | `stonework.py` | What the two share: carving in code, reducing to a mesh, unwrapping, and baking the relief map |
@@ -266,6 +268,11 @@ All scanned materials are from [Poly Haven](https://polyhaven.com) and are [CC0]
 | Wall boards | [Japanese Wooden Wall](https://polyhaven.com/a/japanese_wooden_wall) | Charlotte Baglioni |
 | Thatch | [Thatch Roof Angled](https://polyhaven.com/a/thatch_roof_angled) | Rob Tuytel, Dimitrios Savva |
 | Stone footings | [Dry Riverbed Rock](https://polyhaven.com/a/dry_riverbed_rock) | Amal Kumar |
+| Old plaster | [Concrete Wall 003](https://polyhaven.com/a/concrete_wall_003) | Dimitrios Savva, Rico Cilliers |
+| Plaster that has come away | [Cracked Concrete Wall](https://polyhaven.com/a/cracked_concrete_wall) | Dimitrios Savva, Rico Cilliers |
+| Knitwear | [Knitted Fleece](https://polyhaven.com/a/knitted_fleece) | colormass, Rico Cilliers |
+| Aprons, coats and skirts | [Rough Linen](https://polyhaven.com/a/rough_linen) | colormass, Rico Cilliers |
+| Trousers | [Denim Fabric 02](https://polyhaven.com/a/denmin_fabric_02) | Rob Tuytel |
 
 **Trees and rocks**
 
@@ -317,6 +324,10 @@ All scanned materials are from [Poly Haven](https://polyhaven.com) and are [CC0]
 | [Wooden Broom](https://polyhaven.com/a/wooden_broom) | Balen |
 | [Wooden Ladder 02](https://polyhaven.com/a/wooden_ladder_02) | JN_3DPRINTINGNERD |
 | [Wooden Table 02](https://polyhaven.com/a/wooden_table_02) | Serhii Khromov |
+
+**Faces and hair of the villagers, close up**
+
+- Head and neck, skin, eyes, eyebrows, eyelashes and hair are from [MakeHuman](http://www.makehumancommunity.org), whose base mesh, targets and system assets the MakeHuman team (Data Collection AB, Joel Palmius, Jonas Hauquier) released as [CC0](https://creativecommons.org/publicdomain/zero/1.0/) in September 2020. `scripts/realism/build-heads.py` fits them to the villagers' own head joint. Only the head and the neck are used; everybody stays dressed.
 
 **Movement of the villagers**
 

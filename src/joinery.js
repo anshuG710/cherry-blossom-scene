@@ -229,16 +229,47 @@ export function kit() {
 }
 
 // Weather leaves its mark on everything that stands outside: rain streaks, damp feet, faded sun-side paint.
-function aged(material, key, { dirt = .4, streak = .3, tint = '#4a4334', foot = .5 } = {}) {
+function aged(material, key, { dirt = .4, streak = .3, tint = '#4a4334', foot = .5, first = '', also = '', relief = '', more = {}, head = '', surface = null } = {}) {
   const [D, S, F] = build.lite ? ['uAge.x', 'uAge.y', 'uAge.z'] : [dirt, streak, foot].map(v => v.toFixed(2)); material.name ||= key;
-  return extend(material, build.lite ? 'aged' : `aged-${key}`, { uWet: shared.uWet, uDirt: { value: new THREE.Color(tint) }, uAge: { value: new THREE.Vector3(dirt, streak, foot) } }, shader => {
+  return extend(material, build.lite && !also ? 'aged' : `aged-${key}`, { uWet: shared.uWet, uDirt: { value: new THREE.Color(tint) }, uAge: { value: new THREE.Vector3(dirt, streak, foot) }, ...more }, shader => {
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nattribute float base;varying vec3 vPlace;varying vec3 vFace;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace=position;vPlace.y-=base;vFace=normal;');   // pieces merged in world metres carry the height they stand on
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace;varying vec3 vFace;uniform float uWet;uniform vec3 uDirt;${build.lite ? 'uniform vec3 uAge;' : ''}${hashGLSL}`)
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vPlace;varying vec3 vFace;uniform float uWet;uniform vec3 uDirt;${build.lite ? 'uniform vec3 uAge;' : ''}${hashGLSL}${head}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
-        float level=step(.95,abs(vFace.y));vec2 wall=level>.5?vPlace.xz:vec2(vPlace.x+vPlace.z*1.31,vPlace.y);float blot=vnoise(wall*1.7)*.6+vnoise(wall*6.3)*.4,run=vnoise(vec2(wall.x*9.,wall.y*.55))*vnoise(vec2(wall.x*2.3,3.))*(1.-level);
+        float level=step(.95,abs(vFace.y));vec2 wall=level>.5?vPlace.xz:vec2(vPlace.x+vPlace.z*1.31,vPlace.y);float blot=vnoise(wall*1.7)*.6+vnoise(wall*6.3)*.4,run=vnoise(vec2(wall.x*9.,wall.y*.55))*vnoise(vec2(wall.x*2.3,3.))*(1.-level);${first}
         float grime=clamp(${D}*smoothstep(.45,.95,blot)+${S}*smoothstep(.28,.7,run)+${F}*smoothstep(1.1,.35,${build.lite ? 'uAge.z>0.?vPlace.y+blot*.3:9.' : 'vPlace.y+blot*.3'}),0.,.85);
-        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*uDirt*2.2,grime);diffuseColor.rgb*=1.-.35*uWet*max(.35,abs(vFace.y));`);
+        diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*uDirt*2.2,grime);${also}diffuseColor.rgb*=1.-.35*uWet*max(.35,abs(vFace.y));`);
+    if (surface) shader.fragmentShader = shader.fragmentShader.replace('#include <roughnessmap_fragment>', surface.roughness).replace('#include <normal_fragment_maps>', surface.normal);
+    if (relief) shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n{vec2 bump=vec2(0.);${relief}vec3 along=level>.5?vec3(1.,0.,0.):normalize(cross(vec3(0.,1.,0.),vFace)+1e-5),up=level>.5?vec3(0.,0.,1.):vec3(0.,1.,0.);normal=normalize(normal+(viewMatrix*vec4(along*bump.x+up*bump.y,0.)).xyz);}`);
+  });
+}
+/** Old lime plaster, photographed (scripts/realism/build-walls.py) and laid on every wall in its own metres. The picture has depth:
+ *  the eye is followed into the surface until it meets it, so cracks have walls and the broken edge of a patch stands forward. Where
+ *  rain and frost have been at it longest, the skin has come away from the coat beneath: the second scan. On top lies what no two
+ *  walls share: streaks under the eaves, hairline cracks, green at the foot. Phones get the same pictures, flat. */
+function limeWall() {
+  const color = scanMap('plaster'), relief = scanMap('plaster', 'normal'), old = scanMap('peel'), oldRelief = scanMap('peel', 'normal'), m = new THREE.MeshStandardMaterial({ color: '#d9d0bd', roughness: .95, vertexColors: true, side: THREE.DoubleSide });
+  if (!color || !relief || !old || !oldRelief) return aged(m, 'plaster', { dirt: .3, streak: .45, foot: .5, tint: '#5c5038' });
+  m.userData.own = true; const deep = !build.lite, steps = 10;
+  // How much of the old coat shows: big soft islands, more of them low down, with the scan's own relief deciding the edge.
+  const worn = 'float isle=vnoise(wuv*.33+vec2(3.7,9.1))*.62+vnoise(wuv*1.07+vec2(5.,2.))*.38,low=smoothstep(1.5,.1,wuv.y),want=clamp(isle*1.25+low*.36-.655,0.,1.)*(1.-level);';
+  const height = q => `mix(texture2D(uPlasterN,(${q})/3.).a,texture2D(uPeelN,(${q})/1.7+.37).a*.9-.12,gone)`;
+  return aged(m, 'plaster', { dirt: .34, streak: .6, foot: .45, tint: '#5a4c36', more: { uPlaster: { value: color }, uPlasterN: { value: relief }, uPeel: { value: old }, uPeelN: { value: oldRelief } },
+    head: 'uniform sampler2D uPlaster,uPlasterN,uPeel,uPeelN;',
+    first: `vec3 faceN=normalize(vFace),eyeW=normalize(vViewPosition*mat3(viewMatrix));if(dot(faceN,eyeW)<0.)faceN=-faceN;
+      vec3 tanW=level>.5?vec3(1.,0.,0.):normalize(vec3(faceN.z,0.,-faceN.x)),bitW=level>.5?vec3(0.,0.,-faceN.y):vec3(0.,1.,0.);vec2 wuv=vec2(dot(vPlace,tanW),dot(vPlace,bitW));
+      ${worn}float gone=smoothstep(.0,.16,want);
+      ${deep ? `{vec3 v=vec3(dot(eyeW,tanW),dot(eyeW,bitW),max(dot(eyeW,faceN),.18));float far=smoothstep(.0009,.0002,fwidth(wuv.x)+fwidth(wuv.y));
+        if(far>0.){vec2 slide=v.xy/v.z*mix(.014,.030,gone)*far,q=wuv;float layer=1.,dl=1./${steps}.,h=${height('q')},hp=h;
+          for(int i=0;i<${steps};i++){if(h>=layer)break;q-=slide*dl;layer-=dl;hp=h;h=${height('q')};}
+          float after=h-layer,before=hp-(layer+dl);q+=slide*dl*clamp(after/(after-before+1e-5),0.,1.);wuv=q;}}` : ''}
+      vec2 uvA=wuv/3.,uvB=wuv/1.7+.37;vec4 cA=texture2D(uPlaster,uvA),sA=texture2D(uPlasterN,uvA),cB=texture2D(uPeel,uvB),sB=texture2D(uPeelN,uvB);
+      float edge=clamp((want-.16+(sB.a-.5)*.22)*9.,0.,1.);gone=edge;
+      vec3 skin=cA.rgb*vec3(1.55,1.85,2.35),coat=cB.rgb*vec3(1.55,1.60,1.66);skin=mix(skin,vec3(dot(skin,vec3(.3,.6,.1))),.30);skin*=mix(vec3(1.),skin*1.12,.75);          // lime is cooler than the wall it was photographed ondiffuseColor.rgb*=mix(skin,coat,gone);
+      float lip=smoothstep(.0,.5,edge)*smoothstep(1.,.5,edge);diffuseColor.rgb*=1.-.45*lip;vec4 wallS=mix(sA,sB,gone);`,
+    also: `float vein=abs(vnoise(wuv*.8+vec2(3.,11.))-.5),hair=smoothstep(.016,.003,vein)*smoothstep(.34,.56,vnoise(wuv*.31+5.))*(1.-level)*(1.-gone),damp=smoothstep(.8,.05,vPlace.y+blot*.4)*(1.-level);
+      diffuseColor.rgb*=(.90+.20*vnoise(wuv*.9+17.))*(1.-.62*hair);diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(.58,.68,.42),damp*.55);`,
+    surface: { roughness: 'float roughnessFactor=clamp(mix(wallS.b*1.25,wallS.b*.5,uWet*.7),.08,1.);', normal: 'vec2 lean=(wallS.xy*2.-1.)*vec2(1.,1.)*1.15;vec3 bentW=normalize(tanW*lean.x+bitW*lean.y+faceN*sqrt(max(.05,1.-dot(lean,lean))));normal=normalize((viewMatrix*vec4(bentW,0.)).xyz);' },
   });
 }
 let shelf = null;
@@ -256,7 +287,8 @@ export function buildingMaterials() {
     pale: aged(wood('hinoki', tinted(.62, .60, .60), { normal: .8 }), 'pale', { dirt: .3, streak: .15, foot: .2, tint: '#4d4436' }),
     grey: aged(wood('planks', tinted(2.3, 2.45, 2.6), { normal: 1.2 }), 'grey', { dirt: .4, streak: .2, foot: .3 }),
     cladding: aged(scan('cladding', { color: tinted(4.6, 4.2, 3.9), size: 2, normal: 1.1, vertexColors: true }), 'clad', { dirt: .2, streak: .2, foot: .3, tint: '#6a5a48' }),
-    plaster: aged(new THREE.MeshStandardMaterial({ color: '#d9d0bd', roughness: .95, vertexColors: true, side: THREE.DoubleSide }), 'plaster', { dirt: .3, streak: .45, foot: .5, tint: '#5c5038' }),
+    // Lime plaster over an earth wall, as old as the house (limeWall, below).
+    plaster: limeWall(),
     tile: aged(new THREE.MeshStandardMaterial({ color: '#474c55', roughness: .52, metalness: .06, vertexColors: true, side: THREE.DoubleSide }), 'tile', { dirt: .55, streak: .3, foot: 0, tint: '#63604a' }),
     thatch: aged(scan('thatch', { color: tinted(1.9, 1.7, 1.42), size: 1.7, normal: 1.4, vertexColors: true, side: THREE.DoubleSide }), 'thatch', { dirt: .55, streak: .5, foot: 0, tint: '#4c4a2c' }),
     stone: aged(scan('masonry', { color: tinted(1.25, 1.5, 1.7), size: 2.2, normal: 1.2, vertexColors: true }), 'stone', { dirt: .4, streak: .2, foot: .5, tint: '#41492c' }),

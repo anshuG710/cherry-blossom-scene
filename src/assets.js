@@ -68,6 +68,10 @@ import thatch from './assets/real/thatch-color.webp';
 import thatchN from './assets/real/thatch-normal.webp';
 import masonry from './assets/real/masonry-color.webp';
 import masonryN from './assets/real/masonry-normal.webp';
+import plaster from './assets/real/plaster-color.webp';
+import plasterN from './assets/real/plaster-normal.webp';
+import peel from './assets/real/peel-color.webp';
+import peelN from './assets/real/peel-normal.webp';
 // The phone set (scripts/realism/build-lite.py): a fifth of the download, a tenth of the graphics memory.
 import smallSkyGolden from './assets/real/lite/sky-golden.webp';
 import smallSkyNoon from './assets/real/lite/sky-noon.webp';
@@ -104,17 +108,27 @@ import smallHinoki from './assets/real/lite/hinoki-color.webp';
 import smallCladding from './assets/real/lite/cladding-color.webp';
 import smallThatch from './assets/real/lite/thatch-color.webp';
 import smallMasonry from './assets/real/lite/masonry-color.webp';
+import smallPlaster from './assets/real/lite/plaster-color.webp';
+import smallPlasterN from './assets/real/lite/plaster-normal.webp';
+import smallPeel from './assets/real/lite/peel-color.webp';
+import smallPeelN from './assets/real/lite/peel-normal.webp';
+import fabricKnit from './assets/real/fabric-knit.webp';
+import fabricLinen from './assets/real/fabric-linen.webp';
+import fabricDenim from './assets/real/fabric-denim.webp';
+import headsBin from './assets/real/heads.bin';
+import headSkin from './assets/real/heads.webp';
+import hairStrands from './assets/real/hair.webp';
 import { build } from './performance.js';
 
 const skies = { golden: skyGolden, noon: skyNoon, sunset: skySunset, dusk: skyDusk, night: skyNight, rain: skyRain, mist: skyMist };
 const glows = { golden: glowGolden, noon: glowNoon, sunset: glowSunset, dusk: glowDusk, night: glowNight, rain: glowRain, mist: glowMist };
-const color = { blossom, birds, conifers, broadleaf, rocks, bark, meadow, turf, soil, pebbles, shingle, cliff, planks, hinoki, cladding, thatch, masonry };
-const normal = { conifers: conifersN, broadleaf: broadleafN, rocks: rocksN, bark: barkN, meadow: meadowN, soil: soilN, pebbles: pebblesN, shingle: shingleN, cliff: cliffN, planks: planksN, hinoki: hinokiN, cladding: claddingN, thatch: thatchN, masonry: masonryN };
+const color = { blossom, birds, conifers, broadleaf, rocks, bark, meadow, turf, soil, pebbles, shingle, cliff, planks, hinoki, cladding, thatch, masonry, plaster, peel };
+const normal = { conifers: conifersN, broadleaf: broadleafN, rocks: rocksN, bark: barkN, meadow: meadowN, soil: soilN, pebbles: pebblesN, shingle: shingleN, cliff: cliffN, planks: planksN, hinoki: hinokiN, cladding: claddingN, thatch: thatchN, masonry: masonryN, plaster: plasterN, peel: peelN };
 const once = new Set(['blossom', 'birds', 'spray', 'conifers', 'broadleaf', 'rocks']);
 const small = {
   skies: { golden: smallSkyGolden, noon: smallSkyNoon, sunset: smallSkySunset, dusk: smallSkyDusk, night: smallSkyNight, rain: smallSkyRain, mist: smallSkyMist },
-  color: { blossom: smallBlossom, birds, spray: smallSpray, conifers: smallConifers, broadleaf: smallBroadleaf, rocks: smallRocks, bark: smallBark, meadow: smallMeadow, turf: smallTurf, soil: smallSoil, pebbles: smallPebbles, shingle: smallShingle, cliff: smallCliff, planks: smallPlanks, hinoki: smallHinoki, cladding: smallCladding, thatch: smallThatch, masonry: smallMasonry },
-  normal: { rocks: smallRocksN, bark: smallBarkN, thatch: smallThatchN, meadow: smallMeadowN, soil: smallSoilN, shingle: smallShingleN, planks: smallPlanksN, masonry: smallMasonryN, cladding: smallCladdingN },
+  color: { blossom: smallBlossom, birds, spray: smallSpray, conifers: smallConifers, broadleaf: smallBroadleaf, rocks: smallRocks, bark: smallBark, meadow: smallMeadow, turf: smallTurf, soil: smallSoil, pebbles: smallPebbles, shingle: smallShingle, cliff: smallCliff, planks: smallPlanks, hinoki: smallHinoki, cladding: smallCladding, thatch: smallThatch, masonry: smallMasonry, plaster: smallPlaster, peel: smallPeel },
+  normal: { rocks: smallRocksN, bark: smallBarkN, thatch: smallThatchN, meadow: smallMeadowN, soil: smallSoilN, shingle: smallShingleN, planks: smallPlanksN, masonry: smallMasonryN, cladding: smallCladdingN, plaster: smallPlasterN, peel: smallPeelN },
 };
 
 const bitmaps = new THREE.ImageBitmapLoader();
@@ -152,6 +166,8 @@ export async function loadAssets(skyNames, anisotropy, onProgress, morning = nul
   job(out.data, 'landNormal', texture(build.lite ? smallLandNormal : landNormal, { anisotropy })); job(out.data, 'landMask', texture(build.lite ? smallLandMask : landMask));
   job(out.data, 'open', texture(open, { mips: false }));
   job(out.data, 'landHeight', bitmaps.loadAsync(landHeight)); job(out.data, 'cherry', binary(cherryBin)); job(out.data, 'rocks', binary(rocksBin)); job(out.data, 'creatures', binary(creaturesBin)); job(out.data, 'bodies', binary(villageBin)); job(out.data, 'motion', binary(motionBin)); job(out.data, 'props', binary(propsBin)); job(out.data, 'objects', texture(build.lite ? smallObjectsC : objectsC, { srgb: true, anisotropy: Math.min(4, anisotropy) })); job(out.data, 'objectSurface', texture(build.lite ? smallObjectsS : objectsS, { anisotropy: Math.min(4, anisotropy) })); job(out.data, 'nandi', binary(build.lite ? smallNandiBin : nandiBin)); job(out.data, 'nandiRelief', texture(build.lite ? smallNandiS : nandiS, { anisotropy: Math.min(4, anisotropy) })); job(out.data, 'linga', binary(build.lite ? smallLingaBin : lingaBin)); job(out.data, 'lingaRelief', texture(build.lite ? smallLingaS : lingaS, { anisotropy: Math.min(4, anisotropy) }));
+  // Faces and hair for close up (village/heads.js). Phones keep the sculpted heads and never ask for these.
+  if (!build.lite) { for (const [key, url] of Object.entries({ fabricKnit, fabricLinen, fabricDenim })) job(out.data, key, texture(url, { repeat: true, anisotropy: Math.min(4, anisotropy) })); job(out.data, 'heads', binary(headsBin)); job(out.data, 'headSkin', texture(headSkin, { srgb: true, anisotropy: Math.min(4, anisotropy) })); job(out.data, 'hairStrands', texture(hairStrands, { anisotropy: Math.min(4, anisotropy) })); }
   if (morning !== null) job(out.data, 'morning', loadMorning(morning).catch(() => null));                 // without it the village opens in April
   await Promise.all(jobs);
   return out;

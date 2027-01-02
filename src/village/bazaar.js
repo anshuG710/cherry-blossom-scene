@@ -3,7 +3,7 @@
 // (market.js), and the scales swing while somebody is bargaining (barter.js).
 import * as THREE from 'three';
 import { stalls, teaStall, racks, sites, toWorld } from './plan.js';
-import { box, pipe, round, strand, paint, sign, timber, slab, between, thing, villageMaterials } from './build.js';
+import { box, pipe, round, strand, paint, sign, timber, slab, between, thing, rest, villageMaterials } from './build.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shapeOf, objectMaterial } from './objects.js';
 import { troutGeometry, troutMaterial } from '../trout.js';
@@ -16,12 +16,27 @@ const FRAME = { y: .81, x: [-1.08, 1.08], z: [-.27, .43] }, MAT = { y: .20, x: [
 const area = id => id === 'tea' ? TEA : stalls.find(s => s.id === id).mat ? MAT : FRAME;
 const PIVOT = s => s.mat ? [.98, 1.18, .12] : [.86, 1.66, .5];
 
+/** The roof of a stall: eight widths of canvas sewn side by side, hanging a little between the rails, bleached most where the sun
+ *  has been longest, with a scalloped valance along the front. Its `uv` are the cloth's own metres, across and down the slope: the shader reads seams, sag and what the wind may lift from them. */
+function awning(dye, n) {
+  const parts = [], tilt = .235, co = Math.cos(tilt), si = Math.sin(tilt), wide = .33, X0 = -1.325, long = 1.78, drop = (u, w) => -.075 * (1 - w * w) * (.45 + .55 * (1 - u * u)) - .012 * Math.sin(u * 7.3 + n * 2.1) * (1 - w * w) + .006 * Math.sin(w * 9 + u * 5 + n);
+  for (let k = 0; k < 8; k++) {
+    const pale = k % 2 === 1, sun = pale ? '#e6dcc6' : dye, g = new THREE.PlaneGeometry(wide, long, 3, 10).rotateX(-H2), p = g.attributes.position;
+    for (let v = 0; v < p.count; v++) { const x = X0 + (k + .5) * wide + p.getX(v), z = p.getZ(v), u = x / 1.325, w = z / (long / 2), y = drop(u, w) - (Math.abs(p.getX(v)) > wide * .45 ? .004 : 0); p.setXYZ(v, x, 2.34 + y * co - z * si, .05 + z * co + y * si); g.attributes.uv.setXY(v, x, z); }
+    g.computeVertexNormals(); parts.push(paint(g, sun, .05));
+    // The valance: a hand's breadth of the same cloth, cut in a curve and stiff with old rain.
+    const f = new THREE.PlaneGeometry(wide, .19, 6, 2), q = f.attributes.position, lean = between(-.09, .09);
+    for (let v = 0; v < q.count; v++) { const a = q.getX(v) / wide + .5, down = .5 - q.getY(v) / .19, x = X0 + (k + .5) * wide + q.getX(v), u = x / 1.325, edge = 2.34 + drop(u, 1) * co - (long / 2) * si; q.setXYZ(v, x, edge - down * (.15 + .045 * Math.sin(a * PI)) , .05 + (long / 2) * co + down * (.012 + lean * .3) + .006 * Math.sin(a * PI * 2 + k)); f.attributes.uv.setXY(v, x, long / 2 + down * .19); }
+    f.computeVertexNormals(); parts.push(paint(f, pale ? '#ded3ba' : dye, .05));
+  }
+  return mergeGeometries(parts);
+}
 /** Frames, platforms, awnings, signs and the tea stall: whatever stands there also when nobody is trading. */
 export function buildBazaar(at, lamps) {
   stalls.forEach((s, i) => at(s, (c, f) => {
     const dye = CLOTH[i]; if (!s.mat) {
       for (const a of [-1, 1]) { c.add('wood', timber(.08, 2.35, .08), a * 1.15, 1.17, -.5); c.add('wood', timber(.08, 2.1, .08), a * 1.15, 1.05, .5); c.add('wood', timber(.06, .06, 1.1), a * 1.15, 2.2, 0, 0, .23); } c.add('wood', timber(2.4, .06, .06), 0, 2.03, .5); c.add('pale', timber(2.4, .05, .85), 0, .78, .08); c.add('wood', slab(2.3, .6, .03, .8), 0, .46, .48);
-      for (let k = 0; k < 8; k++) c.add('soft', box(.33, .012, 1.75, k % 2 ? '#ece3cd' : dye, .02), -1.16 + k * .33, 2.34, .05, 0, .235); for (let k = 0; k < 8; k++) c.add('soft', box(.33, .16, .01, k % 2 ? '#e4dac2' : dye, .02), -1.16 + k * .33, 2.05, .915);
+      c.add('canvas', awning(dye, i), 0, 0, 0); rest(c, 0, .05, 2.5, 1.5, 0, .42);
       c.add('sign', sign(s.sign, .86, .3, '#e8dcc0'), -.55, 1.84, .56); c.add('wood', slab(.92, .36, .02, .8), -.55, 1.84, .545); thing(f, 'stool', -.7, 0, -1.15, i, [.9, .95, .9]); thing(f, 'basket', .95, 0, -.75, i, 1.7); thing(f, 'basket', -1.0, 0, .85, 2 + i, 1.5);
     } else {
       // A dabali: a low platform of dressed stone, worn smooth by people sitting on its edge.

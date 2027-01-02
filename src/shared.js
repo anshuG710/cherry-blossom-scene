@@ -48,6 +48,15 @@ uniform vec4 uYear;uniform vec4 uSeason;
 vec3 grassNow(vec3 c,float luck){float l=dot(c,vec3(.3,.6,.1));c=mix(c,c*vec3(.70,.90,.72),uYear.y);float dry=smoothstep(luck*.55,luck*.55+.45,uYear.z);return mix(c,vec3(2.05,1.50,.80)*l,dry*.88);}
 vec3 leafNow(vec3 c,float luck){float l=dot(c,vec3(.3,.6,.1));c=mix(c,c*vec3(.74,.90,.74),uYear.y);vec3 turned=luck<.45?mix(vec3(3.0,1.25,.20),vec3(3.1,.62,.16),luck/.45):mix(vec3(2.6,1.75,.30),vec3(1.7,1.0,.42),(luck-.45)/.55);c=mix(c,turned*l,smoothstep(luck*.4,luck*.4+.6,uYear.w));return mix(c,vec3(1.12,.98,.86)*l*.85,uYear.z);}
 `;
+/** Light that a thing gives off or lets through in answer to the sun, and only where the sun really reaches it. `body` may use `lit` (0 in shadow). */
+export const sunlit = body => `#if NUM_DIR_LIGHTS>0
+{float lit=1.;
+#if defined(USE_SHADOWMAP)&&NUM_DIR_LIGHT_SHADOWS>0
+DirectionalLightShadow sunShadow=directionalLightShadows[0];lit=receiveShadow?getShadow(directionalShadowMap[0],sunShadow.shadowMapSize,sunShadow.shadowIntensity,sunShadow.shadowBias,sunShadow.shadowRadius,vDirectionalShadowCoord[0]):1.;
+#endif
+${body}}
+#endif
+`;
 export const windGLSL = `
 uniform float uTime;uniform float uWind;
 vec3 windAt(vec2 p){float angle=uTime*.23+sin(uTime*.17)*.65;float gust=uWind*(.75+.25*sin(uTime*1.1+p.x*.13+p.y*.09));

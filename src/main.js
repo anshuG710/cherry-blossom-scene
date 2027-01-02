@@ -89,6 +89,7 @@ import './village/village.css';
 import { siteAt } from './village/plan.js';
 import { clearSpell } from './village/climate.js';
 import { useBodies } from './village/troupe.js';
+import { useHeads } from './village/heads.js';
 import { useMotion } from './village/motion.js';
 import { useObjects } from './village/objects.js';
 import { useNandi } from './village/nandi.js';
@@ -119,7 +120,7 @@ renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;rendere
 async function grow(){
 const today=new Date();
 const assets=await loadAssets(['golden'],Math.min(8,renderer.capabilities.getMaxAnisotropy()),part=>$('loading').style.setProperty('--part',part.toFixed(3)),capture?null:openingOn(today).day);
-installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);useBodies(assets.data.bodies,assets.data.creatures);useMotion(assets.data.motion);useObjects(assets.data);useNandi(assets.data);useLinga(assets.data);
+installSoftShadows(lite?0:qualityStart);bakeNoise();if(assets.data.open)shared.uOpen.value=assets.data.open;useScans(assets);useCreatures(assets.data.creatures);useBodies(assets.data.bodies,assets.data.creatures);useHeads(assets.data);useMotion(assets.data.motion);useObjects(assets.data);useNandi(assets.data);useLinga(assets.data);
 const scene=new THREE.Scene();
 const camera=new THREE.PerspectiveCamera(mobile?62:46,innerWidth/innerHeight,.2,1700);camera.layers.enable(2);
 // The opening view stands on the east bank: river and lanterns in front, the great cherry over the bridge, Mount Fuji beside it.
