@@ -54,7 +54,7 @@ npm install
 npm run dev
 ```
 
-Open the local URL printed by Vite. `npm run build` creates the production bundle in `dist`, and `npm run preview` serves it. `npm test` runs the checks. WebGL2 and hardware acceleration are required.
+Open the local URL printed by Vite. Only this computer can open it; to try the page on a phone, build it and use `npm run preview`, which the local network can reach. `npm run build` creates the production bundle in `dist`, and `npm run preview` serves it. `npm test` runs the checks. WebGL2 and hardware acceleration are required.
 
 ## Controls
 
