@@ -147,7 +147,7 @@ Everybody who opens **Chat** and gives a name is in the same valley. Each sees t
 | `src/weather.js` | Rain, mist, petal storm and wet surfaces |
 | `src/rainbow.js` | The bow after the rain, 42° around the point opposite the sun, and its fainter second |
 | `src/creatures.js`, `src/ecosystem.js` | Deer and koi, and the visitor's skin, hair and hand-knitted sweater |
-| `src/birds/` | The birds. `kinds.js` has their measures and postures, `shape.js` and `feathers.js` build and draw them, `perches.js` knows where one can sit, `life.js` decides what each does, and tells `ambience.js` who is singing |
+| `src/birds/` | The birds. `kinds.js` has their measures and postures, `shape.js` and `feathers.js` build and draw them, `perches.js` knows where one can sit, `life.js` decides what each does, and tells `ambience.js` who is singing; `cranes.js` flies the cranes round the old cherry, down to a field and up again |
 | `src/almanac.js`, `src/village/smallseasons.js` | The seventy-two small seasons, under the title and for a moment on the picture |
 | `src/stillness.js` | What happens when nobody touches anything |
 | `src/herd.js`, `src/shelter.js` | Where the deer go: they graze by day, and at night and in the rain they walk to a thatched shelter on their bank and stay until it is over |

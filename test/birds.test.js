@@ -17,10 +17,10 @@ assert(day(MAY).fukurou === 0 && day(MAY, { dark: 1 }).fukurou === 1 && day(MAY,
 // Trust grows with keeping still, and more for somebody who sits.
 assert(calm(0) === 0 && calm(30, true) > calm(30) && calm(120) > .7); for (const h of Object.values(HABITS)) assert(berth(h, { pace: 4 }) > berth(h, {}) && berth(h, { quiet: 90, sitting: true }) < berth(h, {}) * .3);
 
-function valley(seed, { stones = true } = {}) {
+function valley(seed, { stones = true, lite = false } = {}) {
   const rand = dice(seed), groups = makePerches({ stones: stones ? [{ x: 12, y: .8, z: -5, inWater: true }, { x: 6, y: .7, z: 22, inWater: true }] : [], rand });
   for (let g = 0; g < 14; g++) { const x = -2 + Math.cos(g * .45) * 4, z = -3 + Math.sin(g * .45) * 4, y = 4 + g % 4; groups.push({ kind: 'branch', x, y, z, spots: Array.from({ length: 20 }, () => ({ x: x + rand() * 2 - 1, y: y + rand() * .6, z: z + rand() * 2 - 1, yaw: rand() * 6 })) }); }
-  const heard = {}, life = makeLife({ groups, lie, over, river, rand, on: { sound: name => heard[name] = (heard[name] ?? 0) + 1, stir: () => heard.stir = (heard.stir ?? 0) + 1 } });
+  const heard = {}, life = makeLife({ groups, lie, over, river, rand, lite, on: { sound: name => heard[name] = (heard[name] ?? 0) + 1, stir: () => heard.stir = (heard.stir ?? 0) + 1 } });
   return { groups, life, heard, env: { day: MAY, dark: 0, rain: 0, storm: 0, cold: 0, wild: {}, blossom: 1, eye: { x: 24.4, y: 3.2, z: 26 }, ahead: { x: -.5, y: 0, z: -.86 }, visitor: null, threats: [] } };
 }
 /** Every number finite, nobody faster than a bird can fly, nobody through a roof or under the ground. */
@@ -42,6 +42,22 @@ assert.equal(kindsSeen.size, NAMES.length, `all kinds are seen in a year (${NAME
 // Cranes on the ground, pacing and dancing, give each other room.
 { const v = valley(5), T = v.life.troop, cranes = v.life.birds.filter(b => b.name === 'tancho'), stood = new Map(); T.until = 0; let near = 9, danced = 0, down = 0; for (let i = 0; i < 1800 * 5; i++) { if (T.mode === 'field') T.until = 1e9; v.life.step(dt, v.env); if (T.dance) danced += dt; for (const b of cranes) stood.set(b, b.here && b.state === 'sit' ? (stood.get(b) ?? 0) + dt : 0); const on = cranes.filter(b => stood.get(b) > 3); down += on.length * dt; on.forEach((a, k) => { for (let j = 0; j < k; j++) near = Math.min(near, hypot(a.x - on[j].x, a.z - on[j].z)); }); }
   assert(down > 600 && danced > 20, `cranes in the field for ${down.toFixed(0)} bird-seconds, dancing for ${danced.toFixed(0)} s`); assert(near > .8, `two cranes only ${near.toFixed(2)} m apart`); }
+
+// The cranes on the wing, on phones (four of them) and in the full valley: round the cherry, down and up again. Never still in the air, no jumps
+// in place, speed, heading or wings, beats and glides in turn, whether the pictures come quickly or slowly.
+for (const [lite, rate, seed] of [[true, 60, 7], [false, 60, 19], [true, 22, 42]]) {
+  const step = 1 / rate, v = valley(seed, { lite }), cranes = v.life.birds.filter(b => b.name === 'tancho'), was = new Map(), turn = a => Math.abs(Math.atan2(Math.sin(a), Math.cos(a))); let round = 0, sky = 0, glide = 0, landed = 0, rose = 0; assert.equal(cranes.length, lite ? 4 : 7);
+  for (let i = 0; i < rate * 60 * 7; i++) { v.life.step(step, v.env); if (v.life.troop.mode === 'field') v.life.troop.until = Math.min(v.life.troop.until, v.life.clock + 60);
+    for (const b of cranes) { const p = was.get(b), q = { x: b.x, y: b.y, z: b.z, yaw: b.yaw, roll: b.roll, pitch: b.pitch, flap: b.flap, state: b.state, up: b.state === 'ring' || b.state === 'air' && b.path.u > 0, last: b.path ? b.path.land ? 'down' : 'up' : null }; was.set(b, q); if (!p) continue;
+      if (b.state === 'sit' && p.last === 'down') landed++; if (b.state === 'ring' && p.last === 'up') rose++; if (!q.up || !p.up) continue;
+      q.v = hypot(b.x - p.x, b.z - p.z) / step; q.w = (b.y - p.y) / step; const say = `crane ${b.n} at ${(i * step).toFixed(1)} s, ${b.state}`;
+      assert(hypot(q.v, q.w) < 11, `${say}: ${q.v.toFixed(1)} m/s`); assert(turn(b.yaw - p.yaw) / step < 2 && turn(b.roll - p.roll) / step < 2 && Math.abs(b.pitch - p.pitch) / step < 1.5, `${say}: turns in one go`); assert(Math.abs(b.flap - p.flap) / step < 9, `${say}: a wing jumps`);
+      if (p.v !== undefined) assert(Math.abs(q.v - p.v) / step < 9 && Math.abs(q.w - p.w) / step < 14, `${say}: from ${p.v.toFixed(2)} to ${q.v.toFixed(2)} m/s`);
+      if (b.path && b.path.s > 6 && b.path.long - b.path.s > 6) assert(b.y > over(b.x, b.z) + .2, `${say}: through a roof`);
+      if (b.state === 'ring' && p.state === 'ring') { assert(q.v > 6, `${say}: stands still in the air (${q.v.toFixed(1)} m/s)`); sky += step; if (b.work < .25) glide += step; round += turn(Math.atan2(b.z + 3, b.x + 2) - Math.atan2(p.z + 3, p.x + 2)) / (2 * Math.PI); const r = hypot(b.x + 2, b.z + 3); assert(r > 13 && (i * step < 60 ? r < 36 : true), `${say}: ${r.toFixed(0)} m from the cherry`); } } }
+  assert(sky / round < 24, `a round takes ${(sky / round).toFixed(0)} s`); assert(glide > sky * .2 && glide < sky * .6, `gliding ${(glide / sky * 100).toFixed(0)}% of the time`); assert(landed >= cranes.length && rose >= cranes.length, `${landed} landings, ${rose} take-offs`);
+  if (!lite) console.log(`Cranes: ${round.toFixed(0)} rounds of the cherry, ${(sky / round).toFixed(0)} s each, gliding ${(glide / sky * 100).toFixed(0)}% of the way, ${landed} smooth landings.`);
+}
 
 // Somebody runs at a flock on the ground: gone within seconds. The same place with somebody sitting still: they come back, and nearer.
 { const v = valley(11); let flock; for (let i = 0; i < 9000 && !flock; i++) { v.life.step(dt, v.env); const b = v.life.birds.find(b => b.name === 'suzume' && b.here && b.state === 'sit' && b.group.kind === 'ground'); if (b) flock = b; } assert(flock, 'sparrows on the ground'); const x = flock.x, z = flock.z;
